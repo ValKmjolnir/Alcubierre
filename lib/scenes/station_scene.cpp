@@ -4,6 +4,7 @@
 
 #include <cmath>
 
+#include "object/planet.hpp"
 #include "object/star.hpp"
 #include "object/station_object.hpp"
 #include "rendering/mesh_renderer.hpp"
@@ -30,10 +31,32 @@ void station_scene::build(mesh_renderer& renderer) {
     main_star.set_intensity(10.0f);
     main_star.set_scale(1000.0f);
 
+    planet_style planet_look;
+    planet_look.texture = "assets/planets/gas_giant.png";
+    planet_look.albedo = WHITE;
+    planet_look.atmosphere = Color { 150, 190, 230, 255 };
+    planet_look.sun_color = Color { 255, 190, 155, 255 };
+    planet_look.day_seconds = 600.0f;
+    planet_look.axial_tilt_degrees = 20.0f;
+
+    const Vector3 station_position = Vector3Scale(
+        kWarpDirection, kWarpArrivalDistance);
+    const Vector3 station_side {
+        -kWarpDirection.z, 0.0f, kWarpDirection.x
+    };
+    const Vector3 planet_offset = Vector3Add(
+        Vector3Scale(kWarpDirection, 8000.0f),
+        Vector3Scale(station_side, 4500.0f));
+    const Vector3 planet_position = Vector3Add(
+        Vector3Add(station_position, Vector3 { 0.0f, -2500.0f, 0.0f }),
+        planet_offset);
+    objects_.add<planet>(
+        planet_position,
+        Vector3Normalize(Vector3Subtract(star_position, planet_position)),
+        2600.0f, planet_look);
+
     objects_.add<station_object>(
-        renderer,
-        Vector3Scale(kWarpDirection, kWarpArrivalDistance),
-        kWarpStationYawDeg);
+        renderer, station_position, kWarpStationYawDeg);
 
     const ship_class_def* corvette = find_ship_class("corvette_glb");
     if (!corvette) {

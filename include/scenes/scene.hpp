@@ -45,6 +45,19 @@ public:
         }
     }
 
+    void on_warp_start() {
+        for (auto& obj : objects_) {
+            obj->on_warp_start();
+        }
+    }
+
+    void on_warp_progress(float progress, const Vector3& player_position,
+                          const Vector3& forward) {
+        for (auto& obj : objects_) {
+            obj->on_warp_progress(progress, player_position, forward);
+        }
+    }
+
     void set_lights_active(bool active);
     void set_flare_sources_visible(bool visible);
 

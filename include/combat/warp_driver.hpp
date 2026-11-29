@@ -24,7 +24,9 @@ public:
     void begin_arrival(ship& player, warp_renderer& warp);
 
     bool active() const { return stage_ != stage::idle; }
+    bool spooling() const { return stage_ == stage::spooling; }
     bool to_fleet() const { return to_fleet_; }
+    float spool_acceleration() const;
     float tunnel_amount() const;
     float tunnel_time() const { return stage_time_; }
 

@@ -226,6 +226,13 @@ void warp_driver::begin_arrival(ship& player, warp_renderer& warp) {
         kWarpPeakBeta * kWarpArrivalResidual));
 }
 
+float warp_driver::spool_acceleration() const {
+    if (stage_ != stage::spooling) {
+        return 1.0f;
+    }
+    return smooth01(stage_time_ / kWarpAccelSeconds);
+}
+
 float warp_driver::tunnel_amount() const {
     if (stage_ != stage::spooling) {
         return 0.0f;

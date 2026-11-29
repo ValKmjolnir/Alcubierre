@@ -379,6 +379,10 @@ void game::update(float dt) {
         }
     }
 
+    if (warp_.spooling()) {
+        active_scene_->on_warp_progress(warp_.spool_acceleration());
+    }
+
     if (player_ship_) {
         camera_.set_target(player_ship_->position());
         status_.update(dt, player_ship_->health(), player_ship_->max_health());

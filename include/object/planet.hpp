@@ -23,6 +23,9 @@ public:
 
     void update(float dt) override;
     void translate(const Vector3& delta) override;
+    void on_warp_start() override;
+    void on_warp_progress(float progress, const Vector3& player_position,
+                          const Vector3& forward) override;
     void draw(const camera_3d& cam, int window_height) const override;
 
 private:
@@ -37,6 +40,12 @@ private:
     float day_seconds_ = 0.0f;
     float spin_time_ = 0.0f;
     float axial_tilt_degrees_ = 0.0f;
+    float draw_scale_ = 1.0f;
+    Vector3 warp_retreat_origin_ {};
+    Vector3 warp_retreat_direction_ {};
+    Vector3 warp_retreat_offset_ {};
+    float warp_retreat_distance_ = 0.0f;
+    bool warp_retreat_started_ = false;
 
     Mesh mesh_ {};
     Texture2D texture_ {};

@@ -8,6 +8,9 @@
 
 namespace {
 
+constexpr float kWarpRetreatDistanceFactor = 0.8f;
+constexpr float kWarpRetreatHideThreshold = 0.999f;
+
 Vector3 to_unit_color(const Color& color) {
     return Vector3 {
         color.r / 255.0f,
@@ -88,6 +91,39 @@ void planet::translate(const Vector3& delta) {
     position_ = Vector3Add(position_, delta);
 }
 
+void planet::on_warp_start() {
+    if (!warp_retreat_started_) {
+        return;
+    }
+
+    position_ = Vector3Subtract(position_, warp_retreat_offset_);
+    draw_scale_ = 1.0f;
+    set_visible(true);
+    warp_retreat_started_ = false;
+    warp_retreat_offset_ = {};
+}
+
+void planet::on_warp_progress(float progress, const Vector3& player_position,
+                              const Vector3& forward) {
+    if (!warp_retreat_started_) {
+        warp_retreat_origin_ = position_;
+        warp_retreat_direction_ = Vector3Negate(forward);
+        warp_retreat_distance_ = Vector3Distance(position_, player_position)
+            * kWarpRetreatDistanceFactor;
+        warp_retreat_started_ = true;
+    }
+
+    const float t = Clamp(progress, 0.0f, 1.0f);
+    warp_retreat_offset_ = Vector3Scale(
+        warp_retreat_direction_, warp_retreat_distance_ * t);
+    position_ = Vector3Add(warp_retreat_origin_, warp_retreat_offset_);
+    draw_scale_ = 1.0f - t;
+
+    if (t >= kWarpRetreatHideThreshold) {
+        set_visible(false);
+    }
+}
+
 void planet::draw(const camera_3d& cam, int window_height) const {
     (void)window_height;
 
@@ -110,7 +146,8 @@ void planet::draw(const camera_3d& cam, int window_height) const {
         spin = 2.0f * PI * spin_time_ / day_seconds_;
     }
 
-    Matrix transform = MatrixRotateZ(spin);
+    Matrix transform = MatrixScale(draw_scale_, draw_scale_, draw_scale_);
+    transform = MatrixMultiply(transform, MatrixRotateZ(spin));
     transform = MatrixMultiply(
         transform, MatrixRotateX((axial_tilt_degrees_ - 90.0f) * DEG2RAD));
     transform = MatrixMultiply(

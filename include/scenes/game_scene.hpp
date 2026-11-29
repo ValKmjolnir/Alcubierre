@@ -15,7 +15,8 @@ public:
     virtual ~game_scene() = default;
 
     virtual void build(mesh_renderer& renderer) = 0;
-    virtual void on_warp_start() {}
+    virtual void on_warp_start();
+    virtual void on_warp_progress(float progress);
 
     virtual void update(float dt);
     virtual void draw(const camera_3d& camera, int window_height) const;

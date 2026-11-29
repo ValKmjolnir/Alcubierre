@@ -2,7 +2,9 @@
 
 Usage:
     python3 tool/gen/gen_planet.py --out assets/planets/kepler.png --seed 7
+    python3 tool/gen/gen_planet.py --out assets/planets/gas_giant.png --seed 13 --palette jupiter
 
+Gas-giant palettes are banded; terrestrial palettes get oceans, land and ice.
 The map is baked from 3D value noise sampled on the unit sphere, so the left and
 right edges meet without a seam. Output is a plain 8-bit RGB PNG (zlib only).
 """
@@ -35,6 +37,23 @@ PALETTES = {
         "lowland": (124, 104, 96),
         "highland": (172, 124, 100),
         "ice": (158, 154, 152),
+    },
+}
+
+GAS_PALETTES = {
+    "jupiter": {
+        "pole": (78, 72, 70),
+        "band_dark": (112, 92, 82),
+        "band_mid": (158, 132, 108),
+        "band_light": (202, 176, 140),
+        "band_bright": (232, 210, 172),
+    },
+    "neptune": {
+        "pole": (32, 54, 88),
+        "band_dark": (50, 82, 124),
+        "band_mid": (78, 122, 162),
+        "band_light": (116, 158, 194),
+        "band_bright": (158, 194, 220),
     },
 }
 
@@ -123,6 +142,39 @@ def classify(elevation, abs_lat, sea_level, ice_latitude, palette):
     return out, sea, ice
 
 
+def gas_texture(dirs, lat_grid, palette, seed, width, height):
+    abs_lat = np.abs(lat_grid)
+
+    warp = (fbm(dirs * 1.8, seed + 11, 3) - 0.5) * 0.55
+    band_coord = lat_grid * 9.0 + warp * 1.7
+    value = (
+        0.55 * np.sin(band_coord)
+        + 0.28 * np.sin(band_coord * 2.3 + 1.1)
+        + 0.17 * np.sin(band_coord * 0.55 + 0.4)
+    )
+    value += (fbm(dirs * 5.5, seed + 31, 3) - 0.5) * 0.35
+
+    edges = np.array([-0.55, -0.18, 0.18, 0.55])
+    index = np.digitize(value, edges)
+    colors = np.array(
+        [
+            palette["band_dark"],
+            palette["band_mid"],
+            palette["band_light"],
+            palette["band_bright"],
+            palette["band_mid"],
+        ],
+        dtype=np.uint8,
+    )
+    out = colors[index]
+
+    pole_noise = (fbm(dirs * 4.0, seed + 51, 2) - 0.5) * 0.10
+    polar = abs_lat > (np.radians(72.0) + pole_noise)
+    out[polar] = palette["pole"]
+
+    return out
+
+
 def write_png(path, rgb):
     height, width, _ = rgb.shape
     raw = b"".join(b"\x00" + rgb[row].tobytes() for row in range(height))
@@ -149,7 +201,11 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--size", type=int, default=1024, help="map width, height is half")
-    parser.add_argument("--palette", default="temperate", choices=sorted(PALETTES))
+    parser.add_argument(
+        "--palette",
+        default="temperate",
+        choices=sorted({**PALETTES, **GAS_PALETTES}),
+    )
     parser.add_argument("--sea-level", type=float, default=0.52)
     parser.add_argument("--ice-latitude", type=float, default=74.0, help="degrees")
     parser.add_argument("--continent-scale", type=float, default=2.4)
@@ -158,30 +214,42 @@ def main():
 
     width = args.size
     height = width // 2
+    gas = args.palette in GAS_PALETTES
+    source_palette = GAS_PALETTES[args.palette] if gas else PALETTES[args.palette]
     palette = {
         key: tuple(min(255, int(round(channel * args.brightness))) for channel in color)
-        for key, color in PALETTES[args.palette].items()
+        for key, color in source_palette.items()
     }
 
     dirs, _, lat_grid = direction_grid(width, height)
 
-    warp_x = fbm(dirs * 1.3, args.seed + 11, 2) - 0.5
-    warp_y = fbm(dirs * 1.3, args.seed + 23, 2) - 0.5
-    warp_z = fbm(dirs * 1.3, args.seed + 37, 2) - 0.5
-    warp = np.stack([warp_x, warp_y, warp_z], axis=-1) * 0.45
+    if gas:
+        rgb = gas_texture(dirs, lat_grid, palette, args.seed, width, height)
+    else:
+        warp_x = fbm(dirs * 1.3, args.seed + 11, 2) - 0.5
+        warp_y = fbm(dirs * 1.3, args.seed + 23, 2) - 0.5
+        warp_z = fbm(dirs * 1.3, args.seed + 37, 2) - 0.5
+        warp = np.stack([warp_x, warp_y, warp_z], axis=-1) * 0.45
 
-    elevation = fbm((dirs + warp) * args.continent_scale, args.seed, 5)
-    elevation += 0.22 * (fbm(dirs * 0.7, args.seed + 53, 2) - 0.5)
+        elevation = fbm((dirs + warp) * args.continent_scale, args.seed, 5)
+        elevation += 0.22 * (fbm(dirs * 0.7, args.seed + 53, 2) - 0.5)
 
-    abs_lat = np.abs(lat_grid)
-    ice_noise = (fbm(dirs * 3.0, args.seed + 71, 2) - 0.5) * 0.035
-    ice_latitude = np.radians(args.ice_latitude) - ice_noise * np.pi
+        abs_lat = np.abs(lat_grid)
+        ice_noise = (fbm(dirs * 3.0, args.seed + 71, 2) - 0.5) * 0.035
+        ice_latitude = np.radians(args.ice_latitude) - ice_noise * np.pi
 
-    rgb, sea, ice = classify(elevation, abs_lat, args.sea_level, ice_latitude, palette)
+        rgb, sea, ice = classify(elevation, abs_lat, args.sea_level, ice_latitude, palette)
 
     directory = os.path.dirname(os.path.abspath(args.out))
     os.makedirs(directory, exist_ok=True)
     write_png(args.out, rgb)
+
+    if gas:
+        print(
+            "wrote %s %dx%d  gas  seed %d  palette %s"
+            % (args.out, width, height, args.seed, args.palette)
+        )
+        return
 
     print(
         "wrote %s %dx%d  ocean %.1f%%  ice %.1f%%  seed %d  palette %s"

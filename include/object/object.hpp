@@ -14,6 +14,13 @@ public:
         (void)yaw_deg;
     }
     virtual void translate(const Vector3& delta) { (void)delta; }
+    virtual void on_warp_start() {}
+    virtual void on_warp_progress(float progress, const Vector3& player_position,
+                                  const Vector3& forward) {
+        (void)progress;
+        (void)player_position;
+        (void)forward;
+    }
     void set_visible(bool visible) { visible_ = visible; }
     bool visible() const { return visible_; }
     virtual void draw(const camera_3d& cam, int window_height) const {}

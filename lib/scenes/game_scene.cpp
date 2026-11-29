@@ -1,5 +1,7 @@
 #include "scenes/game_scene.hpp"
 
+#include <raymath.h>
+
 #include "ship/ship.hpp"
 
 game_scene::game_scene(lighting_system& lights)
@@ -7,6 +9,21 @@ game_scene::game_scene(lighting_system& lights)
 
 void game_scene::update(float dt) {
     objects_.update_all(dt);
+}
+
+void game_scene::on_warp_start() {
+    objects_.on_warp_start();
+}
+
+void game_scene::on_warp_progress(float progress) {
+    if (player_ == nullptr) {
+        return;
+    }
+
+    const Vector3 forward = Vector3Transform(
+        Vector3 { 0.0f, 0.0f, -1.0f },
+        MatrixRotateY(player_->yaw_deg() * DEG2RAD));
+    objects_.on_warp_progress(progress, player_->position(), forward);
 }
 
 void game_scene::draw(const camera_3d& camera, int window_height) const {
