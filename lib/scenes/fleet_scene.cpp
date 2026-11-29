@@ -2,6 +2,7 @@
 
 #include <raymath.h>
 
+#include "object/planet.hpp"
 #include "object/star.hpp"
 #include "rendering/mesh_renderer.hpp"
 #include "scenes/warp_path.hpp"
@@ -23,6 +24,18 @@ void fleet_scene::build(mesh_renderer& renderer) {
         kFleetStarPosition, 255, 190, 155, 255);
     main_star.set_intensity(10.0f);
     main_star.set_scale(1000.0f);
+
+    planet_style planet_look;
+    planet_look.texture = "assets/planets/kepler.png";
+    planet_look.albedo = WHITE;
+    planet_look.atmosphere = Color { 150, 190, 230, 255 };
+    planet_look.sun_color = Color { 255, 190, 155, 255 };
+    planet_look.day_seconds = 600.0f;
+    planet_look.axial_tilt_degrees = 20.0f;
+
+    objects_.add<planet>(
+        Vector3 { 10400.0f, -2500.0f, -6000.0f },
+        Vector3Normalize(kFleetStarPosition), 3200.0f, planet_look);
 
     const auto ship_class_of = [](const char* id) -> const ship_class_def& {
         const ship_class_def* def = find_ship_class(id);

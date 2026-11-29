@@ -1,0 +1,39 @@
+#version 330
+
+in vec3 fragPosition;
+in vec3 fragNormal;
+in vec2 fragTexCoord;
+
+uniform sampler2D texture0;
+uniform vec3 sunDirection;
+uniform vec3 sunColor;
+uniform vec3 albedo;
+uniform vec3 atmosphereColor;
+uniform vec3 ambient;
+uniform vec3 cameraPosition;
+uniform float rimStrength;
+
+out vec4 fragColor;
+
+void main()
+{
+    vec3 normal = normalize(fragNormal);
+    vec3 sunDir = normalize(sunDirection);
+    vec3 viewDir = normalize(cameraPosition - fragPosition);
+
+    vec3 surface = albedo * texture(texture0, fragTexCoord).rgb;
+
+    float ndl = dot(normal, sunDir);
+
+    float terminator = smoothstep(-0.08, 0.12, ndl);
+    float diff = max(ndl, 0.0) * terminator;
+
+    vec3 color = surface * sunColor * diff;
+    color += surface * ambient;
+
+    float rim = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 3.0);
+    float lit = smoothstep(-0.15, 0.35, ndl);
+    color = mix(color, atmosphereColor * rimStrength, rim * lit);
+
+    fragColor = vec4(color, 1.0);
+}

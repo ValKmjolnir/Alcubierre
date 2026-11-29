@@ -28,6 +28,7 @@ set(SOURCES
     lib/object/laser_beam.cpp
     lib/object/projectile.cpp
     lib/object/star.cpp
+    lib/object/planet.cpp
     lib/object/ship_object.cpp
     lib/object/model_object.cpp
     lib/object/station_object.cpp
