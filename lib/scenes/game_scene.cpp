@@ -46,6 +46,10 @@ void game_scene::set_preview_mode(bool preview) {
     objects_.set_flare_sources_visible(!preview);
 }
 
+void game_scene::set_preview_scale(float scale) {
+    objects_.set_preview_scale(scale);
+}
+
 void game_scene::set_lights_active(bool active) {
     objects_.set_lights_active(active);
 }

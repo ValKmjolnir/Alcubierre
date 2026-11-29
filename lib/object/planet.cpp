@@ -92,15 +92,21 @@ void planet::translate(const Vector3& delta) {
 }
 
 void planet::on_warp_start() {
-    if (!warp_retreat_started_) {
-        return;
+    preview_scale_ = 1.0f;
+
+    if (warp_retreat_started_) {
+        position_ = Vector3Subtract(position_, warp_retreat_offset_);
+        draw_scale_ = 1.0f;
+        warp_retreat_started_ = false;
+        warp_retreat_offset_ = {};
     }
 
-    position_ = Vector3Subtract(position_, warp_retreat_offset_);
-    draw_scale_ = 1.0f;
     set_visible(true);
-    warp_retreat_started_ = false;
-    warp_retreat_offset_ = {};
+}
+
+void planet::set_preview_scale(float scale) {
+    preview_scale_ = Clamp(scale, 0.0f, 1.0f);
+    set_visible(preview_scale_ > 0.001f);
 }
 
 void planet::on_warp_progress(float progress, const Vector3& player_position,
@@ -146,7 +152,8 @@ void planet::draw(const camera_3d& cam, int window_height) const {
         spin = 2.0f * PI * spin_time_ / day_seconds_;
     }
 
-    Matrix transform = MatrixScale(draw_scale_, draw_scale_, draw_scale_);
+    const float scale = draw_scale_ * preview_scale_;
+    Matrix transform = MatrixScale(scale, scale, scale);
     transform = MatrixMultiply(transform, MatrixRotateZ(spin));
     transform = MatrixMultiply(
         transform, MatrixRotateX((axial_tilt_degrees_ - 90.0f) * DEG2RAD));

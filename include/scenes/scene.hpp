@@ -58,6 +58,12 @@ public:
         }
     }
 
+    void set_preview_scale(float scale) {
+        for (auto& obj : objects_) {
+            obj->set_preview_scale(scale);
+        }
+    }
+
     void set_lights_active(bool active);
     void set_flare_sources_visible(bool visible);
 

@@ -116,6 +116,7 @@ void game::prepare_pending_scene(bool to_fleet, const Vector3& corridor_end) {
     }
 
     next->set_preview_mode(true);
+    next->set_preview_scale(0.0f);
     next->set_lights_active(false);
     pending_scene_ = std::move(next);
 }
@@ -380,7 +381,11 @@ void game::update(float dt) {
     }
 
     if (warp_.spooling()) {
-        active_scene_->on_warp_progress(warp_.spool_acceleration());
+        const float progress = warp_.spool_acceleration();
+        active_scene_->on_warp_progress(progress);
+        if (pending_scene_) {
+            pending_scene_->set_preview_scale(progress);
+        }
     }
 
     if (player_ship_) {
@@ -426,6 +431,7 @@ void game::handle_warp_jump() {
     const float arrival_yaw = player_ship_->yaw_deg();
 
     pending_scene_->set_preview_mode(false);
+    pending_scene_->set_preview_scale(1.0f);
     if (kShowExitCorridor) {
         pending_scene_->translate(Vector3Negate(pending_corridor_offset_));
     }

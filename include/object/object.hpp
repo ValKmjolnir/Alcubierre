@@ -21,6 +21,7 @@ public:
         (void)player_position;
         (void)forward;
     }
+    virtual void set_preview_scale(float scale) { (void)scale; }
     void set_visible(bool visible) { visible_ = visible; }
     bool visible() const { return visible_; }
     virtual void draw(const camera_3d& cam, int window_height) const {}
