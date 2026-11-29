@@ -14,7 +14,7 @@ namespace {
 constexpr float kAlignTurnDegPerSec = 30.0f;
 
 constexpr float kWarpAccelSeconds = 1.3f;
-constexpr float kWarpCruiseSeconds = 0.9f;
+constexpr float kWarpCruiseSeconds = 3.6f;
 constexpr float kWarpDecelSeconds = 1.3f;
 constexpr float kWarpSpoolSeconds =
     kWarpAccelSeconds + kWarpCruiseSeconds + kWarpDecelSeconds;
