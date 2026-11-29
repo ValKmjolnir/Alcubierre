@@ -9,67 +9,17 @@
 #include "scenes/warp_path.hpp"
 #include "ship/ship.hpp"
 
+#include "combat/warp_timing.hpp"
+
 namespace {
 
 constexpr float kAlignTurnDegPerSec = 30.0f;
 
-constexpr float kWarpAccelSeconds = 1.3f;
-constexpr float kWarpCruiseSeconds = 3.6f;
-constexpr float kWarpDecelSeconds = 1.3f;
-constexpr float kWarpSpoolSeconds =
-    kWarpAccelSeconds + kWarpCruiseSeconds + kWarpDecelSeconds;
 constexpr float kWarpArrivalSeconds = 3.5f;
 constexpr float kWarpArrivalHoldSeconds = 0.5f;
 constexpr float kWarpPeakFactor = 4.5f;
 constexpr float kWarpPeakBeta = 0.9f;
 constexpr float kWarpArrivalResidual = 0.35f;
-
-constexpr float kWarpSpeedArea =
-    kWarpAccelSeconds * 0.5f + kWarpCruiseSeconds + kWarpDecelSeconds * 0.5f;
-
-float smooth01(float value) {
-    value = Clamp(value, 0.0f, 1.0f);
-    return value * value * (3.0f - 2.0f * value);
-}
-
-float warp_speed_shape(float elapsed) {
-    if (elapsed <= 0.0f || elapsed >= kWarpSpoolSeconds) {
-        return 0.0f;
-    }
-    if (elapsed < kWarpAccelSeconds) {
-        return smooth01(elapsed / kWarpAccelSeconds);
-    }
-    if (elapsed < kWarpAccelSeconds + kWarpCruiseSeconds) {
-        return 1.0f;
-    }
-    const float u = (elapsed - kWarpAccelSeconds - kWarpCruiseSeconds)
-        / kWarpDecelSeconds;
-    return 1.0f - smooth01(u);
-}
-
-float warp_progress(float elapsed) {
-    if (elapsed <= 0.0f) {
-        return 0.0f;
-    }
-    if (elapsed >= kWarpSpoolSeconds) {
-        return 1.0f;
-    }
-    if (elapsed < kWarpAccelSeconds) {
-        const float u = elapsed / kWarpAccelSeconds;
-        const float u2 = u * u;
-        return kWarpAccelSeconds * (u2 * u - 0.5f * u2 * u2)
-            / kWarpSpeedArea;
-    }
-    if (elapsed < kWarpAccelSeconds + kWarpCruiseSeconds) {
-        return (kWarpAccelSeconds * 0.5f
-            + (elapsed - kWarpAccelSeconds)) / kWarpSpeedArea;
-    }
-    const float u = (elapsed - kWarpAccelSeconds - kWarpCruiseSeconds)
-        / kWarpDecelSeconds;
-    const float speed_integral = u - u * u * u + 0.5f * u * u * u * u;
-    return (kWarpAccelSeconds * 0.5f + kWarpCruiseSeconds
-        + kWarpDecelSeconds * speed_integral) / kWarpSpeedArea;
-}
 
 Vector3 ship_forward(const ship& s) {
     return Vector3Transform(
@@ -171,9 +121,9 @@ warp_driver::event warp_driver::update(float dt, ship& player,
 
     if (stage_ == stage::spooling) {
         const float elapsed = stage_time_;
-        const float progress = warp_progress(elapsed);
-        const float speed = warp_speed_shape(elapsed);
-        const float attack = smooth01(elapsed / kWarpAccelSeconds);
+        const float progress = warp_timing::progress(elapsed);
+        const float speed = warp_timing::speed_shape(elapsed);
+        const float attack = warp_timing::smooth01(elapsed / warp_timing::kAccelSeconds);
         const float envelope = attack
             * (kWarpArrivalResidual + (1.0f - kWarpArrivalResidual) * speed);
         warp.set_warp_factor(kWarpPeakFactor * envelope);
@@ -185,7 +135,7 @@ warp_driver::event warp_driver::update(float dt, ship& player,
                 Vector3Subtract(end_position_, start_position_),
                 progress)));
 
-        if (elapsed < kWarpSpoolSeconds) {
+        if (elapsed < warp_timing::kSpoolSeconds) {
             return event::none;
         }
 
@@ -198,7 +148,7 @@ warp_driver::event warp_driver::update(float dt, ship& player,
         (stage_time_ - kWarpArrivalHoldSeconds)
             / (kWarpArrivalSeconds - kWarpArrivalHoldSeconds),
         0.0f, 1.0f);
-    const float s = smooth01(fade_t);
+    const float s = warp_timing::smooth01(fade_t);
     warp.set_warp_factor(
         kWarpPeakFactor * kWarpArrivalResidual * (1.0f - s));
     warp.set_velocity(Vector3Scale(
@@ -230,7 +180,7 @@ float warp_driver::spool_acceleration() const {
     if (stage_ != stage::spooling) {
         return 1.0f;
     }
-    return smooth01(stage_time_ / kWarpAccelSeconds);
+    return warp_timing::smooth01(stage_time_ / warp_timing::kAccelSeconds);
 }
 
 float warp_driver::tunnel_amount() const {
@@ -238,8 +188,8 @@ float warp_driver::tunnel_amount() const {
         return 0.0f;
     }
 
-    const float p = Clamp(stage_time_ / kWarpSpoolSeconds, 0.0f, 1.0f);
-    const float ramp_in = smooth01(p / 0.15f);
-    const float ramp_out = 1.0f - smooth01((p - 0.55f) / 0.40f);
+    const float p = Clamp(stage_time_ / warp_timing::kSpoolSeconds, 0.0f, 1.0f);
+    const float ramp_in = warp_timing::smooth01(p / 0.15f);
+    const float ramp_out = 1.0f - warp_timing::smooth01((p - 0.55f) / 0.40f);
     return ramp_in * ramp_out;
 }

@@ -8,6 +8,7 @@
 #include "scenes/warp_path.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
+#include "ship/warp_in_ship.hpp"
 
 fleet_scene::fleet_scene(lighting_system& lights)
     : game_scene(lights)
@@ -62,6 +63,15 @@ void fleet_scene::build(mesh_renderer& renderer) {
         renderer, ship_class_of("titan_blockout"), titan_pos, titan_yaw);
     hostiles_.push_back(&escort);
     hostiles_.push_back(&titan);
+
+    const Vector3 incoming_end { 40.0f, -8.0f, -120.0f };
+    const Vector3 incoming_start = Vector3Add(
+        incoming_end, Vector3Scale(Vector3Normalize(incoming_end), 8000.0f));
+    const float incoming_yaw = atan2f(incoming_end.x, incoming_end.z) * RAD2DEG;
+    auto& incoming = objects_.add<warp_in_ship>(
+        renderer, ship_class_of("corvette_glb"),
+        incoming_start, incoming_end, incoming_yaw);
+    hostiles_.push_back(&incoming);
 
     player.install_weapon(0, weapon_of("pulse_laser_s"));
     player.install_weapon(1, weapon_of("autocannon_s"));

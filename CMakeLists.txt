@@ -36,8 +36,10 @@ set(SOURCES
     lib/combat/weapon_mount.cpp
     lib/combat/target_lock.cpp
     lib/combat/warp_driver.cpp
+    lib/combat/warp_timing.cpp
     lib/ship/ship.cpp
     lib/ship/ship_class.cpp
+    lib/ship/warp_in_ship.cpp
     lib/ui/widget/button.cpp
     lib/ui/widget/checkbox.cpp
     lib/ui/widget/selector.cpp
