@@ -21,7 +21,7 @@ void main()
     vec3 sunDir = normalize(sunDirection);
     vec3 viewDir = normalize(cameraPosition - fragPosition);
 
-    vec3 surface = albedo * texture(texture0, fragTexCoord).rgb;
+    vec3 surface = albedo * texture(texture0, fragTexCoord.yx).rgb;
 
     float ndl = dot(normal, sunDir);
 

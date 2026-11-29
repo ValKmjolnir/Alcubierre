@@ -1,7 +1,7 @@
 """Generate a low-poly planet albedo map (equirectangular 2:1, flat colour bands).
 
 Usage:
-    python3 tool/gen_planet.py --out assets/planets/kepler.png --seed 7
+    python3 tool/gen/gen_planet.py --out assets/planets/kepler.png --seed 7
 
 The map is baked from 3D value noise sampled on the unit sphere, so the left and
 right edges meet without a seam. Output is a plain 8-bit RGB PNG (zlib only).
@@ -20,21 +20,21 @@ PALETTES = {
         "shallow": (100, 138, 178),
         "lowland": (118, 146, 104),
         "highland": (168, 160, 128),
-        "ice": (228, 234, 242),
+        "ice": (160, 172, 186),
     },
     "desert": {
         "deep": (84, 88, 102),
         "shallow": (116, 120, 130),
         "lowland": (192, 142, 90),
         "highland": (226, 192, 132),
-        "ice": (238, 230, 212),
+        "ice": (166, 160, 148),
     },
     "volcanic": {
         "deep": (66, 50, 56),
         "shallow": (100, 74, 74),
         "lowland": (124, 104, 96),
         "highland": (172, 124, 100),
-        "ice": (214, 208, 204),
+        "ice": (158, 154, 152),
     },
 }
 
@@ -174,7 +174,7 @@ def main():
     elevation += 0.22 * (fbm(dirs * 0.7, args.seed + 53, 2) - 0.5)
 
     abs_lat = np.abs(lat_grid)
-    ice_noise = (fbm(dirs * 3.0, args.seed + 71, 2) - 0.5) * 0.10
+    ice_noise = (fbm(dirs * 3.0, args.seed + 71, 2) - 0.5) * 0.035
     ice_latitude = np.radians(args.ice_latitude) - ice_noise * np.pi
 
     rgb, sea, ice = classify(elevation, abs_lat, args.sea_level, ice_latitude, palette)

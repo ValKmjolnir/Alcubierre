@@ -45,8 +45,7 @@ planet::planet(const Vector3& position, const Vector3& sun_direction, float radi
         UnloadImage(white);
     }
 
-    GenTextureMipmaps(&texture_);
-    SetTextureFilter(texture_, TEXTURE_FILTER_TRILINEAR);
+    SetTextureFilter(texture_, TEXTURE_FILTER_BILINEAR);
 
     mesh_ = GenMeshSphere(radius_, 48, 96);
 
@@ -111,8 +110,9 @@ void planet::draw(const camera_3d& cam, int window_height) const {
         spin = 2.0f * PI * spin_time_ / day_seconds_;
     }
 
-    Matrix transform = MatrixRotateX(axial_tilt_degrees_ * DEG2RAD);
-    transform = MatrixMultiply(transform, MatrixRotateY(spin));
+    Matrix transform = MatrixRotateZ(spin);
+    transform = MatrixMultiply(
+        transform, MatrixRotateX((axial_tilt_degrees_ - 90.0f) * DEG2RAD));
     transform = MatrixMultiply(
         transform, MatrixTranslate(position_.x, position_.y, position_.z));
 
