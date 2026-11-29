@@ -13,7 +13,7 @@ std::vector<ship_class_def> build_catalog() {
             hull_visual::glb, "assets/models/ship_py.glb", 15.0f,
             { 600.0f, 800.0f, 900.0f },
             {
-                // Socket rings authored in tool/build_ship.py, converted to
+                // Socket rings authored in tool/gen/build_ship.py, converted to
                 // hull-local world units (already centred and scaled to 15).
                 { { 0.0f, 1.12f, -4.36f }, kForward, kUp, weapon_size::small, 140.0f, -10.0f, 80.0f },
                 { { 0.0f, 1.48f, -1.84f }, kForward, kUp, weapon_size::small, 140.0f, -10.0f, 80.0f },
@@ -29,7 +29,7 @@ std::vector<ship_class_def> build_catalog() {
             hull_visual::glb, "assets/models/titan_py.glb", 1000.0f,
             { 180000.0f, 240000.0f, 300000.0f },
             {
-                // Sockets authored in tool/build_titan.py, already converted to
+                // Sockets authored in tool/gen/build_titan.py, already converted to
                 // hull-local world units (centred, scaled to 1000).  The model
                 // is re-centred on its bounds, so re-copy this table whenever
                 // the hull's bounding box changes.

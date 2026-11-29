@@ -2,7 +2,7 @@
 
 Run on the Windows host (Blender is not installed in WSL):
 
-    blender.exe --background --python D:\\code\\Alcubierre\\tool\\build_ship.py
+    blender.exe --background --python D:\\code\\Alcubierre\\tool\\gen\\build_ship.py
 
 Axes: geometry is authored in Blender's own frame -- nose along +Y, up along
 +Z -- because the glTF exporter rewrites (x, y, z) as (x, z, -y).  Authoring
@@ -32,7 +32,7 @@ import bmesh
 import bpy
 
 OUTPUT = os.path.normpath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "models", "ship_py.glb")
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "models", "ship_py.glb")
 )
 
 HULL = (0.80, 0.81, 0.83)

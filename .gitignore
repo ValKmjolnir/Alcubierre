@@ -10,3 +10,4 @@ build_cmake_unix/
 /*.jpeg
 /*.gif
 /*.webp
+__pycache__/

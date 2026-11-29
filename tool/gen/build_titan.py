@@ -2,7 +2,7 @@
 
 Run on the Windows host:
 
-    blender.exe --background --python D:\\code\\Alcubierre\\tool\\build_titan.py
+    blender.exe --background --python D:\\code\\Alcubierre\\tool\\gen\\build_titan.py
 
 Set PREVIEW=1 to also render turnaround stills into .qwen/tmp/.
 
@@ -29,8 +29,8 @@ import bmesh
 import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUTPUT = os.path.normpath(os.path.join(HERE, "..", "assets", "models", "titan_py.glb"))
-PREVIEW_DIR = os.path.normpath(os.path.join(HERE, "..", "build", "titan_preview"))
+OUTPUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models", "titan_py.glb"))
+PREVIEW_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "build", "titan_preview"))
 
 # Deep base hull with light plating bolted over it and bronze trim: a single
 # light grey reads as one machined object, which is what the Ragnarok is not.
