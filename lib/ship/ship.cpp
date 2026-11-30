@@ -16,7 +16,8 @@ ship::ship(mesh_renderer& renderer, const ship_class_def& cls, const Vector3& po
     , class_(&cls)
     , position_(position)
     , yaw_deg_(yaw_deg)
-    , health_(cls.durability) {
+    , health_(cls.durability)
+    , capacitor_(cls.capacitor) {
     switch (cls.visual) {
     case hull_visual::procedural_titan:
         hull_ = std::make_unique<ship_object>(
@@ -91,6 +92,9 @@ void ship::update(float dt) {
     if (hull_) {
         hull_->update(dt);
     }
+
+    capacitor_ = fminf(capacitor_ + class_->capacitor_recharge * dt,
+                       class_->capacitor);
 
     if (destroyed()) {
         clear_targets();
@@ -184,6 +188,7 @@ bool ship::install_weapon(int slot_index, const weapon_def& def) {
     }
 
     mounts_[slot_index] = std::make_unique<weapon_mount>(def, slot);
+    mounts_[slot_index]->set_owner(*this);
     if (target_ship_) {
         mounts_[slot_index]->set_target(*target_ship_);
     } else if (has_target_) {
@@ -225,4 +230,25 @@ void ship::take_damage(float amount) {
 
     const float structure_absorbed = fminf(health_.structure, remaining);
     health_.structure -= structure_absorbed;
+}
+
+void ship::repair_shield(float amount) {
+    health_.shield = fminf(health_.shield + fmaxf(amount, 0.0f),
+                           class_->durability.shield);
+}
+
+void ship::repair_armor(float amount) {
+    health_.armor = fminf(health_.armor + fmaxf(amount, 0.0f),
+                          class_->durability.armor);
+}
+
+bool ship::consume_capacitor(float amount) {
+    if (amount <= 0.0f) {
+        return true;
+    }
+    if (capacitor_ + 1e-4f < amount) {
+        return false;
+    }
+    capacitor_ -= amount;
+    return true;
 }

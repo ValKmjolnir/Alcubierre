@@ -411,7 +411,8 @@ void game::update(float dt) {
 
     if (player_ship_) {
         camera_.set_target(player_ship_->position());
-        status_.update(dt, player_ship_->health(), player_ship_->max_health());
+        status_.update(dt, player_ship_->health(), player_ship_->max_health(),
+                       player_ship_->capacitor(), player_ship_->capacitor_max());
     }
 
     update_target_lock(dt);

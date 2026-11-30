@@ -172,6 +172,10 @@ float weapon_mount::effective_cooldown() const {
     return def_->cooldown * (overloaded_ ? kOverloadCooldownScale : 1.0f);
 }
 
+float weapon_mount::effective_repair() const {
+    return def_->repair_amount * (overloaded_ ? kOverloadDamageScale : 1.0f);
+}
+
 Vector3 weapon_mount::muzzle_position(int barrel) const {
     const Vector3 center = barrel_offsets_[barrel];
     const Vector3 local = Vector3Add(center, Vector3 { 0.0f, 0.0f, -def_->barrel_length * 0.5f });
@@ -261,8 +265,14 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
     const bool engaged = has_target_ && in_arc
         && Vector3Distance(mount_world, target_) <= def_->range;
 
+    const float cap_cost = def_->capacitor_cost;
+    const bool powered = cap_cost <= 0.0f
+        || (owner_ != nullptr && owner_->capacitor() + 1e-4f >= cap_cost);
+    bool active = false;
+
     if (def_->delivery == weapon_delivery::beam) {
-        const bool target_in_range = can_fire && engaged;
+        const bool target_in_range = can_fire && engaged && powered;
+        active = target_in_range;
 
         for (size_t i = 0; i < beams_.size(); i++) {
             auto& beam = *beams_[i];
@@ -288,13 +298,16 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
         if (target_in_range && target_ship_) {
             beam_damage_timer_ -= dt;
             if (beam_damage_timer_ <= 0.0f) {
-                target_ship_->take_damage(effective_damage());
-                beam_damage_timer_ += effective_cooldown();
+                if (owner_ == nullptr || owner_->consume_capacitor(cap_cost)) {
+                    target_ship_->take_damage(effective_damage());
+                    beam_damage_timer_ += effective_cooldown();
+                }
             }
         } else {
             beam_damage_timer_ = 0.0f;
         }
     } else if (def_->delivery == weapon_delivery::projectile) {
+        active = can_fire && engaged;
         cooldown_ -= dt;
         for (auto& shot : shots_) {
             const Vector3 previous = shot->position();
@@ -325,9 +338,36 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             }
             cooldown_ = effective_cooldown();
         }
+    } else if (def_->delivery == weapon_delivery::utility && owner_) {
+        cooldown_ -= dt;
+
+        const ship_durability& current = owner_->health();
+        const ship_durability& maximum = owner_->max_health();
+
+        bool damaged = false;
+        if (def_->repair == repair_layer::shield) {
+            damaged = current.shield < maximum.shield;
+        } else if (def_->repair == repair_layer::armor) {
+            damaged = current.armor < maximum.armor;
+        }
+
+        if (can_fire && damaged && powered) {
+            active = true;
+            if (cooldown_ <= 0.0f && owner_->consume_capacitor(cap_cost)) {
+                const float amount = effective_repair();
+                if (def_->repair == repair_layer::shield) {
+                    owner_->repair_shield(amount);
+                } else if (def_->repair == repair_layer::armor) {
+                    owner_->repair_armor(amount);
+                }
+                cooldown_ = effective_cooldown();
+            }
+        } else {
+            cooldown_ = 0.0f;
+        }
     }
 
-    if (overloaded_ && can_fire && engaged) {
+    if (overloaded_ && can_fire && active) {
         heat_ = fminf(heat_ + kHeatUpPerSecond * dt, 1.0f);
         if (heat_ >= 1.0f) {
             overloaded_ = false;

@@ -77,4 +77,7 @@ void station_scene::build(mesh_renderer& renderer) {
     if (const weapon_def* weapon = find_weapon("shield_restorer_s")) {
         player.install_weapon(2, *weapon);
     }
+    if (const weapon_def* weapon = find_weapon("armor_repairer_s")) {
+        player.install_weapon(3, *weapon);
+    }
 }

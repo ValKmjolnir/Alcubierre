@@ -27,6 +27,8 @@ public:
     const weapon_def& def() const { return *def_; }
     const hardpoint_def& slot() const { return *slot_; }
 
+    void set_owner(ship& owner) { owner_ = &owner; }
+
     void set_target(const Vector3& world_point);
     void set_target(ship& target_ship);
     void clear_target();
@@ -49,9 +51,11 @@ private:
     Vector3 muzzle_position(int barrel) const;
     float effective_damage() const;
     float effective_cooldown() const;
+    float effective_repair() const;
 
     const weapon_def* def_;
     const hardpoint_def* slot_;
+    ship* owner_ = nullptr;
 
     Vector3 target_ { 0.0f, 0.0f, 0.0f };
     bool has_target_ = false;

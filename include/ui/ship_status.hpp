@@ -11,11 +11,11 @@ class ship_status {
 private:
     game_window& window_;
 
-    float fraction_[3] { 0.0f, 0.0f, 0.0f };
-    float ghost_[3] { 0.0f, 0.0f, 0.0f };
-    float hold_[3] { 0.0f, 0.0f, 0.0f };
-    int current_value_[3] { 0, 0, 0 };
-    int max_value_[3] { 0, 0, 0 };
+    float fraction_[4] { 0.0f, 0.0f, 0.0f, 0.0f };
+    float ghost_[4] { 0.0f, 0.0f, 0.0f, 0.0f };
+    float hold_[4] { 0.0f, 0.0f, 0.0f, 0.0f };
+    int current_value_[4] { 0, 0, 0, 0 };
+    int max_value_[4] { 0, 0, 0, 0 };
     bool initialized_ = false;
 
     void update_layer(int index, float fraction, float dt, float hold_seconds);
@@ -23,7 +23,8 @@ private:
 public:
     explicit ship_status(game_window& window);
 
-    void update(float dt, const ship_durability& current, const ship_durability& maximum);
+    void update(float dt, const ship_durability& current, const ship_durability& maximum,
+                float capacitor, float capacitor_max);
     void draw() const;
     Rectangle bounds() const;
     bool contains(int x, int y) const;

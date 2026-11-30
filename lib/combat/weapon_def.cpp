@@ -9,7 +9,8 @@ const weapon_def kWeapons[] = {
     { "pulse_laser_s", "Pulse Laser", weapon_category::offensive, weapon_size::small,
       weapon_delivery::beam, 16.0f, 900.0f, 0.5f,
       0.26f, 2, 2.6f, 0.10f,
-      Color { 255, 150, 100, 255 }, 0.06f, 4.0f, 0.0f, 0.0f, 0.0f },
+      Color { 255, 150, 100, 255 }, 0.06f, 4.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::none, 0.0f, 5.0f },
 
     { "autocannon_s", "Autocannon", weapon_category::offensive, weapon_size::small,
       weapon_delivery::projectile, 10.0f, 600.0f, 0.16f,
@@ -24,7 +25,14 @@ const weapon_def kWeapons[] = {
     { "shield_restorer_s", "Shield Restorer", weapon_category::support, weapon_size::small,
       weapon_delivery::utility, 0.0f, 700.0f, 8.0f,
       0.26f, 0, 0.0f, 0.0f,
-      Color { 110, 170, 255, 255 }, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+      Color { 110, 170, 255, 255 }, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::shield, 60.0f, 45.0f },
+
+    { "armor_repairer_s", "Armor Repairer", weapon_category::support, weapon_size::small,
+      weapon_delivery::utility, 0.0f, 700.0f, 9.0f,
+      0.26f, 0, 0.0f, 0.0f,
+      Color { 255, 190, 130, 255 }, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::armor, 45.0f, 50.0f },
 
     { "supply_feeder_s", "Supply Feeder", weapon_category::support, weapon_size::small,
       weapon_delivery::utility, 0.0f, 400.0f, 10.0f,
@@ -44,12 +52,14 @@ const weapon_def kWeapons[] = {
     { "beam_lance_c", "Beam Lance", weapon_category::offensive, weapon_size::capital,
       weapon_delivery::beam, 900.0f, 3600.0f, 3.2f,
       18.0f, 1, 3.6f, 0.24f,
-      Color { 150, 200, 255, 255 }, 0.9f, 0.0f, 0.0f, 0.0f, 0.0f },
+      Color { 150, 200, 255, 255 }, 0.9f, 0.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::none, 0.0f, 120.0f },
 
     { "spinal_lance_c", "Spinal Lance", weapon_category::offensive, weapon_size::capital,
       weapon_delivery::beam, 2400.0f, 5200.0f, 9.0f,
       20.0f, 1, 8.5f, 0.25f,
-      Color { 120, 230, 255, 255 }, 1.6f, 0.0f, 0.0f, 0.0f, 0.0f },
+      Color { 120, 230, 255, 255 }, 1.6f, 0.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::none, 0.0f, 400.0f },
 
     { "flak_battery_c", "Capital Flak Battery", weapon_category::defensive, weapon_size::large,
       weapon_delivery::projectile, 90.0f, 1400.0f, 0.30f,
@@ -64,7 +74,14 @@ const weapon_def kWeapons[] = {
     { "shield_restorer_c", "Capital Shield Restorer", weapon_category::support, weapon_size::large,
       weapon_delivery::utility, 0.0f, 3000.0f, 12.0f,
       6.0f, 0, 0.0f, 0.0f,
-      Color { 110, 170, 255, 255 }, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+      Color { 110, 170, 255, 255 }, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::shield, 600.0f, 400.0f },
+
+    { "armor_repairer_c", "Capital Armor Repairer", weapon_category::support, weapon_size::large,
+      weapon_delivery::utility, 0.0f, 3000.0f, 12.0f,
+      6.0f, 0, 0.0f, 0.0f,
+      Color { 255, 190, 130, 255 }, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::armor, 450.0f, 450.0f },
 };
 
 constexpr int kWeaponCount = static_cast<int>(sizeof(kWeapons) / sizeof(kWeapons[0]));

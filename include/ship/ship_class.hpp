@@ -46,6 +46,8 @@ struct ship_class_def {
     float model_target_length;
     ship_durability durability;
     std::vector<hardpoint_def> hardpoints;
+    float capacitor = 400.0f;
+    float capacitor_recharge = 12.0f;
 };
 
 const ship_class_def* ship_class_catalog();

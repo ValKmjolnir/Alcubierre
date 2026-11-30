@@ -76,6 +76,7 @@ void fleet_scene::build(mesh_renderer& renderer) {
     player.install_weapon(0, weapon_of("pulse_laser_s"));
     player.install_weapon(1, weapon_of("autocannon_s"));
     player.install_weapon(2, weapon_of("shield_restorer_s"));
+    player.install_weapon(3, weapon_of("armor_repairer_s"));
 
     for (int i = 0; i < 5; i++) {
         escort.install_weapon(i, weapon_of("pulse_laser_s"));

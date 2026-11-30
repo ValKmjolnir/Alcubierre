@@ -50,7 +50,13 @@ public:
     const ship_durability& health() const { return health_; }
     const ship_durability& max_health() const { return class_->durability; }
     void take_damage(float amount);
+    void repair_shield(float amount);
+    void repair_armor(float amount);
     bool destroyed() const { return health_.structure <= 0.0f; }
+
+    float capacitor() const { return capacitor_; }
+    float capacitor_max() const { return class_->capacitor; }
+    bool consume_capacitor(float amount);
 
 private:
     mesh_renderer* renderer_;
@@ -64,4 +70,5 @@ private:
     bool has_target_ = false;
     ship* target_ship_ = nullptr;
     float preview_scale_ = 1.0f;
+    float capacitor_ = 0.0f;
 };

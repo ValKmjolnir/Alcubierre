@@ -21,6 +21,12 @@ enum class weapon_delivery {
     utility
 };
 
+enum class repair_layer {
+    none,
+    shield,
+    armor
+};
+
 // A weapon is defined once and fitted to any hardpoint it is size-compatible
 // with. Turret geometry is authored in canonical units (base ring radius = 1)
 // and scaled by turret_scale, so capital weapons and corvette guns share one
@@ -47,6 +53,10 @@ struct weapon_def {
     float projectile_speed;
     float projectile_radius;
     float projectile_lifetime;
+
+    repair_layer repair = repair_layer::none;
+    float repair_amount = 0.0f;
+    float capacitor_cost = 0.0f;
 };
 
 int weapon_size_rank(weapon_size size);
