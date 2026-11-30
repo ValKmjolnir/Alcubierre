@@ -100,5 +100,5 @@ private:
     int loc_lifetime = -1;
 
     int calculate_age_alpha() const;
-    void draw_trail() const;
+    void draw_trail(const camera_3d& cam, int window_height) const;
 };

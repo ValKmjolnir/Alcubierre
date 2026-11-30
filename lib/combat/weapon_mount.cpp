@@ -299,6 +299,9 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             beam_damage_timer_ -= dt;
             if (beam_damage_timer_ <= 0.0f) {
                 if (owner_ == nullptr || owner_->consume_capacitor(cap_cost)) {
+                    for (auto& beam : beams_) {
+                        beam->trigger_flash();
+                    }
                     target_ship_->take_damage(effective_damage());
                     beam_damage_timer_ += effective_cooldown();
                 }

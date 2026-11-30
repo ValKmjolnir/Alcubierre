@@ -20,9 +20,7 @@ laser_beam::laser_beam()
     , firing_(false)
     , pulse_enabled_(false)
     , pulse_speed_(10.0f)
-    , pulse_phase_(0.0f)
     , pulse_scale_(0.0f)
-    , was_firing_(false)
     , shader_{ 0 }
     , shader_loaded_(false)
     , loc_mvp(-1)
@@ -46,9 +44,7 @@ laser_beam::laser_beam(const Vector3& start, const Vector3& end, int r, int g, i
     , firing_(false)
     , pulse_enabled_(false)
     , pulse_speed_(10.0f)
-    , pulse_phase_(0.0f)
     , pulse_scale_(0.0f)
-    , was_firing_(false)
     , shader_{ 0 }
     , shader_loaded_(false)
     , loc_mvp(-1)
@@ -125,19 +121,18 @@ bool laser_beam::is_shader_loaded() const {
     return shader_loaded_;
 }
 
+void laser_beam::trigger_flash() {
+    if (pulse_enabled_ && pulse_speed_ > 0.0f) {
+        pulse_scale_ = 1.0f;
+    }
+}
+
 void laser_beam::update(float dt) {
     if (!active_) return;
 
     if (!firing_) {
-        was_firing_ = false;
-        pulse_phase_ = 0.0f;
         pulse_scale_ = 0.0f;
         return;
-    }
-
-    if (!was_firing_) {
-        was_firing_ = true;
-        pulse_phase_ = 0.0f;
     }
 
     if (!pulse_enabled_ || pulse_speed_ <= 0.0f) {
@@ -145,9 +140,7 @@ void laser_beam::update(float dt) {
         return;
     }
 
-    pulse_phase_ += pulse_speed_ * dt;
-    const float pulse = sinf(pulse_phase_);
-    pulse_scale_ = 0.5f + 0.5f * (pulse < 0.0f ? -1.0f : pulse);
+    pulse_scale_ = fmaxf(0.0f, pulse_scale_ - pulse_speed_ * dt);
 }
 
 void laser_beam::draw(const camera_3d& /*cam*/, int /*window_height*/) const {

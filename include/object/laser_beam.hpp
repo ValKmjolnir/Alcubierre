@@ -19,9 +19,7 @@ private:
     bool firing_;
     bool pulse_enabled_;
     float pulse_speed_;
-    float pulse_phase_;
     float pulse_scale_;
-    bool was_firing_;
 
     // Shader members
     Shader shader_;
@@ -70,12 +68,14 @@ public:
     void set_firing(bool firing);
     bool is_firing() const;
 
-    // Pulse animation: while firing, the whole beam's brightness cycles.
-    // pulse_speed is the angular rate of that cycle.
+    // Pulse animation: while firing, the whole beam's brightness flashes.
+    // Each shot calls trigger_flash(); pulse_speed is the decay rate.
     void set_pulse_enabled(bool enabled);
     bool is_pulse_enabled() const;
     void set_pulse_speed(float speed);
     float pulse_speed() const;
+    float pulse_scale() const { return pulse_scale_; }
+    void trigger_flash();
 
     // Shader
     void load_shader(const char* vs_path, const char* fs_path);

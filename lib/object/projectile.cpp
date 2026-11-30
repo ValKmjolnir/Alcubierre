@@ -277,7 +277,7 @@ void projectile::set_auto_respawn(const Vector3& point) {
     auto_respawn_ = true;
 }
 
-void projectile::draw(const camera_3d& cam, int /*window_height*/) const {
+void projectile::draw(const camera_3d& cam, int window_height) const {
     if (!active_) return;
 
     // Lazy load shader on first draw
@@ -294,7 +294,7 @@ void projectile::draw(const camera_3d& cam, int /*window_height*/) const {
 
     // Draw trail if enabled
     if (trail_enabled_) {
-        draw_trail();
+        draw_trail(cam, window_height);
     }
 
     const float hot = Clamp(intensity_ * 0.5f, 0.0f, 1.0f);
@@ -304,10 +304,21 @@ void projectile::draw(const camera_3d& cam, int /*window_height*/) const {
         static_cast<unsigned char>(color_b_ + (255 - color_b_) * hot),
         static_cast<unsigned char>(base_alpha)
     };
-    DrawSphere(position_, radius_ * 0.45f, core_color);
+
+    // Small calibres (point defence) shrink below one pixel at combat range,
+    // so clamp the core/glow to a minimum on-screen size.
+    const float dist = fmaxf(Vector3Distance(cam.position(), position_), 0.001f);
+    float min_core = 0.0f;
+    if (window_height > 0) {
+        const float focal = (0.5f * window_height)
+            / tanf(cam.fovy() * DEG2RAD * 0.5f);
+        min_core = 1.2f * dist / focal;
+    }
+
+    DrawSphere(position_, fmaxf(radius_ * 0.45f, min_core * 0.45f), core_color);
 
     // Additive glow, bright enough to clear the bloom luma threshold
-    const float core_radius = fmaxf(radius_ * 0.9f, 0.11f);
+    const float core_radius = fmaxf(fmaxf(radius_ * 0.9f, 0.11f), min_core);
     const float glow_radius = core_radius * 3.0f;
     if (!glow_ready_) {
         return;
@@ -352,7 +363,7 @@ void projectile::draw(const camera_3d& cam, int /*window_height*/) const {
     rlEnableDepthMask();
 }
 
-void projectile::draw_trail() const {
+void projectile::draw_trail(const camera_3d& cam, int window_height) const {
     if (age_ < 0.01f) return;
 
     // Calculate trail length based on velocity and age
@@ -372,6 +383,15 @@ void projectile::draw_trail() const {
     // Trail end position (behind the projectile)
     const Vector3 trail_end = Vector3Add(position_, Vector3Scale(trail_dir, trail_len));
 
+    // Keep the trail at least ~1.5 px thick so small calibres stay visible.
+    const float dist = fmaxf(Vector3Distance(cam.position(), position_), 0.001f);
+    float min_radius = 0.0f;
+    if (window_height > 0) {
+        const float focal = (0.5f * window_height)
+            / tanf(cam.fovy() * DEG2RAD * 0.5f);
+        min_radius = 0.75f * dist / focal;
+    }
+
     // Draw trail as multiple segmented cylinders for smoother fade
     const int segments = 8;
     const float segment_length = trail_len / static_cast<float>(segments);
@@ -387,7 +407,7 @@ void projectile::draw_trail() const {
 
         // Radius tapers: large near projectile (inv_t=1), small at trail end (inv_t=0)
         const float radius_factor = powf(inv_t, 0.5f);
-        const float seg_radius = radius_ * 0.4f * radius_factor;
+        const float seg_radius = fmaxf(radius_ * 0.4f * radius_factor, min_radius);
 
         // Alpha fades: bright near projectile (inv_t=1), dim at trail end (inv_t=0)
         const float alpha_factor = powf(inv_t, 1.5f);
