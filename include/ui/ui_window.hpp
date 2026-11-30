@@ -51,6 +51,11 @@ public:
     void set_visible(bool flag);
     bool get_visible() const { return visible_; }
 
+    int x() const { return x_; }
+    int y() const { return y_; }
+    int width() const { return width_; }
+    int height() const { return height_; }
+
     void set_size(int width, int height);
     void move_to(int x, int y);
     void clamp_inside_screen();

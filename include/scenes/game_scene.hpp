@@ -30,6 +30,7 @@ public:
 
     ship* player() const { return player_; }
     const std::vector<ship*>& hostiles() const { return hostiles_; }
+    virtual const std::vector<ship*>& lockables() const { return hostiles_; }
     virtual const warp_anchor* anchor() const { return nullptr; }
     virtual bool warp_to_fleet() const { return false; }
 

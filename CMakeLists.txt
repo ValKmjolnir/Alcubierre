@@ -55,6 +55,7 @@ set(SOURCES
     lib/ui/anchor_menu.cpp
     lib/ui/target_marker.cpp
     lib/ui/target_status.cpp
+    lib/ui/target_list.cpp
     lib/ui/warp_anchor.cpp
     lib/ui/durability_style.cpp
     lib/ui/text_wrap.cpp

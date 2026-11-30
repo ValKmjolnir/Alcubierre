@@ -19,6 +19,10 @@ void game_config::set_enable_debug_hud(bool flag) {
     enable_debug_hud = flag;
 }
 
+void game_config::set_enable_target_list(bool flag) {
+    enable_target_list = flag;
+}
+
 void game_config::set_enable_bloom(bool flag) {
     enable_bloom = flag;
 }

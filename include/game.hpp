@@ -21,6 +21,7 @@
 #include "ui/start_screen.hpp"
 #include "ui/target_marker.hpp"
 #include "ui/target_status.hpp"
+#include "ui/target_list.hpp"
 #include "utils/input_manager.hpp"
 
 class game_scene;
@@ -51,6 +52,7 @@ private:
     grid_toggle grid_button_;
     target_marker marker_;
     target_status target_status_;
+    target_list target_list_;
     ship_brackets brackets_;
     anchor_menu anchor_menu_;
     mouse_cursor cursor_;
@@ -68,6 +70,7 @@ private:
     Vector2 press_position_ {};
     bool pick_armed_ = false;
     bool grid_press_armed_ = false;
+    bool list_press_armed_ = false;
 
 public:
     game();

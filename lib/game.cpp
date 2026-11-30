@@ -179,14 +179,17 @@ game::mouse_routing game::route_mouse() const {
     const bool menu_open = menu_.get_show_menu();
     const bool debug_owns = debug_window_.captures_mouse();
     const bool anchor_open = anchor_menu_.visible();
+    const bool list_owns = target_list_.captures_mouse();
     const bool warp_active = warp_.active();
 
     mouse_routing routing;
     routing.menu_input = !debug_owns;
-    routing.camera_orbit = !menu_open && !debug_owns && !anchor_open;
-    routing.world_pick = !menu_open && !debug_owns && !anchor_open && !warp_active;
+    routing.camera_orbit = !menu_open && !debug_owns && !anchor_open && !list_owns;
+    routing.world_pick = !menu_open && !debug_owns && !anchor_open && !list_owns
+        && !warp_active;
     routing.grid_button = routing.world_pick;
-    routing.anchor_menu = !menu_open && !debug_owns && !anchor_open && !warp_active;
+    routing.anchor_menu = !menu_open && !debug_owns && !anchor_open && !list_owns
+        && !warp_active;
     return routing;
 }
 
@@ -204,6 +207,10 @@ void game::handle_input(float dt) {
         config.set_enable_debug_hud(!config.get_enable_debug_hud());
         anchor_menu_.close();
     }
+    if (IsKeyPressed(KEY_F2)) {
+        config.set_enable_target_list(!config.get_enable_target_list());
+        anchor_menu_.close();
+    }
     if (IsKeyPressed(KEY_B)) {
         config.set_enable_bloom(!config.get_enable_bloom());
     }
@@ -212,6 +219,7 @@ void game::handle_input(float dt) {
     }
 
     debug_window_.set_visible(config.get_enable_debug_hud());
+    target_list_.set_visible(config.get_enable_target_list());
 
     input_.hide_mouse();
 
@@ -254,9 +262,13 @@ void game::handle_input(float dt) {
             const int mouse_x = int(press_position_.x);
             const int mouse_y = int(press_position_.y);
             const bool over_grid = grid_button_.contains(status_.bounds(), mouse_x, mouse_y);
+            const bool over_list = target_list_.contains_toggle(
+                status_.bounds(), mouse_x, mouse_y);
             grid_press_armed_ = over_grid && routing.grid_button;
+            list_press_armed_ = over_list && routing.grid_button;
             pick_armed_ = routing.world_pick
                 && !over_grid
+                && !over_list
                 && !status_.contains(mouse_x, mouse_y)
                 && !target_status_.contains(mouse_x, mouse_y);
         }
@@ -268,10 +280,17 @@ void game::handle_input(float dt) {
                                          int(release_position.y))) {
                 config.set_enable_grid_draw(!config.get_enable_grid_draw());
             }
+            if (list_press_armed_
+                && target_list_.contains_toggle(status_.bounds(),
+                                                int(release_position.x),
+                                                int(release_position.y))) {
+                config.set_enable_target_list(!config.get_enable_target_list());
+            }
             if (pick_armed_ && Vector2Distance(press_position_, release_position) < 4.0f) {
                 select_target_at_mouse();
             }
             grid_press_armed_ = false;
+            list_press_armed_ = false;
             pick_armed_ = false;
         }
 
@@ -393,6 +412,14 @@ void game::update(float dt) {
     }
 
     update_target_lock(dt);
+
+    if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()) {
+        if (ship* picked = target_list_.update(
+                active_scene_->lockables(), target_ship_,
+                player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f })) {
+            set_target(picked);
+        }
+    }
 
     float distance_km = 0.0f;
     if (target_ship_ && player_ship_) {
@@ -592,6 +619,7 @@ void game::render() {
 
         status_.draw();
         grid_button_.draw(status_.bounds());
+        target_list_.draw_toggle(status_.bounds());
 
         if (target_ship_ && player_ship_) {
             const float distance_km = units_to_km(Vector3Distance(
@@ -600,6 +628,10 @@ void game::render() {
                          *target_ship_, distance_km,
                          lock_.progress(), lock_.locked());
             target_status_.draw();
+        }
+
+        if (target_list_.get_visible() && !menu_.get_show_menu()) {
+            target_list_.draw(target_ship_);
         }
     }
 
