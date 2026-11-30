@@ -180,16 +180,19 @@ game::mouse_routing game::route_mouse() const {
     const bool debug_owns = debug_window_.captures_mouse();
     const bool anchor_open = anchor_menu_.visible();
     const bool list_owns = target_list_.captures_mouse();
+    const bool rack_owns = weapon_rack_.captures_mouse(
+        status_.bounds(), target_status_.bounds(), player_ship_);
     const bool warp_active = warp_.active();
 
     mouse_routing routing;
     routing.menu_input = !debug_owns;
-    routing.camera_orbit = !menu_open && !debug_owns && !anchor_open && !list_owns;
+    routing.camera_orbit = !menu_open && !debug_owns && !anchor_open && !list_owns
+        && !rack_owns;
     routing.world_pick = !menu_open && !debug_owns && !anchor_open && !list_owns
-        && !warp_active;
+        && !rack_owns && !warp_active;
     routing.grid_button = routing.world_pick;
     routing.anchor_menu = !menu_open && !debug_owns && !anchor_open && !list_owns
-        && !warp_active;
+        && !rack_owns && !warp_active;
     return routing;
 }
 
@@ -421,6 +424,12 @@ void game::update(float dt) {
         }
     }
 
+    if (player_ship_ && !warp_.active() && !menu_.get_show_menu()
+        && !anchor_menu_.visible()) {
+        weapon_rack_.update(*player_ship_, status_.bounds(),
+                            target_status_.bounds());
+    }
+
     float distance_km = 0.0f;
     if (target_ship_ && player_ship_) {
         distance_km = units_to_km(Vector3Distance(
@@ -618,6 +627,10 @@ void game::render() {
         }
 
         status_.draw();
+        if (player_ship_) {
+            weapon_rack_.draw(*player_ship_, status_.bounds(),
+                              target_status_.bounds());
+        }
         grid_button_.draw(status_.bounds());
         target_list_.draw_toggle(status_.bounds());
 

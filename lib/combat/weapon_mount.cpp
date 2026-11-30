@@ -18,6 +18,13 @@ constexpr float kBarrelAxisY = 0.30f;
 constexpr float kBarrelStartZ = 0.35f;
 constexpr float kImpactDuration = 0.16f;
 
+constexpr float kHeatUpPerSecond = 0.12f;
+constexpr float kHeatDownPerSecond = 0.08f;
+constexpr float kOverloadDamageScale = 1.15f;
+constexpr float kOverloadCooldownScale = 0.85f;
+constexpr float kBurnoutIntegrityLoss = 0.25f;
+constexpr float kRestartHeatThreshold = 0.40f;
+
 float clampf(float value, float lo, float hi) {
     return fminf(fmaxf(value, lo), hi);
 }
@@ -135,6 +142,36 @@ void weapon_mount::clear_target() {
     target_ship_ = nullptr;
 }
 
+void weapon_mount::toggle_online() {
+    if (burned_out()) {
+        return;
+    }
+    if (online_) {
+        online_ = false;
+        overloaded_ = false;
+        return;
+    }
+    if (heat_ > kRestartHeatThreshold) {
+        return;
+    }
+    online_ = true;
+}
+
+void weapon_mount::toggle_overload() {
+    if (!online_ || burned_out()) {
+        return;
+    }
+    overloaded_ = !overloaded_;
+}
+
+float weapon_mount::effective_damage() const {
+    return def_->damage * (overloaded_ ? kOverloadDamageScale : 1.0f);
+}
+
+float weapon_mount::effective_cooldown() const {
+    return def_->cooldown * (overloaded_ ? kOverloadCooldownScale : 1.0f);
+}
+
 Vector3 weapon_mount::muzzle_position(int barrel) const {
     const Vector3 center = barrel_offsets_[barrel];
     const Vector3 local = Vector3Add(center, Vector3 { 0.0f, 0.0f, -def_->barrel_length * 0.5f });
@@ -219,10 +256,13 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
 
     impact_time_ += dt;
 
+    const bool can_fire = online_ && !burned_out();
+    const Vector3 mount_world = Vector3Transform(slot_->position, ship_model);
+    const bool engaged = has_target_ && in_arc
+        && Vector3Distance(mount_world, target_) <= def_->range;
+
     if (def_->delivery == weapon_delivery::beam) {
-        const Vector3 mount_world = Vector3Transform(slot_->position, ship_model);
-        const bool target_in_range = has_target_ && in_arc
-            && Vector3Distance(mount_world, target_) <= def_->range;
+        const bool target_in_range = can_fire && engaged;
 
         for (size_t i = 0; i < beams_.size(); i++) {
             auto& beam = *beams_[i];
@@ -248,8 +288,8 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
         if (target_in_range && target_ship_) {
             beam_damage_timer_ -= dt;
             if (beam_damage_timer_ <= 0.0f) {
-                target_ship_->take_damage(def_->damage);
-                beam_damage_timer_ += def_->cooldown;
+                target_ship_->take_damage(effective_damage());
+                beam_damage_timer_ += effective_cooldown();
             }
         } else {
             beam_damage_timer_ = 0.0f;
@@ -265,29 +305,37 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             }
 
             if (target_ship_->blocks_line(previous, shot->position())) {
-                target_ship_->take_damage(def_->damage);
+                target_ship_->take_damage(effective_damage());
                 shot->set_active(false);
                 impact_point_ = previous;
                 impact_time_ = 0.0f;
             }
         }
 
-        if (has_target_ && in_arc && cooldown_ <= 0.0f) {
-            const Vector3 mount_world = Vector3Transform(slot_->position, ship_model);
-            if (Vector3Distance(mount_world, target_) <= def_->range) {
-                for (size_t i = 0; i < shots_.size(); i++) {
-                    auto& shot = *shots_[i];
-                    if (shot.is_active()) {
-                        continue;
-                    }
-                    shot.set_position(muzzle_position(static_cast<int>(i)));
-                    shot.set_velocity(Vector3Scale(fire_dir, def_->projectile_speed));
-                    shot.set_age(0.0f);
-                    shot.set_active(true);
+        if (can_fire && engaged && cooldown_ <= 0.0f) {
+            for (size_t i = 0; i < shots_.size(); i++) {
+                auto& shot = *shots_[i];
+                if (shot.is_active()) {
+                    continue;
                 }
-                cooldown_ = def_->cooldown;
+                shot.set_position(muzzle_position(static_cast<int>(i)));
+                shot.set_velocity(Vector3Scale(fire_dir, def_->projectile_speed));
+                shot.set_age(0.0f);
+                shot.set_active(true);
             }
+            cooldown_ = effective_cooldown();
         }
+    }
+
+    if (overloaded_ && can_fire && engaged) {
+        heat_ = fminf(heat_ + kHeatUpPerSecond * dt, 1.0f);
+        if (heat_ >= 1.0f) {
+            overloaded_ = false;
+            integrity_ = fmaxf(integrity_ - kBurnoutIntegrityLoss, 0.0f);
+            online_ = false;
+        }
+    } else {
+        heat_ = fmaxf(heat_ - kHeatDownPerSecond * dt, 0.0f);
     }
 }
 

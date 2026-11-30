@@ -35,9 +35,20 @@ public:
     void set_preview_scale(float scale, const Vector3& pivot);
     void draw(mesh_renderer& renderer, const camera_3d& cam, int window_height) const;
 
+    bool online() const { return online_; }
+    bool overloaded() const { return overloaded_; }
+    float heat() const { return heat_; }
+    float integrity() const { return integrity_; }
+    bool burned_out() const { return integrity_ <= 0.0f; }
+
+    void toggle_online();
+    void toggle_overload();
+
 private:
     Vector3 fire_direction() const;
     Vector3 muzzle_position(int barrel) const;
+    float effective_damage() const;
+    float effective_cooldown() const;
 
     const weapon_def* def_;
     const hardpoint_def* slot_;
@@ -47,6 +58,11 @@ private:
     ship* target_ship_ = nullptr;
     float cooldown_ = 0.0f;
     float beam_damage_timer_ = 0.0f;
+
+    bool online_ = true;
+    bool overloaded_ = false;
+    float heat_ = 0.0f;
+    float integrity_ = 1.0f;
 
     Vector3 impact_point_ { 0.0f, 0.0f, 0.0f };
     float impact_time_ = 1.0f;

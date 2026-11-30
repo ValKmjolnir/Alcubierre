@@ -198,6 +198,13 @@ void ship::remove_weapon(int slot_index) {
     }
 }
 
+weapon_mount* ship::mount_at(int slot_index) {
+    if (slot_index < 0 || slot_index >= static_cast<int>(mounts_.size())) {
+        return nullptr;
+    }
+    return mounts_[slot_index].get();
+}
+
 const weapon_mount* ship::mount_at(int slot_index) const {
     if (slot_index < 0 || slot_index >= static_cast<int>(mounts_.size())) {
         return nullptr;

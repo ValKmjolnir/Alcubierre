@@ -22,6 +22,7 @@
 #include "ui/target_marker.hpp"
 #include "ui/target_status.hpp"
 #include "ui/target_list.hpp"
+#include "ui/weapon_rack.hpp"
 #include "utils/input_manager.hpp"
 
 class game_scene;
@@ -53,6 +54,7 @@ private:
     target_marker marker_;
     target_status target_status_;
     target_list target_list_;
+    weapon_rack weapon_rack_;
     ship_brackets brackets_;
     anchor_menu anchor_menu_;
     mouse_cursor cursor_;

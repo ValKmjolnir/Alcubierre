@@ -100,13 +100,23 @@ void target_status::update(float dt, const ship* target, float distance_km,
     initialized_ = true;
 }
 
+Rectangle target_status::bounds() const {
+    return {
+        float(window_.width() - kPanelWidth - kMargin),
+        float(window_.height() - kPanelHeight - kStatusBarClearance),
+        float(kPanelWidth),
+        float(kPanelHeight)
+    };
+}
+
 void target_status::draw() const {
     if (!target_) {
         return;
     }
 
-    const int x = window_.width() - kPanelWidth - kMargin;
-    const int y = window_.height() - kPanelHeight - kStatusBarClearance;
+    const Rectangle panel = bounds();
+    const int x = int(panel.x);
+    const int y = int(panel.y);
 
     DrawRectangle(x, y, kPanelWidth, kPanelHeight, kBackground);
     DrawRectangleLines(x, y, kPanelWidth, kPanelHeight, kBorder);
@@ -171,8 +181,7 @@ bool target_status::contains(int x, int y) const {
     if (!target_) {
         return false;
     }
-    const int left = window_.width() - kPanelWidth - kMargin;
-    const int top = window_.height() - kPanelHeight - kStatusBarClearance;
-    return x >= left && x < left + kPanelWidth
-        && y >= top && y < top + kPanelHeight;
+    const Rectangle panel = bounds();
+    return float(x) >= panel.x && float(x) < panel.x + panel.width
+        && float(y) >= panel.y && float(y) < panel.y + panel.height;
 }

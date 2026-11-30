@@ -29,5 +29,6 @@ public:
     void update(float dt, const ship* target, float distance_km,
                 float progress, bool locked);
     void draw() const;
+    Rectangle bounds() const;
     bool contains(int x, int y) const;
 };
