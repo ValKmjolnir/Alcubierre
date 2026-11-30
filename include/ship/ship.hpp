@@ -23,6 +23,7 @@ public:
 
     void update(float dt) override;
     void draw(const camera_3d& cam, int window_height) const override;
+    void set_preview_scale(float scale) override;
     bool blocks_line(const Vector3& from, const Vector3& to) const override;
 
     const ship_class_def& ship_class() const { return *class_; }
@@ -61,4 +62,5 @@ private:
     Vector3 target_ { 0.0f, 0.0f, 0.0f };
     bool has_target_ = false;
     ship* target_ship_ = nullptr;
+    float preview_scale_ = 1.0f;
 };

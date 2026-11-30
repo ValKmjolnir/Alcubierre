@@ -32,6 +32,7 @@ public:
 
     void set_pose(const Vector3& position, float yaw_deg) override;
     void translate(const Vector3& delta) override;
+    void set_preview_scale(float scale) override;
     void draw(const camera_3d& cam, int window_height) const override;
     bool blocks_line(const Vector3& from, const Vector3& to) const override;
 
@@ -51,5 +52,6 @@ private:
     hull_class class_;
     Vector3 position_;
     float yaw_deg_;
+    float preview_scale_ = 1.0f;
     Matrix model_;
 };

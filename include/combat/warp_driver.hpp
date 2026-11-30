@@ -28,6 +28,7 @@ public:
     bool to_fleet() const { return to_fleet_; }
     float spool_acceleration() const;
     float tunnel_amount() const;
+    float destination_reveal() const;
     float tunnel_time() const { return stage_time_; }
 
 private:

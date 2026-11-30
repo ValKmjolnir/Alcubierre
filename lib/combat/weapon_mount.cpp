@@ -291,18 +291,41 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
     }
 }
 
+void weapon_mount::set_preview_scale(float scale, const Vector3& pivot) {
+    preview_scale_ = clampf(scale, 0.0f, 1.0f);
+    preview_pivot_ = pivot;
+}
+
 void weapon_mount::draw(mesh_renderer& renderer, const camera_3d& cam, int window_height) const {
+    if (preview_scale_ <= 0.001f) {
+        return;
+    }
+
+    Matrix base = base_transform_;
+    Matrix gun = gun_transform_;
+    if (preview_scale_ < 1.0f) {
+        Matrix about = MatrixTranslate(
+            -preview_pivot_.x, -preview_pivot_.y, -preview_pivot_.z);
+        about = MatrixMultiply(
+            about, MatrixScale(preview_scale_, preview_scale_, preview_scale_));
+        about = MatrixMultiply(
+            about,
+            MatrixTranslate(preview_pivot_.x, preview_pivot_.y, preview_pivot_.z));
+        base = MatrixMultiply(base, about);
+        gun = MatrixMultiply(gun, about);
+    }
+
     lit_surface base_surface;
     base_surface.albedo = Color { 48, 52, 60, 255 };
     base_surface.spec_strength = 0.45f;
     base_surface.shininess = 14.0f;
-    renderer.draw_lit_mesh(base_mesh_, base_transform_, base_surface);
+    renderer.draw_lit_mesh(base_mesh_, base, base_surface);
 
     lit_surface gun_surface;
     gun_surface.albedo = Color { 74, 79, 88, 255 };
     gun_surface.spec_strength = 0.7f;
     gun_surface.shininess = 18.0f;
-    renderer.draw_lit_mesh(housing_mesh_, gun_transform_, gun_surface);
+    renderer.draw_lit_mesh(housing_mesh_, gun, gun_surface);
 
     if (def_->barrel_count > 0) {
         lit_surface barrel_surface;
@@ -314,7 +337,7 @@ void weapon_mount::draw(mesh_renderer& renderer, const camera_3d& cam, int windo
             Matrix local = MatrixTranslate(0.0f, -def_->barrel_length * 0.5f, 0.0f);
             local = MatrixMultiply(local, MatrixRotateX(-90.0f * DEG2RAD));
             local = MatrixMultiply(local, MatrixTranslate(offset.x, offset.y, offset.z));
-            renderer.draw_lit_mesh(barrel_mesh_, MatrixMultiply(local, gun_transform_), barrel_surface);
+            renderer.draw_lit_mesh(barrel_mesh_, MatrixMultiply(local, gun), barrel_surface);
         }
     }
 

@@ -381,10 +381,9 @@ void game::update(float dt) {
     }
 
     if (warp_.spooling()) {
-        const float progress = warp_.spool_acceleration();
-        active_scene_->on_warp_progress(progress);
+        active_scene_->on_warp_progress(warp_.spool_acceleration());
         if (pending_scene_) {
-            pending_scene_->set_preview_scale(progress);
+            pending_scene_->set_preview_scale(warp_.destination_reveal());
         }
     }
 

@@ -145,15 +145,36 @@ void ship_object::translate(const Vector3& delta) {
     set_pose(Vector3Add(position_, delta), yaw_deg_);
 }
 
+void ship_object::set_preview_scale(float scale) {
+    preview_scale_ = Clamp(scale, 0.0f, 1.0f);
+}
+
 void ship_object::draw(const camera_3d& cam, int window_height) const {
     (void)cam;
     (void)window_height;
+
+    if (preview_scale_ <= 0.001f) {
+        return;
+    }
+
+    Matrix scale_about = MatrixIdentity();
+    if (preview_scale_ < 1.0f) {
+        scale_about = MatrixMultiply(
+            MatrixTranslate(-position_.x, -position_.y, -position_.z),
+            MatrixScale(preview_scale_, preview_scale_, preview_scale_));
+        scale_about = MatrixMultiply(
+            scale_about,
+            MatrixTranslate(position_.x, position_.y, position_.z));
+    }
+
     for (const auto& p : parts_) {
         lit_surface surface;
         surface.albedo = p.color;
         surface.spec_strength = p.spec_strength;
         surface.shininess = p.shininess;
-        renderer_->draw_lit_mesh(p.mesh, MatrixMultiply(p.transform, model_), surface);
+        renderer_->draw_lit_mesh(
+            p.mesh, MatrixMultiply(MatrixMultiply(p.transform, model_), scale_about),
+            surface);
     }
 }
 

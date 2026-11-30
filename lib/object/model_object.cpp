@@ -103,6 +103,10 @@ void model_object::translate(const Vector3& delta) {
     set_pose(Vector3Add(position_, delta), yaw_deg_);
 }
 
+void model_object::set_preview_scale(float scale) {
+    preview_scale_ = Clamp(scale, 0.0f, 1.0f);
+}
+
 model_object::~model_object() = default;
 
 void model_object::draw(const camera_3d& cam, int window_height) const {
@@ -112,7 +116,23 @@ void model_object::draw(const camera_3d& cam, int window_height) const {
         return;
     }
 
-    const Matrix transform = MatrixMultiply(model_->transform, world_);
+    if (preview_scale_ <= 0.001f) {
+        return;
+    }
+
+    Matrix transform = MatrixMultiply(model_->transform, world_);
+    if (preview_scale_ < 1.0f) {
+        transform = MatrixMultiply(
+            transform,
+            MatrixTranslate(-position_.x, -position_.y, -position_.z));
+        transform = MatrixMultiply(
+            transform,
+            MatrixScale(preview_scale_, preview_scale_, preview_scale_));
+        transform = MatrixMultiply(
+            transform,
+            MatrixTranslate(position_.x, position_.y, position_.z));
+    }
+
     for (int i = 0; i < model_->meshCount; i++) {
         const int index = model_->meshMaterial[i];
 

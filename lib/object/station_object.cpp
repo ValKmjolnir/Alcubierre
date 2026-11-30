@@ -55,14 +55,23 @@ void station_object::translate(const Vector3& delta) {
     position_ = Vector3Add(position_, delta);
 }
 
+void station_object::set_preview_scale(float scale) {
+    preview_scale_ = Clamp(scale, 0.0f, 1.0f);
+}
+
 void station_object::draw(const camera_3d& camera, int window_height) const {
     (void)camera;
     (void)window_height;
 
-    const Matrix base = MatrixMultiply(
-        MatrixMultiply(MatrixRotateY(yaw_deg_ * DEG2RAD),
-                       MatrixRotateX(kTiltDegrees * DEG2RAD)),
-        MatrixTranslate(position_.x, position_.y, position_.z));
+    if (preview_scale_ <= 0.001f) {
+        return;
+    }
+
+    Matrix base = MatrixScale(preview_scale_, preview_scale_, preview_scale_);
+    base = MatrixMultiply(base, MatrixRotateY(yaw_deg_ * DEG2RAD));
+    base = MatrixMultiply(base, MatrixRotateX(kTiltDegrees * DEG2RAD));
+    base = MatrixMultiply(
+        base, MatrixTranslate(position_.x, position_.y, position_.z));
 
     const lit_surface ring_surface { kRingColor, 0.28f, 10.0f, {} };
     const lit_surface core_surface { kCoreColor, 0.35f, 12.0f, {} };

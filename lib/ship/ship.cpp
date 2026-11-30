@@ -104,7 +104,23 @@ void ship::update(float dt) {
     }
 }
 
+void ship::set_preview_scale(float scale) {
+    preview_scale_ = Clamp(scale, 0.0f, 1.0f);
+    if (hull_) {
+        hull_->set_preview_scale(preview_scale_);
+    }
+    for (const auto& mount : mounts_) {
+        if (mount) {
+            mount->set_preview_scale(preview_scale_, position_);
+        }
+    }
+}
+
 void ship::draw(const camera_3d& cam, int window_height) const {
+    if (preview_scale_ <= 0.001f) {
+        return;
+    }
+
     if (hull_) {
         hull_->draw(cam, window_height);
     }

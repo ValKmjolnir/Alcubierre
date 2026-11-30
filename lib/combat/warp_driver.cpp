@@ -21,6 +21,12 @@ constexpr float kWarpPeakFactor = 4.5f;
 constexpr float kWarpPeakBeta = 0.9f;
 constexpr float kWarpArrivalResidual = 0.35f;
 
+// Tunnel envelope as a fraction of the spool. The destination is revealed by
+// the same fade, so the target scene cannot show up while the tunnel is strong.
+constexpr float kTunnelRampInEnd = 0.15f;
+constexpr float kTunnelFadeStart = 0.55f;
+constexpr float kTunnelFadeEnd = 0.95f;
+
 Vector3 ship_forward(const ship& s) {
     return Vector3Transform(
         Vector3 { 0.0f, 0.0f, -1.0f },
@@ -189,7 +195,18 @@ float warp_driver::tunnel_amount() const {
     }
 
     const float p = Clamp(stage_time_ / warp_timing::kSpoolSeconds, 0.0f, 1.0f);
-    const float ramp_in = warp_timing::smooth01(p / 0.15f);
-    const float ramp_out = 1.0f - warp_timing::smooth01((p - 0.55f) / 0.40f);
+    const float ramp_in = warp_timing::smooth01(p / kTunnelRampInEnd);
+    const float ramp_out = 1.0f - warp_timing::smooth01(
+        (p - kTunnelFadeStart) / (kTunnelFadeEnd - kTunnelFadeStart));
     return ramp_in * ramp_out;
+}
+
+float warp_driver::destination_reveal() const {
+    if (stage_ != stage::spooling) {
+        return 0.0f;
+    }
+
+    const float p = Clamp(stage_time_ / warp_timing::kSpoolSeconds, 0.0f, 1.0f);
+    return warp_timing::smooth01(
+        (p - kTunnelFadeStart) / (kTunnelFadeEnd - kTunnelFadeStart));
 }

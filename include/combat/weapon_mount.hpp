@@ -32,6 +32,7 @@ public:
     void clear_target();
 
     void update(float dt, const Matrix& ship_model);
+    void set_preview_scale(float scale, const Vector3& pivot);
     void draw(mesh_renderer& renderer, const camera_3d& cam, int window_height) const;
 
 private:
@@ -52,6 +53,8 @@ private:
 
     Matrix base_transform_ {};
     Matrix gun_transform_ {};
+    float preview_scale_ = 1.0f;
+    Vector3 preview_pivot_ {};
 
     Mesh base_mesh_ {};
     Mesh housing_mesh_ {};

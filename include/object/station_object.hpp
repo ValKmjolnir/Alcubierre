@@ -19,12 +19,14 @@ public:
 
     void draw(const camera_3d& camera, int window_height) const override;
     void translate(const Vector3& delta) override;
+    void set_preview_scale(float scale) override;
     bool blocks_line(const Vector3& from, const Vector3& to) const override;
 
 private:
     mesh_renderer* renderer_;
     Vector3 position_;
     float yaw_deg_;
+    float preview_scale_ = 1.0f;
 
     const Mesh* ring_;
     const Mesh* core_;
