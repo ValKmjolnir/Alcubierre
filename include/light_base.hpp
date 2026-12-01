@@ -53,6 +53,31 @@ protected:
     bool active_;
 };
 
+// Directional light - parallel rays from an infinitely distant source
+class directional_light : public light {
+public:
+    directional_light();
+    directional_light(const Vector3& direction, const Vector3& color, float intensity);
+
+    light_type type() const override { return light_type::directional; }
+    Vector3 position() const override { return { 0.0f, 0.0f, 0.0f }; }
+    Vector3 direction() const override { return direction_; }
+    Vector3 color() const override { return color_; }
+    float intensity() const override { return intensity_; }
+
+    void set_direction(const Vector3& direction) { direction_ = direction; }
+    void set_color(const Vector3& color) { color_ = color; }
+    void set_intensity(float intensity) { intensity_ = intensity; }
+    void set_active(bool active) override { active_ = active; }
+    bool is_active() const override { return active_; }
+
+protected:
+    Vector3 direction_;
+    Vector3 color_;
+    float intensity_;
+    bool active_;
+};
+
 // Ambient light - constant sky/ground illumination, no position
 class ambient_light : public light {
 public:

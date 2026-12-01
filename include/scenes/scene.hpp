@@ -84,7 +84,7 @@ public:
                 continue;
             }
 
-            const Vector3 source = obj->flare_position();
+            const Vector3 source = obj->flare_position(cam.position());
             bool blocked = false;
             for (auto& other : objects_) {
                 if (other.get() != obj.get() && other->blocks_line(cam.position(), source)) {

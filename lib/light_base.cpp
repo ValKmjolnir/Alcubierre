@@ -16,6 +16,23 @@ point_light::point_light(const Vector3& position, const Vector3& color, float in
 {
 }
 
+directional_light::directional_light()
+    : direction_{ 0.0f, -1.0f, 0.0f }
+    , color_{ 1.0f, 1.0f, 1.0f }
+    , intensity_(1.0f)
+    , active_(true)
+{
+}
+
+directional_light::directional_light(const Vector3& direction, const Vector3& color,
+                                     float intensity)
+    : direction_(direction)
+    , color_(color)
+    , intensity_(intensity)
+    , active_(true)
+{
+}
+
 ambient_light::ambient_light()
     : sky_color_{ 0.0f, 0.0f, 0.0f }
     , ground_color_{ 0.0f, 0.0f, 0.0f }

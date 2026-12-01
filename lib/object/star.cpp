@@ -13,6 +13,8 @@ Image generate_flare_dot(int size, const Color& base_color);
 
 namespace {
 
+constexpr float kDrawDistance = 20000.0f;
+
 std::map<std::uint32_t, Texture2D> star_texture_cache;
 std::map<std::uint32_t, Texture2D> flare_texture_cache;
 
@@ -132,25 +134,29 @@ Image generate_flare_dot(int size, const Color& base_color) {
 }
 
 star::star()
-    : point_light()
+    : directional_light()
     , object()
     , color_r_(255)
     , color_g_(200)
     , color_b_(100)
     , color_alpha_(255)
 {
+    sky_direction_ = Vector3 { 0.0f, 0.0f, 1.0f };
+    directional_light::set_direction(Vector3Negate(sky_direction_));
     load_texture();
     load_flare_texture();
 }
 
-star::star(const Vector3& position, int r, int g, int b, int alpha)
-    : point_light(position, { r / 255.0f, g / 255.0f, b / 255.0f }, 1.0f)
+star::star(const Vector3& direction, int r, int g, int b, int alpha)
+    : directional_light(Vector3Negate(Vector3Normalize(direction)),
+                        { r / 255.0f, g / 255.0f, b / 255.0f }, 1.0f)
     , object()
     , color_r_(r)
     , color_g_(g)
     , color_b_(b)
     , color_alpha_(alpha)
 {
+    sky_direction_ = Vector3Normalize(direction);
     load_texture();
     load_flare_texture();
 }
@@ -178,34 +184,35 @@ void star::set_color(int r, int g, int b, int alpha) {
     load_flare_texture();
 }
 
-void star::translate(const Vector3& delta) {
-    set_position(Vector3Add(position_, delta));
+Vector3 star::sky_position(const Vector3& camera_position) const {
+    return Vector3Add(camera_position, Vector3Scale(sky_direction_, kDrawDistance));
 }
 
 void star::draw(const camera_3d& cam, int window_height) const {
-    float dist = Vector3Distance(cam.position(), position_);
-    if (dist < 0.001f) {
-        dist = 0.001f;
-    }
-    float fov_factor = 2.0f * tanf(cam.fovy() * DEG2RAD / 2.0f);
-    float final_scale = scale_ * (dist * fov_factor) / window_height;
+    const Vector3 anchor = sky_position(cam.position());
+    const float fov_factor = 2.0f * tanf(cam.fovy() * DEG2RAD / 2.0f);
+    const float final_scale = scale_ * (kDrawDistance * fov_factor) / window_height;
 
-    // The sprite holds a constant ~55 deg apparent size. DrawBillboard queues
-    // into the rlgl batch, which only flushes at EndMode3D -- after every
-    // DrawMesh -- so the quad would paint over the ships whenever the star is
-    // in front of the camera. Flush it here, depth-free: it is a backdrop.
+    // The sprite holds a constant apparent size. DrawBillboard queues into the
+    // rlgl batch, which only flushes at EndMode3D -- after every DrawMesh -- so
+    // the quad would paint over the ships whenever the star is in front of the
+    // camera. Flush it here, depth-free: it is a backdrop.
     rlDisableDepthTest();
     rlDisableDepthMask();
-    DrawBillboard(cam.get_camera(), texture_, position_, final_scale, WHITE);
+    DrawBillboard(cam.get_camera(), texture_, anchor, final_scale, WHITE);
     rlDrawRenderBatchActive();
     rlEnableDepthMask();
     rlEnableDepthTest();
 }
 
+Vector3 star::flare_position(const Vector3& camera_position) const {
+    return sky_position(camera_position);
+}
+
 Vector2 star::draw_flare(const camera_3d& cam, int rt_width, int rt_height, int window_height) const {
     const float size = flare_thickness_ * (float)rt_height;
     Vector2 screen;
-    if (!screen_projection::project(cam, rt_width, rt_height, position_,
+    if (!screen_projection::project(cam, rt_width, rt_height, sky_position(cam.position()),
                                     &screen, size)) {
         return Vector2 { -1.0f, -1.0f };
     }

@@ -8,7 +8,6 @@
 #include "object/star.hpp"
 #include "object/station_object.hpp"
 #include "rendering/mesh_renderer.hpp"
-#include "scenes/scene_rebase.hpp"
 #include "scenes/warp_path.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
@@ -19,15 +18,8 @@ station_scene::station_scene(lighting_system& lights)
         Vector3Scale(kWarpDirection, -kWarpRouteDistance), "FLEET") {}
 
 void station_scene::build(mesh_renderer& renderer) {
-    const scene_rebase star_rebase = scene_rebase::between(
-        Vector3Scale(
-            kWarpDirection,
-            kWarpCorridorDistance - kWarpArrivalDistance),
-        Vector3 { 0.0f, 0.0f, 0.0f });
-    const Vector3 star_position = star_rebase.apply(kFleetStarPosition);
-
     auto& main_star = objects_.add<star>(
-        star_position, 255, 190, 155, 255);
+        kFleetStarPosition, 255, 190, 155, 255);
     main_star.set_intensity(10.0f);
     main_star.set_scale(1000.0f);
 
@@ -52,7 +44,7 @@ void station_scene::build(mesh_renderer& renderer) {
         planet_offset);
     objects_.add<planet>(
         planet_position,
-        Vector3Normalize(Vector3Subtract(star_position, planet_position)),
+        Vector3Normalize(kFleetStarPosition),
         2600.0f, planet_look);
 
     objects_.add<station_object>(
