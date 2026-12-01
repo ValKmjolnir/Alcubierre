@@ -18,7 +18,7 @@ constexpr float kBarrelAxisY = 0.30f;
 constexpr float kBarrelStartZ = 0.35f;
 constexpr float kImpactDuration = 0.16f;
 
-constexpr float kHeatUpPerSecond = 0.12f;
+constexpr float kHeatPerCycle = 0.02f;
 constexpr float kHeatDownPerSecond = 0.08f;
 constexpr float kOverloadDamageScale = 1.15f;
 constexpr float kOverloadCooldownScale = 0.85f;
@@ -269,6 +269,7 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
     const bool powered = cap_cost <= 0.0f
         || (owner_ != nullptr && owner_->capacitor() + 1e-4f >= cap_cost);
     bool active = false;
+    bool cycled = false;
 
     if (def_->delivery == weapon_delivery::beam) {
         const bool target_in_range = can_fire && engaged && powered;
@@ -304,6 +305,7 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                     }
                     target_ship_->take_damage(effective_damage());
                     beam_damage_timer_ += effective_cooldown();
+                    cycled = true;
                 }
             }
         } else {
@@ -340,6 +342,7 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                 shot.set_active(true);
             }
             cooldown_ = effective_cooldown();
+            cycled = true;
         }
     } else if (def_->delivery == weapon_delivery::utility && owner_) {
         cooldown_ -= dt;
@@ -364,6 +367,7 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                     owner_->repair_armor(amount);
                 }
                 cooldown_ = effective_cooldown();
+                cycled = true;
             }
         } else {
             cooldown_ = 0.0f;
@@ -378,14 +382,15 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
         ? 1.0f - clampf(cycle_left / cycle_time, 0.0f, 1.0f)
         : 1.0f;
 
-    if (overloaded_ && can_fire && active) {
-        heat_ = fminf(heat_ + kHeatUpPerSecond * dt, 1.0f);
+    const bool heating = overloaded_ && can_fire && active;
+    if (heating && cycled) {
+        heat_ = fminf(heat_ + kHeatPerCycle, 1.0f);
         if (heat_ >= 1.0f) {
             overloaded_ = false;
             integrity_ = fmaxf(integrity_ - kBurnoutIntegrityLoss, 0.0f);
             online_ = false;
         }
-    } else {
+    } else if (!heating) {
         heat_ = fmaxf(heat_ - kHeatDownPerSecond * dt, 0.0f);
     }
 }
