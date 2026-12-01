@@ -370,6 +370,14 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
         }
     }
 
+    cycling_ = active;
+    const float cycle_time = effective_cooldown();
+    const float cycle_left = (def_->delivery == weapon_delivery::beam)
+        ? beam_damage_timer_ : cooldown_;
+    cycle_progress_ = (cycle_time > 1e-4f)
+        ? 1.0f - clampf(cycle_left / cycle_time, 0.0f, 1.0f)
+        : 1.0f;
+
     if (overloaded_ && can_fire && active) {
         heat_ = fminf(heat_ + kHeatUpPerSecond * dt, 1.0f);
         if (heat_ >= 1.0f) {

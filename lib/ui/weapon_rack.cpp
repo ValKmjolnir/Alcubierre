@@ -274,6 +274,21 @@ void weapon_rack::draw(const ship& player, const Rectangle& status_bounds,
                           ColorLerp(kHeatCold, kHeatHot, mount->heat()));
         }
 
+        if (mount->cycling()) {
+            const float top = 2.0f + float(damage_strip);
+            const float bottom = 2.0f + float(heat_strip);
+            const float radius = (metrics.tile - top - bottom) * 0.5f - 1.5f;
+            const float thickness = std::clamp(metrics.tile * 0.055f, 1.0f, 2.0f);
+            const Vector2 center {
+                rect.x + rect.width * 0.5f,
+                rect.y + top + radius
+            };
+            DrawRing(center, radius - thickness, radius, 0.0f, 360.0f, 32,
+                     Fade(accent, 0.20f));
+            DrawRing(center, radius - thickness, radius, -90.0f,
+                     -90.0f + 360.0f * mount->cycle_progress(), 48, accent);
+        }
+
         const std::string label = abbreviate(mount->def().name);
         draw_centered(label.c_str(), rect, label_font,
                       mount->burned_out() ? kBurnout

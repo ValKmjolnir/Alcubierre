@@ -39,6 +39,8 @@ public:
 
     bool online() const { return online_; }
     bool overloaded() const { return overloaded_; }
+    bool cycling() const { return cycling_; }
+    float cycle_progress() const { return cycle_progress_; }
     float heat() const { return heat_; }
     float integrity() const { return integrity_; }
     bool burned_out() const { return integrity_ <= 0.0f; }
@@ -65,6 +67,8 @@ private:
 
     bool online_ = true;
     bool overloaded_ = false;
+    bool cycling_ = false;
+    float cycle_progress_ = 0.0f;
     float heat_ = 0.0f;
     float integrity_ = 1.0f;
 
