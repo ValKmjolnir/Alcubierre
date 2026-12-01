@@ -6,6 +6,7 @@
 #include "utils/units.hpp"
 #include "scenes/fleet_scene.hpp"
 #include "scenes/station_scene.hpp"
+#include "combat/warp_timing.hpp"
 #include "ship/ship.hpp"
 
 namespace {
@@ -647,6 +648,15 @@ void game::render() {
         if (target_list_.get_visible() && !menu_.get_show_menu()) {
             target_list_.draw(target_ship_);
         }
+    } else if (warp_.spooling()) {
+        const float elapsed = warp_.tunnel_time();
+        const float progress = Clamp(
+            elapsed / warp_timing::kSpoolSeconds, 0.0f, 1.0f);
+        const float fade_in = Clamp(elapsed / 0.35f, 0.0f, 1.0f);
+        const float fade_out = 1.0f - Clamp(
+            (progress - 0.92f) / 0.08f, 0.0f, 1.0f);
+        warp_status_.draw(window_.width(), window_.height(), progress,
+                         fade_in * fade_out);
     }
 
     menu_.draw(route_mouse().menu_input);
