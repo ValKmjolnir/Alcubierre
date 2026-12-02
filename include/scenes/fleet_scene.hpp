@@ -9,6 +9,7 @@ public:
 
     void build(mesh_renderer& renderer) override;
     const warp_anchor* anchor() const override { return &anchor_; }
+    const char* site_name() const override { return "FLEET"; }
 
 private:
     warp_anchor anchor_;

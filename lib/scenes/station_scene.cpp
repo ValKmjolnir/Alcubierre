@@ -50,6 +50,16 @@ void station_scene::build(mesh_renderer& renderer) {
     objects_.add<station_object>(
         renderer, station_position, kWarpStationYawDeg);
 
+    map_static_.push_back(map_marker {
+        kFleetStarPosition, "STAR", map_marker_kind::star, 0.0f });
+    map_static_.push_back(map_marker {
+        planet_position, "PLANET", map_marker_kind::planet, 0.0f });
+    map_static_.push_back(map_marker {
+        station_position, "STATION", map_marker_kind::station, 0.0f });
+    map_static_.push_back(map_marker {
+        Vector3Scale(kWarpDirection, -kWarpCorridorDistance),
+        "FLEET", map_marker_kind::site, 0.0f });
+
     const ship_class_def* corvette = find_ship_class("corvette_glb");
     if (!corvette) {
         TraceLog(LOG_FATAL, "unknown ship class corvette_glb");

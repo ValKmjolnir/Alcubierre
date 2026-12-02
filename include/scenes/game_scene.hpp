@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "scenes/map_marker.hpp"
 #include "scenes/scene.hpp"
 
 class mesh_renderer;
@@ -34,8 +35,16 @@ public:
     virtual const warp_anchor* anchor() const { return nullptr; }
     virtual bool warp_to_fleet() const { return false; }
 
+    virtual const char* system_name() const { return "KEPLER"; }
+    virtual const char* site_name() const { return "GRID"; }
+
+    // Static markers registered at build time plus the live player and hostile
+    // ships. The map is frozen while open, so one snapshot per open is enough.
+    std::vector<map_marker> collect_map_markers() const;
+
 protected:
     scene objects_;
     ship* player_ = nullptr;
     std::vector<ship*> hostiles_;
+    std::vector<map_marker> map_static_;
 };

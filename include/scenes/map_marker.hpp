@@ -1,0 +1,21 @@
+#pragma once
+
+#include <raylib.h>
+
+enum class map_marker_kind {
+    player,
+    hostile,
+    station,
+    planet,
+    star,
+    site
+};
+
+// One labelled point on the star map. Positions are world coordinates; the map
+// projects their XZ plane top-down.
+struct map_marker {
+    Vector3 position { 0.0f, 0.0f, 0.0f };
+    const char* label = "";
+    map_marker_kind kind = map_marker_kind::site;
+    float yaw_deg = 0.0f;
+};

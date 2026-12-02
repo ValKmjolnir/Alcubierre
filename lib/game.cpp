@@ -83,6 +83,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     hostiles_ = active_scene_->hostiles();
     clear_target();
     anchor_menu_.close();
+    map_.close();
 
     window_.get_warp_renderer().set_velocity(Vector3 { 0.0f, 0.0f, 0.0f });
     window_.get_warp_renderer().set_warp_factor(0.0f);
@@ -184,16 +185,17 @@ game::mouse_routing game::route_mouse() const {
     const bool rack_owns = weapon_rack_.captures_mouse(
         status_.bounds(), target_status_.bounds(), player_ship_);
     const bool warp_active = warp_.active();
+    const bool map_open = map_.visible();
 
     mouse_routing routing;
-    routing.menu_input = !debug_owns;
+    routing.menu_input = !debug_owns && !map_open;
     routing.camera_orbit = !menu_open && !debug_owns && !anchor_open && !list_owns
-        && !rack_owns;
+        && !rack_owns && !map_open;
     routing.world_pick = !menu_open && !debug_owns && !anchor_open && !list_owns
-        && !rack_owns && !warp_active;
+        && !rack_owns && !warp_active && !map_open;
     routing.grid_button = routing.world_pick;
     routing.anchor_menu = !menu_open && !debug_owns && !anchor_open && !list_owns
-        && !rack_owns && !warp_active;
+        && !rack_owns && !warp_active && !map_open;
     return routing;
 }
 
@@ -201,10 +203,28 @@ void game::handle_input(float dt) {
     auto& config = game_config::singleton();
 
     if (IsKeyPressed(KEY_ESCAPE)) {
-        if (anchor_menu_.visible()) {
+        if (map_.visible()) {
+            map_.close();
+        } else if (anchor_menu_.visible()) {
             anchor_menu_.close();
         } else {
             menu_.set_show_menu(!menu_.get_show_menu());
+        }
+    }
+    if (IsKeyPressed(KEY_M)) {
+        if (map_.visible()) {
+            map_.close();
+        } else if (started_ && !warp_.active()
+                   && active_scene_ && player_ship_) {
+            map_.open(active_scene_->collect_map_markers(),
+                      player_ship_->position(),
+                      active_scene_->system_name(),
+                      active_scene_->site_name());
+            menu_.set_show_menu(false);
+            anchor_menu_.close();
+            pick_armed_ = false;
+            grid_press_armed_ = false;
+            list_press_armed_ = false;
         }
     }
     if (IsKeyPressed(KEY_F1)) {
@@ -226,6 +246,11 @@ void game::handle_input(float dt) {
     target_list_.set_visible(config.get_enable_target_list());
 
     input_.hide_mouse();
+
+    if (map_.visible()) {
+        map_.update_input(window_.width(), window_.height());
+        return;
+    }
 
     if (!started_) {
         if (!menu_.get_show_menu()) {
@@ -382,6 +407,10 @@ void game::update(float dt) {
         auto& warp = window_.get_warp_renderer();
         warp.set_view_direction(cam_forward);
         warp.set_fov_y(camera_.fovy());
+        return;
+    }
+
+    if (map_.visible()) {
         return;
     }
 
@@ -551,6 +580,12 @@ void game::render() {
 
     bool show_hud = game_config::singleton().get_enable_debug_hud();
     window_.get_frame_graph().set_timing_enabled(show_hud);
+
+    if (map_.visible()) {
+        map_.draw(window_.width(), window_.height());
+        cursor_.draw();
+        return;
+    }
 
     if (!started_) {
         window_.begin_scene_pass();

@@ -7,6 +7,33 @@
 game_scene::game_scene(lighting_system& lights)
     : objects_(lights) {}
 
+std::vector<map_marker> game_scene::collect_map_markers() const {
+    std::vector<map_marker> markers = map_static_;
+
+    if (player_) {
+        map_marker marker;
+        marker.position = player_->position();
+        marker.label = "PLAYER";
+        marker.kind = map_marker_kind::player;
+        marker.yaw_deg = player_->yaw_deg();
+        markers.push_back(marker);
+    }
+
+    for (const ship* hostile : hostiles_) {
+        if (!hostile || hostile->destroyed()) {
+            continue;
+        }
+        map_marker marker;
+        marker.position = hostile->position();
+        marker.label = hostile->ship_class().name;
+        marker.kind = map_marker_kind::hostile;
+        marker.yaw_deg = hostile->yaw_deg();
+        markers.push_back(marker);
+    }
+
+    return markers;
+}
+
 void game_scene::update(float dt) {
     objects_.update_all(dt);
 }

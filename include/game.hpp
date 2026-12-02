@@ -18,6 +18,7 @@
 #include "ui/mouse_cursor.hpp"
 #include "ui/ship_brackets.hpp"
 #include "ui/ship_status.hpp"
+#include "ui/star_map.hpp"
 #include "ui/start_screen.hpp"
 #include "ui/target_marker.hpp"
 #include "ui/target_status.hpp"
@@ -59,6 +60,7 @@ private:
     warp_status warp_status_;
     ship_brackets brackets_;
     anchor_menu anchor_menu_;
+    star_map map_;
     mouse_cursor cursor_;
     input_manager input_;
     ambient_light ambient_;

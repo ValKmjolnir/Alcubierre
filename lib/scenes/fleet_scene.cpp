@@ -34,9 +34,18 @@ void fleet_scene::build(mesh_renderer& renderer) {
     planet_look.day_seconds = 600.0f;
     planet_look.axial_tilt_degrees = 20.0f;
 
+    const Vector3 planet_position { 10400.0f, -2500.0f, -6000.0f };
     objects_.add<planet>(
-        Vector3 { 10400.0f, -2500.0f, -6000.0f },
+        planet_position,
         Vector3Normalize(kFleetStarPosition), 3200.0f, planet_look);
+
+    map_static_.push_back(map_marker {
+        kFleetStarPosition, "STAR", map_marker_kind::star, 0.0f });
+    map_static_.push_back(map_marker {
+        planet_position, "PLANET", map_marker_kind::planet, 0.0f });
+    map_static_.push_back(map_marker {
+        Vector3Scale(kWarpDirection, kWarpCorridorDistance),
+        "STATION", map_marker_kind::site, 0.0f });
 
     const auto ship_class_of = [](const char* id) -> const ship_class_def& {
         const ship_class_def* def = find_ship_class(id);
