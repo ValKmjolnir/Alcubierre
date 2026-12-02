@@ -653,6 +653,10 @@ void game::render() {
 
     window_.apply();
 
+    location_tag_.draw(active_scene_->region_name(),
+                       active_scene_->system_name(),
+                       active_scene_->site_name());
+
     if (!warp_active) {
         brackets_.draw(camera_, window_.width(), window_.height(),
                        hostiles_, target_ship_);

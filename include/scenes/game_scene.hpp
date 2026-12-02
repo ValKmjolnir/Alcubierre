@@ -35,6 +35,7 @@ public:
     virtual const warp_anchor* anchor() const { return nullptr; }
     virtual bool warp_to_fleet() const { return false; }
 
+    virtual const char* region_name() const { return "VERGE"; }
     virtual const char* system_name() const { return "KEPLER"; }
     virtual const char* site_name() const { return "GRID"; }
 

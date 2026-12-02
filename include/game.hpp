@@ -15,6 +15,7 @@
 #include "ui/menu.hpp"
 #include "ui/debug_window.hpp"
 #include "ui/grid_toggle.hpp"
+#include "ui/location_tag.hpp"
 #include "ui/mouse_cursor.hpp"
 #include "ui/ship_brackets.hpp"
 #include "ui/ship_status.hpp"
@@ -53,6 +54,7 @@ private:
     start_screen start_screen_;
     ship_status status_;
     grid_toggle grid_button_;
+    location_tag location_tag_;
     target_marker marker_;
     target_status target_status_;
     target_list target_list_;
