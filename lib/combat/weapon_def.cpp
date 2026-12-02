@@ -15,7 +15,7 @@ const weapon_def kWeapons[] = {
       repair_layer::none, 0.0f, 5.0f },
 
     { "autocannon_s", "Autocannon", weapon_category::offensive, weapon_size::small,
-      weapon_delivery::projectile, 10.0f, 600.0f, 0.20f,
+      weapon_delivery::projectile, 10.0f, 600.0f, 0.24f,
       0.24f, 3, 2.4f, 0.09f,
       Color { 255, 205, 120, 255 }, 0.0f, 0.0f, 220.0f, 0.05f, 2.85f },
 
