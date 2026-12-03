@@ -64,6 +64,12 @@ public:
         }
     }
 
+    void set_sky_velocity(const Vector3& velocity) {
+        for (auto& obj : objects_) {
+            obj->set_sky_velocity(velocity);
+        }
+    }
+
     void set_lights_active(bool active);
     void set_flare_sources_visible(bool visible);
 

@@ -82,6 +82,10 @@ void game_scene::set_preview_scale(float scale) {
     objects_.set_preview_scale(scale);
 }
 
+void game_scene::set_sky_velocity(const Vector3& velocity) {
+    objects_.set_sky_velocity(velocity);
+}
+
 void game_scene::set_lights_active(bool active) {
     objects_.set_lights_active(active);
 }

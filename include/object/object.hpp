@@ -22,6 +22,10 @@ public:
         (void)forward;
     }
     virtual void set_preview_scale(float scale) { (void)scale; }
+
+    // Observer velocity for objects painted on the sky (they must apply the
+    // same aberration/beaming the skybox pass does, or their edge will show).
+    virtual void set_sky_velocity(const Vector3& velocity) { (void)velocity; }
     void set_visible(bool visible) { visible_ = visible; }
     bool visible() const { return visible_; }
     virtual void draw(const camera_3d& cam, int window_height) const {}

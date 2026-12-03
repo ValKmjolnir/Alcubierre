@@ -42,6 +42,7 @@ python3 tool/build.py
 
 ## Todo
 
+- shader include preprocessor: fold the duplicated sky aberration/beaming math in `skybox.fs` and `black_hole.fs` into one snippet
 - start screen
 - main menu
 - menu settings

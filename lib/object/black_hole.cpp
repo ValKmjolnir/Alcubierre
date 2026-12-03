@@ -54,6 +54,8 @@ black_hole::black_hole(const Vector3& direction)
     loc_quad_half_angle_ = GetShaderLocation(shader_, "quadHalfAngle");
     loc_time_ = GetShaderLocation(shader_, "time");
     loc_skybox_ = GetShaderLocation(shader_, "skybox");
+    loc_opacity_ = GetShaderLocation(shader_, "opacity");
+    loc_velocity_ = GetShaderLocation(shader_, "velocity");
 }
 
 black_hole::~black_hole() {
@@ -62,10 +64,18 @@ black_hole::~black_hole() {
     }
 }
 
+void black_hole::set_preview_scale(float scale) {
+    preview_scale_ = Clamp(scale, 0.0f, 1.0f);
+}
+
+void black_hole::set_sky_velocity(const Vector3& velocity) {
+    sky_velocity_ = velocity;
+}
+
 void black_hole::draw(const camera_3d& cam, int window_height) const {
     (void)window_height;
 
-    if (shader_.id == 0 || blank_.id == 0) {
+    if (shader_.id == 0 || blank_.id == 0 || preview_scale_ <= 0.001f) {
         return;
     }
 
@@ -83,6 +93,9 @@ void black_hole::draw(const camera_3d& cam, int window_height) const {
     };
     const float elapsed = static_cast<float>(GetTime());
     const int skybox_unit = kSkyboxTextureUnit;
+    const float velocity[3] = {
+        sky_velocity_.x, sky_velocity_.y, sky_velocity_.z
+    };
 
     SetShaderValue(shader_, loc_camera_pos_, camera_pos, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_hole_dir_, hole_dir, SHADER_UNIFORM_VEC3);
@@ -92,6 +105,8 @@ void black_hole::draw(const camera_3d& cam, int window_height) const {
                    SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, loc_time_, &elapsed, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, loc_skybox_, &skybox_unit, SHADER_UNIFORM_INT);
+    SetShaderValue(shader_, loc_opacity_, &preview_scale_, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader_, loc_velocity_, velocity, SHADER_UNIFORM_VEC3);
 
     rlDisableDepthTest();
     rlDisableDepthMask();

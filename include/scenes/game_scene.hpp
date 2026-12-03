@@ -29,6 +29,7 @@ public:
     void translate(const Vector3& delta);
     void set_preview_mode(bool preview);
     void set_preview_scale(float scale);
+    void set_sky_velocity(const Vector3& velocity);
     void set_lights_active(bool active);
 
     ship* player() const { return player_; }

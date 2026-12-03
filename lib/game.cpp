@@ -618,7 +618,12 @@ void game::render() {
     window_.begin_scene_pass();
     window_.begin_mode_3d(camera_.get_camera());
 
-    sky_.draw(camera_.get_camera(), window_.get_warp_renderer().get_velocity());
+    const Vector3 sky_velocity = window_.get_warp_renderer().get_velocity();
+    sky_.draw(camera_.get_camera(), sky_velocity);
+    active_scene_->set_sky_velocity(sky_velocity);
+    if (kShowExitCorridor && pending_scene_) {
+        pending_scene_->set_sky_velocity(sky_velocity);
+    }
     active_scene_->draw(camera_, window_.height());
     if (kShowExitCorridor && pending_scene_) {
         pending_scene_->draw(camera_, window_.height());

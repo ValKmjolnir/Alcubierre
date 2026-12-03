@@ -9,6 +9,8 @@ uniform vec3 diskNormal;
 uniform float shadowAngle;
 uniform float quadHalfAngle;
 uniform float time;
+uniform float opacity;
+uniform vec3 velocity;
 uniform samplerCube skybox;
 
 out vec4 fragColor;
@@ -68,6 +70,52 @@ float disk_hit(vec3 dir, out vec3 rel, out float front) {
     return length(rel);
 }
 
+// Must match skybox.fs: the sky behind the hole is aberrated and beamed by the
+// same observer velocity, otherwise the quad edge shows against the sky pass.
+vec3 sky_color(vec3 dir) {
+    vec3 velDir = normalize(velocity + 0.0001);
+    float beta = min(length(velocity), 0.9);
+
+    float ct = dot(dir, velDir);
+    float ctStar = clamp((ct - beta) / (1.0 - beta * ct), -1.0, 1.0);
+
+    vec3 perp = dir - velDir * ct;
+    float plen = length(perp);
+    vec3 sampleDir = (plen > 1e-4)
+        ? velDir * ctStar + (perp / plen) * sqrt(max(0.0, 1.0 - ctStar * ctStar))
+        : dir;
+
+    vec3 color = texture(skybox, sampleDir).rgb;
+
+    float gamma = 1.0 / sqrt(max(0.001, 1.0 - beta * beta));
+    float delta = 1.0 / (gamma * max(1e-3, 1.0 - beta * ctStar));
+    float shift = clamp((delta - 1.0) / (delta + 1.0), -1.0, 1.0);
+
+    float boost = delta * delta;
+    float lift = 1.0 / (1.0 + 0.5 * log2(max(boost, 1.0)));
+
+    color = pow(clamp(color * boost, 0.0, 1.0), vec3(lift));
+    color *= vec3(1.0 - 0.08 * shift, 1.0 + 0.02 * shift, 1.0 + 0.10 * shift);
+    color += vec3(0.045, 0.047, 0.051) * max(boost - 1.0, 0.0);
+    return color;
+}
+
+// Same relativistic beaming, applied to the hole's own emission (photon ring
+// and disk) so it brightens with the observer like the sky. Identity at rest.
+void observer_beaming(vec3 dir, out float boost, out float shift) {
+    vec3 velDir = normalize(velocity + 0.0001);
+    float beta = min(length(velocity), 0.9);
+
+    float ct = dot(dir, velDir);
+    float ctStar = clamp((ct - beta) / (1.0 - beta * ct), -1.0, 1.0);
+
+    float gamma = 1.0 / sqrt(max(0.001, 1.0 - beta * beta));
+    float delta = 1.0 / (gamma * max(1e-3, 1.0 - beta * ctStar));
+
+    boost = delta * delta;
+    shift = clamp((delta - 1.0) / (delta + 1.0), -1.0, 1.0);
+}
+
 void main() {
     vec3 d = normalize(fragPosition - cameraPos);
     vec3 L = normalize(holeDir);
@@ -80,6 +128,15 @@ void main() {
     float theta = acos(clamp(ct, -1.0, 1.0));
     float rn = theta / shadowAngle;
 
+    float beam_boost;
+    float beam_shift;
+    observer_beaming(d, beam_boost, beam_shift);
+    float beam_lift = 1.0 / (1.0 + 0.5 * log2(max(beam_boost, 1.0)));
+    vec3 beam_tint = vec3(
+        1.0 - 0.08 * beam_shift,
+        1.0 + 0.02 * beam_shift,
+        1.0 + 0.10 * beam_shift);
+
     vec3 axis = cross(d, L);
     float axis_len = length(axis);
     axis = axis_len > 1e-4 ? axis / axis_len : vec3(0.0, 1.0, 0.0);
@@ -88,8 +145,8 @@ void main() {
     float deflection = min(2.6, 0.9 / max(rn - 0.85, 0.05)) * shadowAngle;
     vec3 bent = rotate_axis(d, axis, deflection);
 
-    vec3 sky_direct = texture(skybox, d).rgb;
-    vec3 sky_bent = texture(skybox, bent).rgb;
+    vec3 sky_direct = sky_color(d);
+    vec3 sky_bent = sky_color(bent);
     float edge_fade = 1.0 - smoothstep(0.86, 1.0, theta / quadHalfAngle);
     vec3 color = mix(sky_direct, sky_bent, edge_fade);
 
@@ -97,7 +154,10 @@ void main() {
     color = mix(color, vec3(0.0), shadow);
 
     float photon_ring = exp(-pow((rn - 1.04) / 0.03, 2.0));
-    color += vec3(1.0, 0.74, 0.44) * photon_ring * 0.45;
+    vec3 ring_color = vec3(1.0, 0.74, 0.44) * photon_ring * 0.45;
+    ring_color = pow(min(ring_color * beam_boost, vec3(1.1)), vec3(beam_lift))
+        * beam_tint;
+    color += ring_color;
 
     vec3 rel;
     float front;
@@ -133,8 +193,9 @@ void main() {
 
         vec3 emission = disk_color * (0.25 + 0.50 * heat) * dens * beaming * 0.85;
         emission = min(emission, vec3(1.1));
+        emission = pow(emission * beam_boost, vec3(beam_lift)) * beam_tint;
         color = mix(color, emission, mask * (1.0 - occluded) * 0.95);
     }
 
-    fragColor = vec4(color, 1.0);
+    fragColor = vec4(color, opacity);
 }
