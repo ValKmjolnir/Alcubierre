@@ -6,6 +6,7 @@ in vec2 fragTexCoord;
 uniform vec3 cameraPos;
 uniform vec3 holeDir;
 uniform vec3 diskNormal;
+uniform vec3 diskTint;
 uniform float shadowAngle;
 uniform float quadHalfAngle;
 uniform float time;
@@ -15,11 +16,17 @@ uniform samplerCube skybox;
 
 out vec4 fragColor;
 
-vec3 rotate_axis(vec3 v, vec3 axis, float angle) {
-    float c = cos(angle);
-    float s = sin(angle);
-    return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
-}
+// The hole sits at a finite distance from the observer; the distance is derived
+// from shadowAngle so the shadow keeps its apparent size.
+const float kCriticalImpact = 1.4142;   // Newtonian capture radius, in rs
+const float kGrav = 1.0;
+const float kDiskInner = 1.55;
+const float kDiskOuter = 7.50;
+const float kSlabHalf = 0.10;
+const float kDensityScale = 7.0;
+const int kSlabSamples = 3;
+const int kMaxSteps = 40;
+const float kEscapeRadius = 30.0;
 
 float hash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -45,29 +52,6 @@ float fbm(vec2 p) {
         amplitude *= 0.5;
     }
     return v;
-}
-
-// The hole sits one unit away along holeDir, so a disk radius of R subtends
-// roughly R radians. Returns the radius of the ray/disk-plane hit and whether
-// that point is on the near side of the hole (1.0) or behind it (0.0).
-float disk_hit(vec3 dir, out vec3 rel, out float front) {
-    rel = vec3(0.0);
-    front = 0.0;
-
-    float denom = dot(dir, diskNormal);
-    if (abs(denom) < 1e-5) {
-        return -1.0;
-    }
-
-    float t = dot(holeDir, diskNormal) / denom;
-    if (t <= 0.0) {
-        return -1.0;
-    }
-
-    vec3 hit = dir * t;
-    rel = hit - holeDir;
-    front = step(dot(hit, holeDir), 1.0);
-    return length(rel);
 }
 
 // Must match skybox.fs: the sky behind the hole is aberrated and beamed by the
@@ -100,8 +84,6 @@ vec3 sky_color(vec3 dir) {
     return color;
 }
 
-// Same relativistic beaming, applied to the hole's own emission (photon ring
-// and disk) so it brightens with the observer like the sky. Identity at rest.
 void observer_beaming(vec3 dir, out float boost, out float shift) {
     vec3 velDir = normalize(velocity + 0.0001);
     float beta = min(length(velocity), 0.9);
@@ -116,6 +98,62 @@ void observer_beaming(vec3 dir, out float boost, out float shift) {
     shift = clamp((delta - 1.0) / (delta + 1.0), -1.0, 1.0);
 }
 
+// Optical depth and emission of the accretion slab at one point. Brightness is
+// kept under 1.0 on purpose: the scene target is 8-bit, anything hotter clips
+// to white and the filaments disappear.
+vec3 disk_sample(vec3 rel, vec3 rd, vec3 n, vec3 L,
+                 float boost, float lift, vec3 beam_tint, out float sigma) {
+    sigma = 0.0;
+
+    float r = length(rel);
+    if (r < kDiskInner || r > kDiskOuter) {
+        return vec3(0.0);
+    }
+
+    float t = (r - kDiskInner) / (kDiskOuter - kDiskInner);
+
+    vec3 e1 = normalize(cross(n, L));
+    vec3 e2 = cross(n, e1);
+    float angle = atan(dot(rel, e2), dot(rel, e1));
+
+    // Shear the azimuth by log(radius) so the filaments trail the orbit instead
+    // of reading as concentric rings.
+    float spiral = angle + 3.2 * log(max(r, 0.6)) - time * 0.05;
+    float clump = fbm(vec2(spiral * 2.4, r * 0.8 + time * 0.03));
+    float streak = noise(vec2(spiral * 20.0, r * 3.0));
+    float grain = noise(vec2(spiral * 33.0, r * 10.0));
+
+    // Threshold the layered noise so the slab breaks into dark lanes and bright
+    // filaments instead of a smooth haze.
+    float texture = 0.60 * clump + 0.28 * streak + 0.12 * grain;
+    float filament = smoothstep(0.32, 0.64, texture);
+
+    float radial = smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.78, 1.0, t));
+    sigma = kDensityScale * radial * (0.10 + 1.30 * filament);
+
+    float heat = clamp(
+        1.0 - pow(t, 0.85) + 0.40 * (filament - 0.5), 0.0, 1.0);
+
+    vec3 cool = diskTint * diskTint;
+    vec3 mid = diskTint;
+    vec3 hot = mix(vec3(1.0), diskTint, 0.18);
+    vec3 col = (heat < 0.5)
+        ? mix(cool, mid, heat * 2.0)
+        : mix(mid, hot, (heat - 0.5) * 2.0);
+
+    float beta = clamp(0.55 * kDiskInner / max(r, kDiskInner), 0.22, 0.52);
+    vec3 vel = normalize(cross(n, rel));
+    float mu = dot(vel, -rd);
+    float doppler = pow(1.0 / max(1.0 - beta * mu, 0.45), 1.2);
+    float grav = sqrt(max(1.0 - 0.9 / r, 0.0));
+
+    float rim = smoothstep(0.10, 0.0, t);
+    col *= (0.26 + 1.02 * heat) * doppler * grav;
+    col += diskTint * rim * 0.55 * rim;
+    col = pow(min(col * boost, vec3(1.35)), vec3(lift)) * beam_tint;
+    return col;
+}
+
 void main() {
     vec3 d = normalize(fragPosition - cameraPos);
     vec3 L = normalize(holeDir);
@@ -126,75 +164,103 @@ void main() {
     }
 
     float theta = acos(clamp(ct, -1.0, 1.0));
-    float rn = theta / shadowAngle;
+    float distance = kCriticalImpact / max(tan(shadowAngle), 1e-4);
+    float impact = distance * sin(theta);
+
+    // Outside the disk nothing is drawn; let the skybox pass show through
+    // instead of sampling the cubemap a second time.
+    if (impact > kDiskOuter + 0.5) {
+        discard;
+    }
 
     float beam_boost;
     float beam_shift;
     observer_beaming(d, beam_boost, beam_shift);
     float beam_lift = 1.0 / (1.0 + 0.5 * log2(max(beam_boost, 1.0)));
     vec3 beam_tint = vec3(
-        1.0 - 0.08 * beam_shift,
+        1.0 - 0.10 * beam_shift,
         1.0 + 0.02 * beam_shift,
-        1.0 + 0.10 * beam_shift);
+        1.0 + 0.12 * beam_shift);
 
-    vec3 axis = cross(d, L);
-    float axis_len = length(axis);
-    axis = axis_len > 1e-4 ? axis / axis_len : vec3(0.0, 1.0, 0.0);
+    vec3 n = normalize(diskNormal);
+    vec3 center = L * distance;
 
-    // Deflection toward the hole: strong near the photon sphere, weak far out.
-    float deflection = min(2.6, 0.9 / max(rn - 0.85, 0.05)) * shadowAngle;
-    vec3 bent = rotate_axis(d, axis, deflection);
+    vec3 pos = vec3(0.0);
+    vec3 ray = d;
+    vec3 accum = vec3(0.0);
+    float trans = 1.0;
+    bool captured = false;
+    bool escaped = false;
 
-    vec3 sky_direct = sky_color(d);
-    vec3 sky_bent = sky_color(bent);
-    float edge_fade = 1.0 - smoothstep(0.86, 1.0, theta / quadHalfAngle);
-    vec3 color = mix(sky_direct, sky_bent, edge_fade);
+    float prev_side = dot(pos - center, n);
 
-    float shadow = 1.0 - smoothstep(1.0, 1.04, rn);
-    color = mix(color, vec3(0.0), shadow);
+    for (int i = 0; i < kMaxSteps; i++) {
+        vec3 rel = pos - center;
+        float radius = length(rel);
 
-    float photon_ring = exp(-pow((rn - 1.04) / 0.03, 2.0));
-    vec3 ring_color = vec3(1.0, 0.74, 0.44) * photon_ring * 0.45;
-    ring_color = pow(min(ring_color * beam_boost, vec3(1.1)), vec3(beam_lift))
-        * beam_tint;
-    color += ring_color;
+        if (radius < 1.0) {
+            captured = true;
+            break;
+        }
+        if (radius > kEscapeRadius && dot(rel, ray) > 0.0) {
+            escaped = true;
+            break;
+        }
 
-    vec3 rel;
-    float front;
-    float radius = disk_hit(d, rel, front);
+        float step = clamp(0.25 * radius, 0.08, 2.5);
+        if (radius > kDiskOuter) {
+            step = 3.0;
+        }
 
-    float inner = shadowAngle * 1.30;
-    float outer = shadowAngle * 4.20;
-    if (radius > inner && radius < outer) {
-        float t = (radius - inner) / (outer - inner);
-        vec3 disk_color = mix(
-            vec3(1.0, 0.93, 0.82), vec3(1.0, 0.36, 0.09), pow(t, 0.55));
+        vec3 prev_pos = pos;
+        ray = normalize(ray - (step * kGrav / (radius * radius)) * (rel / radius));
+        pos += ray * step;
 
-        vec3 e1 = normalize(cross(diskNormal, L));
-        vec3 e2 = cross(diskNormal, e1);
-        float angle = atan(dot(rel, e2), dot(rel, e1));
+        float side = dot(pos - center, n);
+        if (side * prev_side < 0.0) {
+            float f = prev_side / (prev_side - side);
+            vec3 hit = mix(prev_pos, pos, f) - center;
 
-        float band = 0.55 + 0.75 * fbm(
-            vec2(angle * 2.0 + time * 0.03, rn * 5.0 - time * 0.10));
-        band += 0.18 * fbm(
-            vec2(angle * 7.0, rn * 2.0));
+            // Path through the slab: short when the ray is near face-on, long
+            // when it grazes the plane. Walking that segment is what gives the
+            // band its streaky texture.
+            float slant = max(abs(dot(ray, n)), 0.05);
+            float path = min(2.0 * kSlabHalf / slant, 4.0);
+            float ds = path / float(kSlabSamples);
 
-        float heat = 1.0 / (1.0 + pow(inner / radius, 1.8));
-        float dens = 0.55 + 0.55 * band;
+            for (int k = 0; k < kSlabSamples; k++) {
+                float offset = ((float(k) + 0.5) / float(kSlabSamples) - 0.5) * path;
+                float sigma;
+                vec3 c = disk_sample(hit + ray * offset, ray, n, L,
+                                     beam_boost, beam_lift, beam_tint, sigma);
+                float a = 1.0 - exp(-sigma * ds);
+                accum += trans * c * a;
+                trans *= 1.0 - a;
+            }
+            if (trans < 0.02) {
+                break;
+            }
+        }
+        prev_side = side;
+    }
 
-        vec3 vel = normalize(cross(diskNormal, rel));
-        float beta = clamp(0.50 * inner / radius, 0.2, 0.55);
-        float mu = dot(vel, -d);
-        float beaming = pow(1.0 / max(1.0 - beta * mu, 0.45), 1.2);
+    // A ray inside the photon sphere is captured even if the march never reached
+    // r < 1; the analytic test keeps the shadow edge clean.
+    if (impact < kCriticalImpact) {
+        captured = true;
+    }
 
-        float mask = smoothstep(inner, inner * 1.05, radius)
-            * (1.0 - smoothstep(outer * 0.93, outer, radius));
-        float occluded = (front > 0.5) ? 0.0 : shadow;
+    vec3 color;
+    if (captured) {
+        color = accum;
+    } else {
+        color = accum + trans * sky_color(ray);
 
-        vec3 emission = disk_color * (0.25 + 0.50 * heat) * dens * beaming * 0.85;
-        emission = min(emission, vec3(1.1));
-        emission = pow(emission * beam_boost, vec3(beam_lift)) * beam_tint;
-        color = mix(color, emission, mask * (1.0 - occluded) * 0.95);
+        float ring = exp(-pow((impact - kCriticalImpact) / 0.045, 2.0));
+        vec3 ring_color = mix(vec3(1.0), diskTint, 0.30) * ring * 0.85;
+        ring_color = pow(min(ring_color * beam_boost, vec3(1.2)),
+                         vec3(beam_lift)) * beam_tint;
+        color += trans * ring_color;
     }
 
     fragColor = vec4(color, opacity);

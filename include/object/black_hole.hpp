@@ -25,8 +25,8 @@ private:
     Vector3 sky_direction_ {};
     Vector3 disk_normal_ {};
     Vector3 sky_velocity_ {};
-    float shadow_angle_ = 0.055f;
-    float quad_half_angle_ = 0.36f;
+    float shadow_angle_ = 0.075f;
+    float quad_half_angle_ = 0.62f;
     float preview_scale_ = 1.0f;
 
     Shader shader_ {};
@@ -34,6 +34,7 @@ private:
     int loc_camera_pos_ = -1;
     int loc_hole_dir_ = -1;
     int loc_disk_normal_ = -1;
+    int loc_disk_tint_ = -1;
     int loc_shadow_angle_ = -1;
     int loc_quad_half_angle_ = -1;
     int loc_time_ = -1;

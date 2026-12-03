@@ -11,7 +11,7 @@ namespace {
 
 constexpr float kDrawDistance = 20000.0f;
 constexpr int kSkyboxTextureUnit = 1;
-constexpr float kDiskInclinationDeg = 60.0f;
+constexpr float kDiskInclinationDeg = 80.0f;
 
 // Build the disk normal from the view direction so the accretion disk always
 // reads as an open ellipse instead of collapsing to a line as the player turns.
@@ -50,6 +50,7 @@ black_hole::black_hole(const Vector3& direction)
     loc_camera_pos_ = GetShaderLocation(shader_, "cameraPos");
     loc_hole_dir_ = GetShaderLocation(shader_, "holeDir");
     loc_disk_normal_ = GetShaderLocation(shader_, "diskNormal");
+    loc_disk_tint_ = GetShaderLocation(shader_, "diskTint");
     loc_shadow_angle_ = GetShaderLocation(shader_, "shadowAngle");
     loc_quad_half_angle_ = GetShaderLocation(shader_, "quadHalfAngle");
     loc_time_ = GetShaderLocation(shader_, "time");
@@ -91,6 +92,8 @@ void black_hole::draw(const camera_3d& cam, int window_height) const {
     const float disk_normal[3] = {
         disk_normal_.x, disk_normal_.y, disk_normal_.z
     };
+    const Vector3 tint = color();
+    const float disk_tint[3] = { tint.x, tint.y, tint.z };
     const float elapsed = static_cast<float>(GetTime());
     const int skybox_unit = kSkyboxTextureUnit;
     const float velocity[3] = {
@@ -100,6 +103,7 @@ void black_hole::draw(const camera_3d& cam, int window_height) const {
     SetShaderValue(shader_, loc_camera_pos_, camera_pos, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_hole_dir_, hole_dir, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_disk_normal_, disk_normal, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, loc_disk_tint_, disk_tint, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_shadow_angle_, &shadow_angle_, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, loc_quad_half_angle_, &quad_half_angle_,
                    SHADER_UNIFORM_FLOAT);
