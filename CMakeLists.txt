@@ -22,11 +22,8 @@ include_directories(${RAYLIB_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/include)
 set(SOURCES
     lib/game.cpp
     lib/scenes/game_scene.cpp
-    lib/scenes/fleet_scene.cpp
-    lib/scenes/station_scene.cpp
-    lib/scenes/gate_scene.cpp
-    lib/scenes/belt_scene.cpp
-    lib/scenes/blackhole_scene.cpp
+    lib/scenes/grid_scene.cpp
+    lib/scenes/grid_defs.cpp
     lib/scenes/system_layout.cpp
     lib/scenes/scene_rebase.cpp
     lib/object/laser_beam.cpp

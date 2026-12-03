@@ -1,0 +1,84 @@
+#pragma once
+
+#include <raylib.h>
+
+#include <vector>
+
+#include "scenes/map_marker.hpp"
+#include "scenes/scene_id.hpp"
+
+enum class grid_object_kind {
+    star,
+    planet,
+    station,
+    gate,
+    asteroid_field,
+    black_hole
+};
+
+// One placeable object. Only the fields for its kind are read, so the same
+// struct can describe every object type a grid can contain.
+struct grid_object_spec {
+    grid_object_kind kind = grid_object_kind::star;
+    Vector3 position {};
+    float yaw_deg = 0.0f;
+
+    // star / black hole
+    Color light_color { 255, 190, 155, 255 };
+    float intensity = 10.0f;
+    float scale = 1000.0f;
+
+    // planet
+    const char* texture = nullptr;
+    Color atmosphere { 0, 0, 0, 0 };
+    Color sun_color { 255, 255, 255, 255 };
+    float radius = 0.0f;
+    float day_seconds = 0.0f;
+    float axial_tilt_degrees = 0.0f;
+    Vector3 sun_direction {};
+
+    // asteroid field
+    unsigned int seed = 0;
+};
+
+struct grid_anchor_spec {
+    Vector3 position {};
+    const char* label = "";
+    scene_id destination = scene_id::fleet;
+};
+
+struct grid_enemy_spec {
+    const char* ship_class = "corvette_glb";
+    Vector3 position {};
+    float yaw_deg = 0.0f;
+    std::vector<const char*> weapons;
+    bool aim_at_player = false;
+
+    bool warp_in = false;
+    Vector3 warp_in_start {};
+    Vector3 warp_in_end {};
+    float warp_in_yaw_deg = 0.0f;
+};
+
+// A whole site, described as data. Adding a grid means adding one of these
+// (today a C++ table entry, later a parsed grid file); grid_scene builds it.
+struct grid_def {
+    scene_id id = scene_id::fleet;
+    const char* region = "VERGE";
+    const char* system = "KEPLER";
+    const char* site = "GRID";
+
+    Vector3 spawn {};
+    float spawn_yaw_deg = 0.0f;
+    const char* ship_class = "corvette_glb";
+    std::vector<const char*> player_weapons;
+
+    std::vector<grid_object_spec> objects;
+    std::vector<grid_anchor_spec> anchors;
+    std::vector<map_marker> markers;
+    std::vector<grid_enemy_spec> enemies;
+
+    bool aim_at_first_enemy = false;
+};
+
+const grid_def& grid_def_for(scene_id id);

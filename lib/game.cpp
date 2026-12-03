@@ -4,11 +4,7 @@
 #include "game.hpp"
 #include "utils/game_config.hpp"
 #include "utils/units.hpp"
-#include "scenes/belt_scene.hpp"
-#include "scenes/blackhole_scene.hpp"
-#include "scenes/fleet_scene.hpp"
-#include "scenes/gate_scene.hpp"
-#include "scenes/station_scene.hpp"
+#include "scenes/grid_scene.hpp"
 #include "combat/warp_timing.hpp"
 #include "ship/ship.hpp"
 
@@ -17,20 +13,8 @@ namespace {
 constexpr bool kShowExitCorridor = true;
 
 std::unique_ptr<game_scene> make_scene(scene_id id) {
-    auto& lights = lighting_system::instance();
-    switch (id) {
-    case scene_id::fleet:
-        return std::make_unique<fleet_scene>(lights);
-    case scene_id::station:
-        return std::make_unique<station_scene>(lights);
-    case scene_id::gate:
-        return std::make_unique<gate_scene>(lights);
-    case scene_id::belt:
-        return std::make_unique<belt_scene>(lights);
-    case scene_id::blackhole:
-        return std::make_unique<blackhole_scene>(lights);
-    }
-    return std::make_unique<fleet_scene>(lights);
+    return std::make_unique<grid_scene>(
+        lighting_system::instance(), grid_def_for(id));
 }
 
 }

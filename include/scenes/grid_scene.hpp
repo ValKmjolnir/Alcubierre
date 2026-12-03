@@ -1,0 +1,21 @@
+#pragma once
+
+#include "scenes/game_scene.hpp"
+#include "scenes/grid_def.hpp"
+
+// Builds any site from its grid_def. This is the only scene implementation:
+// new grids are new definitions, not new scene classes.
+class grid_scene: public game_scene {
+public:
+    grid_scene(lighting_system& lights, const grid_def& def);
+
+    void build(mesh_renderer& renderer) override;
+
+    scene_id id() const override { return def_->id; }
+    const char* region_name() const override { return def_->region; }
+    const char* system_name() const override { return def_->system; }
+    const char* site_name() const override { return def_->site; }
+
+private:
+    const grid_def* def_;
+};
