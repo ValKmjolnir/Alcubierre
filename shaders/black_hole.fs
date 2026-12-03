@@ -117,11 +117,14 @@ vec3 disk_sample(vec3 rel, vec3 rd, vec3 n, vec3 L,
     float angle = atan(dot(rel, e2), dot(rel, e1));
 
     // Shear the azimuth by log(radius) so the filaments trail the orbit instead
-    // of reading as concentric rings.
-    float spiral = angle + 3.2 * log(max(r, 0.6)) - time * 0.05;
-    float clump = fbm(vec2(spiral * 2.4, r * 0.8 + time * 0.03));
-    float streak = noise(vec2(spiral * 20.0, r * 3.0));
-    float grain = noise(vec2(spiral * 33.0, r * 10.0));
+    // of reading as concentric rings. Sampled on a circle in noise space: atan()
+    // jumps by 2*pi along -e1, and an (angle, radius) lookup would draw that
+    // jump as a straight seam across the disk.
+    float spin = angle + 3.2 * log(max(r, 0.6)) - time * 0.05;
+    vec2 ring = vec2(cos(spin), sin(spin));
+    float clump = fbm(ring * 2.6 + vec2(r * 0.55, 0.0));
+    float streak = noise(ring * 20.0 + vec2(r * 1.30, 0.0));
+    float grain = noise(ring * 33.0 + vec2(r * 2.60, 0.0));
 
     // Threshold the layered noise so the slab breaks into dark lanes and bright
     // filaments instead of a smooth haze.
@@ -194,6 +197,12 @@ void main() {
 
     float prev_side = dot(pos - center, n);
 
+    // Distance travelled and where the last slab hit was. A second crossing that
+    // is still sitting on top of the previous one would double the slab, so its
+    // weight fades in with the separation instead of popping in.
+    float travelled = 0.0;
+    float last_hit = -1000.0;
+
     for (int i = 0; i < kMaxSteps; i++) {
         vec3 rel = pos - center;
         float radius = length(rel);
@@ -215,25 +224,31 @@ void main() {
         vec3 prev_pos = pos;
         ray = normalize(ray - (step * kGrav / (radius * radius)) * (rel / radius));
         pos += ray * step;
+        travelled += step;
 
         float side = dot(pos - center, n);
         if (side * prev_side < 0.0) {
             float f = prev_side / (prev_side - side);
             vec3 hit = mix(prev_pos, pos, f) - center;
+            float layer = smoothstep(0.10, 0.45, travelled - last_hit);
+            last_hit = travelled;
 
             // Path through the slab: short when the ray is near face-on, long
-            // when it grazes the plane. Walking that segment is what gives the
-            // band its streaky texture.
+            // when it grazes the plane. That length sets the optical depth, but
+            // the texture samples stay bunched around the crossing point: spread
+            // over the whole path they would land tens of pixels apart and read
+            // as three offset copies of the pattern instead of one field.
             float slant = max(abs(dot(ray, n)), 0.05);
             float path = min(2.0 * kSlabHalf / slant, 4.0);
             float ds = path / float(kSlabSamples);
+            float spread = min(path, 0.30);
 
             for (int k = 0; k < kSlabSamples; k++) {
-                float offset = ((float(k) + 0.5) / float(kSlabSamples) - 0.5) * path;
+                float offset = ((float(k) + 0.5) / float(kSlabSamples) - 0.5) * spread;
                 float sigma;
                 vec3 c = disk_sample(hit + ray * offset, ray, n, L,
                                      beam_boost, beam_lift, beam_tint, sigma);
-                float a = 1.0 - exp(-sigma * ds);
+                float a = (1.0 - exp(-sigma * ds)) * layer;
                 accum += trans * c * a;
                 trans *= 1.0 - a;
             }
