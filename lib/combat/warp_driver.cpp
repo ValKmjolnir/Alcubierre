@@ -45,7 +45,7 @@ void warp_driver::reset() {
     stage_time_ = 0.0f;
     start_position_ = {};
     end_position_ = {};
-    to_fleet_ = false;
+    destination_ = scene_id::fleet;
 }
 
 Vector3 warp_driver::corridor_end_position(const Vector3& player, const Vector3& anchor) {
@@ -63,7 +63,7 @@ Vector3 warp_driver::corridor_end_position(const Vector3& player, const Vector3&
 }
 
 bool warp_driver::start_alignment(const ship& player, const Vector3& anchor,
-                                  bool warp_after, bool to_fleet) {
+                                  bool warp_after, scene_id destination) {
     if (stage_ != stage::idle) {
         return false;
     }
@@ -75,7 +75,7 @@ bool warp_driver::start_alignment(const ship& player, const Vector3& anchor,
 
     anchor_ = anchor;
     warp_after_alignment_ = warp_after;
-    to_fleet_ = to_fleet;
+    destination_ = destination;
     align_target_yaw_ = atan2f(-direction.x, -direction.z) * RAD2DEG;
     aligning_ = true;
     TraceLog(LOG_INFO, "anchor: aligning to %.1f deg", align_target_yaw_);

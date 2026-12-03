@@ -4,6 +4,8 @@
 
 #include "scenes/map_marker.hpp"
 #include "scenes/scene.hpp"
+#include "scenes/scene_id.hpp"
+#include "ui/warp_anchor.hpp"
 
 class mesh_renderer;
 class ship;
@@ -32,8 +34,8 @@ public:
     ship* player() const { return player_; }
     const std::vector<ship*>& hostiles() const { return hostiles_; }
     virtual const std::vector<ship*>& lockables() const { return hostiles_; }
-    virtual const warp_anchor* anchor() const { return nullptr; }
-    virtual bool warp_to_fleet() const { return false; }
+    virtual scene_id id() const = 0;
+    const std::vector<warp_anchor>& anchors() const { return anchors_; }
 
     virtual const char* region_name() const { return "VERGE"; }
     virtual const char* system_name() const { return "KEPLER"; }
@@ -44,8 +46,12 @@ public:
     std::vector<map_marker> collect_map_markers() const;
 
 protected:
+    void add_anchor(const Vector3& position, const char* name,
+                    scene_id destination);
+
     scene objects_;
     ship* player_ = nullptr;
     std::vector<ship*> hostiles_;
     std::vector<map_marker> map_static_;
+    std::vector<warp_anchor> anchors_;
 };

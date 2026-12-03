@@ -8,6 +8,8 @@
 #include "utils/material_manager.hpp"
 #include "utils/shader_manager.hpp"
 
+TextureCubemap skybox::shared_texture_ {};
+
 namespace {
 
 constexpr int kCubemapSize = 1024;
@@ -320,6 +322,7 @@ void skybox::build_cubemap() {
     cubemap_.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
 
     material_.maps[MATERIAL_MAP_CUBEMAP].texture = cubemap_;
+    shared_texture_ = cubemap_;
 }
 
 void skybox::unload_cubemap() {
@@ -327,6 +330,11 @@ void skybox::unload_cubemap() {
         UnloadTexture(cubemap_);
         cubemap_ = { 0 };
     }
+    shared_texture_ = { 0 };
+}
+
+TextureCubemap skybox::shared_cubemap() {
+    return shared_texture_;
 }
 
 void skybox::draw(const Camera3D& camera, Vector3 velocity) {

@@ -8,14 +8,23 @@
 #include "object/star.hpp"
 #include "object/station_object.hpp"
 #include "rendering/mesh_renderer.hpp"
+#include "scenes/system_layout.hpp"
 #include "scenes/warp_path.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
 
 station_scene::station_scene(lighting_system& lights)
-    : game_scene(lights)
-    , fleet_anchor_(
-        Vector3Scale(kWarpDirection, -kWarpRouteDistance), "FLEET") {}
+    : game_scene(lights) {
+    add_anchor(
+        site_anchor_position(scene_id::station, scene_id::fleet),
+        "FLEET", scene_id::fleet);
+    add_anchor(
+        site_anchor_position(scene_id::station, scene_id::gate),
+        "GATE", scene_id::gate);
+    add_anchor(
+        site_anchor_position(scene_id::station, scene_id::belt),
+        "BELT", scene_id::belt);
+}
 
 void station_scene::build(mesh_renderer& renderer) {
     auto& main_star = objects_.add<star>(
@@ -57,8 +66,14 @@ void station_scene::build(mesh_renderer& renderer) {
     map_static_.push_back(map_marker {
         station_position, "STATION", map_marker_kind::station, 0.0f });
     map_static_.push_back(map_marker {
-        Vector3Scale(kWarpDirection, -kWarpCorridorDistance),
+        site_map_position(scene_id::station, scene_id::fleet),
         "FLEET", map_marker_kind::site, 0.0f });
+    map_static_.push_back(map_marker {
+        site_map_position(scene_id::station, scene_id::gate),
+        "GATE", map_marker_kind::site, 0.0f });
+    map_static_.push_back(map_marker {
+        site_map_position(scene_id::station, scene_id::belt),
+        "BELT", map_marker_kind::site, 0.0f });
 
     const ship_class_def* corvette = find_ship_class("corvette_glb");
     if (!corvette) {

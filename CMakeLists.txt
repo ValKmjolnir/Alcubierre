@@ -24,14 +24,21 @@ set(SOURCES
     lib/scenes/game_scene.cpp
     lib/scenes/fleet_scene.cpp
     lib/scenes/station_scene.cpp
+    lib/scenes/gate_scene.cpp
+    lib/scenes/belt_scene.cpp
+    lib/scenes/blackhole_scene.cpp
+    lib/scenes/system_layout.cpp
     lib/scenes/scene_rebase.cpp
     lib/object/laser_beam.cpp
     lib/object/projectile.cpp
     lib/object/star.cpp
+    lib/object/black_hole.cpp
     lib/object/planet.cpp
     lib/object/ship_object.cpp
     lib/object/model_object.cpp
     lib/object/station_object.cpp
+    lib/object/gate_object.cpp
+    lib/object/asteroid_field.cpp
     lib/combat/weapon_def.cpp
     lib/combat/weapon_mount.cpp
     lib/combat/target_lock.cpp

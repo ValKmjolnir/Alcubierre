@@ -4,7 +4,10 @@
 #include "game.hpp"
 #include "utils/game_config.hpp"
 #include "utils/units.hpp"
+#include "scenes/belt_scene.hpp"
+#include "scenes/blackhole_scene.hpp"
 #include "scenes/fleet_scene.hpp"
+#include "scenes/gate_scene.hpp"
 #include "scenes/station_scene.hpp"
 #include "combat/warp_timing.hpp"
 #include "ship/ship.hpp"
@@ -12,6 +15,23 @@
 namespace {
 
 constexpr bool kShowExitCorridor = true;
+
+std::unique_ptr<game_scene> make_scene(scene_id id) {
+    auto& lights = lighting_system::instance();
+    switch (id) {
+    case scene_id::fleet:
+        return std::make_unique<fleet_scene>(lights);
+    case scene_id::station:
+        return std::make_unique<station_scene>(lights);
+    case scene_id::gate:
+        return std::make_unique<gate_scene>(lights);
+    case scene_id::belt:
+        return std::make_unique<belt_scene>(lights);
+    case scene_id::blackhole:
+        return std::make_unique<blackhole_scene>(lights);
+    }
+    return std::make_unique<fleet_scene>(lights);
+}
 
 }
 
@@ -66,7 +86,7 @@ void game::setup_scene() {
     ambient_.set_intensity(1.0f);
     lighting_system::instance().add(&ambient_);
 
-    enter_scene(std::make_unique<fleet_scene>(lighting_system::instance()));
+    enter_scene(make_scene(scene_id::fleet));
 }
 
 void game::enter_scene(std::unique_ptr<game_scene> next) {
@@ -81,6 +101,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
 
     player_ship_ = active_scene_->player();
     hostiles_ = active_scene_->hostiles();
+    active_anchor_ = nullptr;
     clear_target();
     anchor_menu_.close();
     map_.close();
@@ -98,12 +119,8 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     }
 }
 
-void game::prepare_pending_scene(bool to_fleet, const Vector3& corridor_end) {
-    std::unique_ptr<game_scene> next = to_fleet
-        ? std::unique_ptr<game_scene>(
-            std::make_unique<fleet_scene>(lighting_system::instance()))
-        : std::unique_ptr<game_scene>(
-            std::make_unique<station_scene>(lighting_system::instance()));
+void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_end) {
+    std::unique_ptr<game_scene> next = make_scene(destination);
     next->build(window_);
 
     const Vector3 player_position = next->player()
@@ -275,14 +292,19 @@ void game::handle_input(float dt) {
 
         if (IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
             const Vector2 mouse = GetMousePosition();
-            const warp_anchor* anchor = active_scene_->anchor();
             if (anchor_menu_.visible()) {
                 anchor_menu_.close();
-            } else if (routing.anchor_menu
-                       && anchor
-                       && anchor->hit_test(camera_, window_.width(),
-                                           window_.height(), mouse)) {
-                anchor_menu_.open(mouse, window_.width(), window_.height());
+            } else if (routing.anchor_menu && active_scene_) {
+                active_anchor_ = nullptr;
+                for (const warp_anchor& anchor : active_scene_->anchors()) {
+                    if (anchor.hit_test(camera_, window_.width(),
+                                        window_.height(), mouse)) {
+                        active_anchor_ = &anchor;
+                        anchor_menu_.open(mouse, window_.width(),
+                                          window_.height());
+                        break;
+                    }
+                }
             }
         }
 
@@ -325,25 +347,25 @@ void game::handle_input(float dt) {
 
         switch (anchor_menu_.update()) {
         case anchor_action::align_to:
-            if (const warp_anchor* anchor = active_scene_->anchor();
-                anchor && player_ship_) {
+            if (active_anchor_ && player_ship_) {
                 if (warp_.start_alignment(
-                        *player_ship_, anchor->position(), false, false)) {
+                        *player_ship_, active_anchor_->position(), false,
+                        active_anchor_->destination())) {
                     pending_scene_.reset();
                     pending_corridor_offset_ = {};
                 }
             }
             break;
         case anchor_action::warp_to:
-            if (const warp_anchor* anchor = active_scene_->anchor();
-                anchor && player_ship_) {
-                const bool to_fleet = active_scene_->warp_to_fleet();
+            if (active_anchor_ && player_ship_) {
+                const scene_id destination = active_anchor_->destination();
                 if (warp_.start_alignment(
-                        *player_ship_, anchor->position(), true, to_fleet)) {
+                        *player_ship_, active_anchor_->position(), true,
+                        destination)) {
                     prepare_pending_scene(
-                        to_fleet,
+                        destination,
                         warp_driver::corridor_end_position(
-                            player_ship_->position(), anchor->position()));
+                            player_ship_->position(), active_anchor_->position()));
                 }
             }
             break;
@@ -493,7 +515,6 @@ void game::handle_warp_jump() {
     const float orbit_distance = camera_.distance();
     const float orbit_yaw = camera_.yaw();
     const float orbit_pitch = camera_.pitch();
-    const bool to_fleet = warp_.to_fleet();
     const float arrival_yaw = player_ship_->yaw_deg();
 
     pending_scene_->set_preview_mode(false);
@@ -506,9 +527,8 @@ void game::handle_warp_jump() {
     pending_corridor_offset_ = {};
 
     if (player_ship_) {
-        if (to_fleet) {
-            player_ship_->set_yaw_deg(arrival_yaw);
-        }
+        player_ship_->set_yaw_deg(arrival_yaw);
+
         camera_.set_target(player_ship_->position());
         camera_.set_orbit(orbit_distance, orbit_yaw, orbit_pitch);
         camera_.update(0.0f, false);
@@ -661,10 +681,11 @@ void game::render() {
         brackets_.draw(camera_, window_.width(), window_.height(),
                        hostiles_, target_ship_);
 
-        if (const warp_anchor* anchor = active_scene_->anchor();
-            anchor && player_ship_) {
-            anchor->draw(camera_, window_.width(), window_.height(),
-                         player_ship_->position());
+        if (player_ship_) {
+            for (const warp_anchor& anchor : active_scene_->anchors()) {
+                anchor.draw(camera_, window_.width(), window_.height(),
+                            player_ship_->position());
+            }
         }
 
         status_.draw();

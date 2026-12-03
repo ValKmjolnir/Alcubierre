@@ -7,6 +7,11 @@
 game_scene::game_scene(lighting_system& lights)
     : objects_(lights) {}
 
+void game_scene::add_anchor(const Vector3& position, const char* name,
+                            scene_id destination) {
+    anchors_.emplace_back(position, name, destination);
+}
+
 std::vector<map_marker> game_scene::collect_map_markers() const {
     std::vector<map_marker> markers = map_static_;
 

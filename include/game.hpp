@@ -30,6 +30,7 @@
 
 class game_scene;
 class ship;
+class warp_anchor;
 
 class game {
 private:
@@ -72,6 +73,7 @@ private:
     ship* player_ship_ = nullptr;
     std::vector<ship*> hostiles_;
     ship* target_ship_ = nullptr;
+    const warp_anchor* active_anchor_ = nullptr;
     target_lock lock_;
     warp_driver warp_;
 
@@ -90,7 +92,7 @@ private:
     void setup_scene();
     void enter_scene(std::unique_ptr<game_scene> next);
     void adopt_scene(std::unique_ptr<game_scene> next);
-    void prepare_pending_scene(bool to_fleet, const Vector3& destination);
+    void prepare_pending_scene(scene_id destination, const Vector3& destination_end);
     void setup_ui();
     void setup_post_processing();
 

@@ -2,6 +2,8 @@
 
 #include <raylib.h>
 
+#include "scenes/scene_id.hpp"
+
 class ship;
 class warp_renderer;
 
@@ -19,13 +21,13 @@ public:
     static Vector3 corridor_end_position(const Vector3& player, const Vector3& anchor);
 
     bool start_alignment(const ship& player, const Vector3& anchor,
-                         bool warp_after, bool to_fleet);
+                         bool warp_after, scene_id destination);
     event update(float dt, ship& player, warp_renderer& warp);
     void begin_arrival(ship& player, warp_renderer& warp);
 
     bool active() const { return stage_ != stage::idle; }
     bool spooling() const { return stage_ == stage::spooling; }
-    bool to_fleet() const { return to_fleet_; }
+    scene_id destination() const { return destination_; }
     float spool_acceleration() const;
     float tunnel_amount() const;
     float destination_reveal() const;
@@ -49,5 +51,5 @@ private:
     float stage_time_ = 0.0f;
     Vector3 start_position_ {};
     Vector3 end_position_ {};
-    bool to_fleet_ = false;
+    scene_id destination_ = scene_id::fleet;
 };

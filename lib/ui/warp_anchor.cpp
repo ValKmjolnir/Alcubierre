@@ -36,9 +36,11 @@ void draw_diamond(Vector2 center, Color color) {
 
 }
 
-warp_anchor::warp_anchor(Vector3 position, const char* name)
+warp_anchor::warp_anchor(Vector3 position, const char* name,
+                         scene_id destination)
     : position_(position)
-    , name_(name) {}
+    , name_(name)
+    , destination_(destination) {}
 
 void warp_anchor::draw(const camera_3d& camera, int width, int height,
                        const Vector3& player_position) const {

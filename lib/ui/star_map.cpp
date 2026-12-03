@@ -41,6 +41,7 @@ const char* type_label(map_marker_kind kind) {
     case map_marker_kind::player: return "PLAYER SHIP";
     case map_marker_kind::hostile: return "HOSTILE";
     case map_marker_kind::station: return "STATION";
+    case map_marker_kind::gate: return "STARGATE";
     case map_marker_kind::planet: return "PLANET";
     case map_marker_kind::star: return "STAR";
     default: return "GRID / SITE";
@@ -403,6 +404,9 @@ void star_map::draw_markers(int width, int height) const {
         case map_marker_kind::station:
             color = kCelestial;
             break;
+        case map_marker_kind::gate:
+            color = kAccent;
+            break;
         case map_marker_kind::planet:
             color = kCelestial;
             break;
@@ -441,6 +445,13 @@ void star_map::draw_markers(int width, int height) const {
             DrawCircle(static_cast<int>(screen.x), static_cast<int>(screen.y),
                        2.0f, with_alpha(color, alpha));
             break;
+        case map_marker_kind::gate:
+            DrawRectangleLines(static_cast<int>(screen.x) - 7,
+                               static_cast<int>(screen.y) - 7, 14, 14,
+                               with_alpha(color, alpha));
+            DrawCircleLines(static_cast<int>(screen.x), static_cast<int>(screen.y),
+                            4.0f, with_alpha(color, alpha));
+            break;
         case map_marker_kind::planet:
             DrawCircle(static_cast<int>(screen.x), static_cast<int>(screen.y),
                        5.0f, with_alpha(color, alpha));
@@ -470,6 +481,7 @@ void star_map::draw_markers(int width, int height) const {
             || (marker.kind == map_marker_kind::site && system > 0.3f)
             || ((marker.kind == map_marker_kind::planet
                  || marker.kind == map_marker_kind::station
+                 || marker.kind == map_marker_kind::gate
                  || marker.kind == map_marker_kind::star) && system > 0.25f)
             || i == selected_ || i == hovered;
 
