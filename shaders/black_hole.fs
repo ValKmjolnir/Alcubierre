@@ -26,6 +26,11 @@ const float kSlabHalf = 0.10;
 const float kDensityScale = 7.0;
 const int kSlabSamples = 3;
 const int kMaxSteps = 40;
+// Geometric sub-steps inside each march step. A single 0.25r chord lets a ray
+// that grazes the plane cross it twice while both endpoints stay on the same
+// side, so the extra layer flickers on along a line. Refining only the bend and
+// the crossing test adds no march steps, so the step budget stays where it is.
+const int kSubSteps = 4;
 const float kEscapeRadius = 30.0;
 
 float hash(vec2 p) {
@@ -228,42 +233,57 @@ void main() {
             step = 3.0;
         }
 
-        vec3 prev_pos = pos;
-        ray = normalize(ray - (step * kGrav / (radius * radius)) * (rel / radius));
-        pos += ray * step;
-        travelled += step;
+        float substep = step / float(kSubSteps);
+        for (int s = 0; s < kSubSteps; s++) {
+            vec3 sub_rel = pos - center;
+            float sub_radius = length(sub_rel);
 
-        float side = dot(pos - center, n);
-        if (side * prev_side < 0.0) {
-            float f = prev_side / (prev_side - side);
-            vec3 hit = mix(prev_pos, pos, f) - center;
-            float layer = smoothstep(0.10, 0.45, travelled - last_hit);
-            last_hit = travelled;
+            vec3 prev_pos = pos;
+            ray = normalize(ray - (substep * kGrav / (sub_radius * sub_radius))
+                                  * (sub_rel / sub_radius));
+            pos += ray * substep;
 
-            // Path through the slab: short when the ray is near face-on, long
-            // when it grazes the plane. That length sets the optical depth, but
-            // the texture samples stay bunched around the crossing point: spread
-            // over the whole path they would land tens of pixels apart and read
-            // as three offset copies of the pattern instead of one field.
-            float slant = max(abs(dot(ray, n)), 0.05);
-            float path = min(2.0 * kSlabHalf / slant, 4.0);
-            float ds = path / float(kSlabSamples);
-            float spread = min(path, 0.30);
+            float side = dot(pos - center, n);
+            if (side * prev_side < 0.0) {
+                float f = prev_side / (prev_side - side);
+                vec3 hit = mix(prev_pos, pos, f) - center;
+                // Layer separation is measured per march step, not per sub-step:
+                // the de-duplication threshold is tuned to the step scale, and
+                // shrinking the measuring ruler by the sub-step count would dim
+                // the secondary image that the threshold is not meant to touch.
+                float step_end = travelled + step;
+                float layer = smoothstep(0.10, 0.45, step_end - last_hit);
+                last_hit = step_end;
 
-            for (int k = 0; k < kSlabSamples; k++) {
-                float offset = ((float(k) + 0.5) / float(kSlabSamples) - 0.5) * spread;
-                float sigma;
-                vec3 c = disk_sample(hit + ray * offset, ray, n, L,
-                                     beam_boost, beam_lift, beam_tint, sigma);
-                float a = (1.0 - exp(-sigma * ds)) * layer;
-                accum += trans * c * a;
-                trans *= 1.0 - a;
+                // Path through the slab: short when the ray is near face-on, long
+                // when it grazes the plane. That length sets the optical depth, but
+                // the texture samples stay bunched around the crossing point: spread
+                // over the whole path they would land tens of pixels apart and read
+                // as three offset copies of the pattern instead of one field.
+                float slant = max(abs(dot(ray, n)), 0.05);
+                float path = min(2.0 * kSlabHalf / slant, 4.0);
+                float ds = path / float(kSlabSamples);
+                float spread = min(path, 0.30);
+
+                for (int k = 0; k < kSlabSamples; k++) {
+                    float offset = ((float(k) + 0.5) / float(kSlabSamples) - 0.5) * spread;
+                    float sigma;
+                    vec3 c = disk_sample(hit + ray * offset, ray, n, L,
+                                         beam_boost, beam_lift, beam_tint, sigma);
+                    float a = (1.0 - exp(-sigma * ds)) * layer;
+                    accum += trans * c * a;
+                    trans *= 1.0 - a;
+                }
+                if (trans < 0.02) {
+                    break;
+                }
             }
-            if (trans < 0.02) {
-                break;
-            }
+            prev_side = side;
         }
-        prev_side = side;
+        travelled += step;
+        if (trans < 0.02) {
+            break;
+        }
     }
 
     // A ray inside the photon sphere is captured even if the march never reached
