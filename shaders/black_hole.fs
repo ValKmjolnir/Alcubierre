@@ -12,6 +12,7 @@ uniform float quadHalfAngle;
 uniform float time;
 uniform float opacity;
 uniform vec3 velocity;
+uniform int subSteps;
 uniform samplerCube skybox;
 
 out vec4 fragColor;
@@ -30,7 +31,9 @@ const int kMaxSteps = 40;
 // that grazes the plane cross it twice while both endpoints stay on the same
 // side, so the extra layer flickers on along a line. Refining only the bend and
 // the crossing test adds no march steps, so the step budget stays where it is.
-const int kSubSteps = 4;
+// The count is the "Black hole" quality setting in the menu; kMaxSubSteps is
+// only the upper bound of the loop.
+const int kMaxSubSteps = 4;
 const float kEscapeRadius = 30.0;
 
 float hash(vec2 p) {
@@ -209,6 +212,9 @@ void main() {
 
     float prev_side = dot(pos - center, n);
 
+    int steps = clamp(subSteps, 1, kMaxSubSteps);
+    float inv_steps = 1.0 / float(steps);
+
     // Distance travelled and where the last slab hit was. A second crossing that
     // is still sitting on top of the previous one would double the slab, so its
     // weight fades in with the separation instead of popping in.
@@ -233,8 +239,11 @@ void main() {
             step = 3.0;
         }
 
-        float substep = step / float(kSubSteps);
-        for (int s = 0; s < kSubSteps; s++) {
+        float substep = step * inv_steps;
+        for (int s = 0; s < kMaxSubSteps; s++) {
+            if (s >= steps) {
+                break;
+            }
             vec3 sub_rel = pos - center;
             float sub_radius = length(sub_rel);
 

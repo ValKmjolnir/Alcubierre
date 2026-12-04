@@ -46,6 +46,14 @@ public:
                           int height,
                           const resolution_option* options,
                           int option_count);
+    void add_new_int_selector(int x,
+                              int y,
+                              int width,
+                              int height,
+                              const int_option* options,
+                              int option_count,
+                              config_get_int_funcptr gf,
+                              config_set_int_funcptr cf);
 
     void check_mouse_press();
     void draw(bool accept_input = true);

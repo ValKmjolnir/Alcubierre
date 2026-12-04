@@ -8,6 +8,7 @@
 
 #include "ui/widget/button.hpp"
 #include "ui/widget/checkbox.hpp"
+#include "ui/widget/int_selector.hpp"
 #include "ui/widget/selector.hpp"
 #include "ui/widget/slider.hpp"
 #include "ui/widget/textbox.hpp"
@@ -103,4 +104,12 @@ public:
                                const resolution_option* options,
                                int option_count,
                                game_window* window);
+    int_selector& add_new_int_selector(int x,
+                                       int y,
+                                       int width,
+                                       int height,
+                                       const int_option* options,
+                                       int option_count,
+                                       config_get_int_funcptr gf,
+                                       config_set_int_funcptr cf);
 };

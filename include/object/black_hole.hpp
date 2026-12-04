@@ -41,4 +41,5 @@ private:
     int loc_skybox_ = -1;
     int loc_opacity_ = -1;
     int loc_velocity_ = -1;
+    int loc_sub_steps_ = -1;
 };

@@ -35,3 +35,13 @@ void game_config::set_max_fps(int fps) {
     max_fps = fps;
     SetTargetFPS(max_fps);
 }
+
+void game_config::set_black_hole_quality(int quality) {
+    if (quality < 2) {
+        quality = 2;
+    }
+    if (quality > 4) {
+        quality = 4;
+    }
+    black_hole_quality = quality;
+}

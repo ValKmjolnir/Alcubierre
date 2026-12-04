@@ -240,3 +240,20 @@ selector& ui_window::add_new_selector(int x,
     ));
     return static_cast<selector&>(*children_.back());
 }
+
+int_selector& ui_window::add_new_int_selector(int x,
+                                              int y,
+                                              int width,
+                                              int height,
+                                              const int_option* options,
+                                              int option_count,
+                                              config_get_int_funcptr gf,
+                                              config_set_int_funcptr cf) {
+    children_.push_back(std::make_unique<int_selector>(
+        x_ + x, y_ + y, width, height,
+        Color { 0x00, 0xdd, 0xff, 200 },
+        options, option_count,
+        gf, cf
+    ));
+    return static_cast<int_selector&>(*children_.back());
+}

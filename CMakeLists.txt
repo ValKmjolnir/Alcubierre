@@ -46,6 +46,7 @@ set(SOURCES
     lib/ship/warp_in_ship.cpp
     lib/ui/widget/button.cpp
     lib/ui/widget/checkbox.cpp
+    lib/ui/widget/int_selector.cpp
     lib/ui/widget/selector.cpp
     lib/ui/widget/slider.cpp
     lib/ui/widget/textbox.cpp

@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "rendering/skybox.hpp"
+#include "utils/game_config.hpp"
 #include "utils/shader_manager.hpp"
 
 namespace {
@@ -57,6 +58,7 @@ black_hole::black_hole(const Vector3& direction)
     loc_skybox_ = GetShaderLocation(shader_, "skybox");
     loc_opacity_ = GetShaderLocation(shader_, "opacity");
     loc_velocity_ = GetShaderLocation(shader_, "velocity");
+    loc_sub_steps_ = GetShaderLocation(shader_, "subSteps");
 }
 
 black_hole::~black_hole() {
@@ -99,6 +101,7 @@ void black_hole::draw(const camera_3d& cam, int window_height) const {
     const float velocity[3] = {
         sky_velocity_.x, sky_velocity_.y, sky_velocity_.z
     };
+    const int sub_steps = game_config::singleton().get_black_hole_quality();
 
     SetShaderValue(shader_, loc_camera_pos_, camera_pos, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_hole_dir_, hole_dir, SHADER_UNIFORM_VEC3);
@@ -111,6 +114,7 @@ void black_hole::draw(const camera_3d& cam, int window_height) const {
     SetShaderValue(shader_, loc_skybox_, &skybox_unit, SHADER_UNIFORM_INT);
     SetShaderValue(shader_, loc_opacity_, &preview_scale_, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, loc_velocity_, velocity, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, loc_sub_steps_, &sub_steps, SHADER_UNIFORM_INT);
 
     rlDisableDepthTest();
     rlDisableDepthMask();

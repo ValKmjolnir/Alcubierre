@@ -136,6 +136,12 @@ void game::setup_ui() {
         { 1920, 1080, "1920x1080" },
     };
 
+    static const int_option black_hole_levels[] = {
+        { 2, "Performance" },
+        { 3, "Balanced" },
+        { 4, "Quality" },
+    };
+
     menu_.add_new_textbox(40, 10, 100, 20, 18, WHITE, "Press ESC to toggle menu");
 
     menu_.add_new_textbox(40, 35, 100, 20, 18, GRAY, "Debug hud");
@@ -153,10 +159,17 @@ void game::setup_ui() {
         resolutions,
         int(sizeof(resolutions) / sizeof(resolutions[0])));
 
-    menu_.add_back_button(40, 110, 240, 30, "back");
+    menu_.add_new_textbox(40, 110, 130, 20, 18, GRAY, "Black hole");
+    menu_.add_new_int_selector(180, 110, 200, 20,
+        black_hole_levels,
+        int(sizeof(black_hole_levels) / sizeof(black_hole_levels[0])),
+        &game_config::get_black_hole_quality,
+        &game_config::set_black_hole_quality);
+
+    menu_.add_back_button(40, 135, 240, 30, "back");
 
     menu_.add_new_button(
-        40, 150, 240, 30,
+        40, 175, 240, 30,
         button_operation::SET_TRUE,
         "exit game",
         &game_config::set_should_exit);
