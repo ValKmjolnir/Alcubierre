@@ -9,6 +9,7 @@
 
 class mesh_renderer;
 class ship;
+class star;
 class warp_anchor;
 
 class game_scene {
@@ -32,6 +33,12 @@ public:
     void set_sky_velocity(const Vector3& velocity);
     void set_lights_active(bool active);
 
+    // The system star is a direction, not a scene position; a warp rotates it
+    // from the source site's direction to the destination's.
+    bool has_star() const { return star_ != nullptr; }
+    Vector3 star_direction() const;
+    void set_star_direction(const Vector3& direction);
+
     ship* player() const { return player_; }
     const std::vector<ship*>& hostiles() const { return hostiles_; }
     virtual const std::vector<ship*>& lockables() const { return hostiles_; }
@@ -52,6 +59,7 @@ protected:
 
     scene objects_;
     ship* player_ = nullptr;
+    star* star_ = nullptr;
     std::vector<ship*> hostiles_;
     std::vector<map_marker> map_static_;
     std::vector<warp_anchor> anchors_;

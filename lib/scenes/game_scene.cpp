@@ -2,6 +2,7 @@
 
 #include <raymath.h>
 
+#include "object/star.hpp"
 #include "ship/ship.hpp"
 
 game_scene::game_scene(lighting_system& lights)
@@ -75,7 +76,26 @@ void game_scene::set_preview_mode(bool preview) {
     if (player_) {
         player_->set_visible(!preview);
     }
+    // The preview scene is the destination, already built at its own star
+    // direction. The active scene's star is rotated there over the spool, so
+    // showing this one early would put two stars in the sky.
+    if (star_) {
+        star_->set_visible(!preview);
+    }
     objects_.set_flare_sources_visible(!preview);
+}
+
+Vector3 game_scene::star_direction() const {
+    if (star_) {
+        return star_->sky_direction();
+    }
+    return { 0.0f, 0.0f, 1.0f };
+}
+
+void game_scene::set_star_direction(const Vector3& direction) {
+    if (star_) {
+        star_->set_sky_direction(direction);
+    }
 }
 
 void game_scene::set_preview_scale(float scale) {

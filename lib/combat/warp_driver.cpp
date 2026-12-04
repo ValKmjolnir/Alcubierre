@@ -189,6 +189,13 @@ float warp_driver::spool_acceleration() const {
     return warp_timing::smooth01(stage_time_ / warp_timing::kAccelSeconds);
 }
 
+float warp_driver::travel_progress() const {
+    if (stage_ != stage::spooling) {
+        return 1.0f;
+    }
+    return warp_timing::progress(stage_time_);
+}
+
 float warp_driver::tunnel_amount() const {
     if (stage_ != stage::spooling) {
         return 0.0f;

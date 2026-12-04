@@ -39,6 +39,7 @@ public:
     float scale() const { return scale_; }
 
     Vector3 sky_direction() const { return sky_direction_; }
+    void set_sky_direction(const Vector3& direction);
     Vector3 sky_position(const Vector3& camera_position) const;
 
     void draw(const camera_3d& cam, int window_height) const override;

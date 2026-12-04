@@ -80,6 +80,9 @@ void game::enter_scene(std::unique_ptr<game_scene> next) {
 
 void game::adopt_scene(std::unique_ptr<game_scene> next) {
     warp_.reset();
+    star_turn_active_ = false;
+    star_turn_from_ = {};
+    star_turn_to_ = {};
 
     active_scene_ = std::move(next);
 
@@ -438,6 +441,11 @@ void game::update(float dt) {
                              window_.get_warp_renderer())) {
         case warp_driver::event::started:
             active_scene_->on_warp_start();
+            star_turn_from_ = active_scene_->star_direction();
+            star_turn_to_ = pending_scene_ ? pending_scene_->star_direction()
+                                           : star_turn_from_;
+            star_turn_active_ = active_scene_->has_star()
+                && pending_scene_ && pending_scene_->has_star();
             player_ship_->clear_targets();
             camera_.set_target(player_ship_->position());
             anchor_menu_.close();
@@ -453,6 +461,15 @@ void game::update(float dt) {
 
     if (warp_.spooling()) {
         active_scene_->on_warp_progress(warp_.spool_acceleration());
+        if (star_turn_active_) {
+            const Quaternion turn = QuaternionFromVector3ToVector3(
+                star_turn_from_, star_turn_to_);
+            const Vector3 direction = Vector3RotateByQuaternion(
+                star_turn_from_,
+                QuaternionSlerp(QuaternionIdentity(), turn,
+                                warp_.travel_progress()));
+            active_scene_->set_star_direction(direction);
+        }
         if (pending_scene_) {
             pending_scene_->set_preview_scale(warp_.destination_reveal());
         }

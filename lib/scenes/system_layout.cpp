@@ -8,6 +8,11 @@ namespace {
 
 constexpr float kBeltMapDistance = 16000.0f;
 
+// Compressed compass anchor of KEPLER's star. It shares the site scale, so the
+// star sits between the fleet and the belt: the belt is on the far side of it.
+// A new system adds its own anchor here and returns it from star_anchor().
+constexpr Vector3 kKeplerStarPosition { 0.0f, 50.0f, 3000.0f };
+
 // One entry per unordered pair. Keep them consistent: every triangle has to
 // satisfy a <= b + c, otherwise a site would sit "closer than possible".
 struct site_pair {
@@ -40,6 +45,20 @@ Vector3 map_position(scene_id id) {
     }
 }
 
+Vector3 star_anchor(scene_id site) {
+    switch (site) {
+    case scene_id::fleet:
+    case scene_id::station:
+    case scene_id::gate:
+    case scene_id::belt:
+        return kKeplerStarPosition;
+    case scene_id::blackhole:
+        // CYGNUS is anchored by its black hole and has no star.
+        return Vector3 { 0.0f, 0.0f, 0.0f };
+    }
+    return Vector3 { 0.0f, 0.0f, 0.0f };
+}
+
 }
 
 float site_distance_au(scene_id from, scene_id to) {
@@ -70,6 +89,18 @@ Vector3 site_anchor_position(scene_id from, scene_id to) {
 
 Vector3 site_map_position(scene_id from, scene_id to) {
     return Vector3Scale(site_direction(from, to), kWarpCorridorDistance);
+}
+
+Vector3 site_star_position(scene_id site) {
+    return Vector3Subtract(star_anchor(site), map_position(site));
+}
+
+Vector3 site_star_direction(scene_id site) {
+    const Vector3 offset = site_star_position(site);
+    if (Vector3Length(offset) < 0.001f) {
+        return { 0.0f, 0.0f, 1.0f };
+    }
+    return Vector3Normalize(offset);
 }
 
 const char* site_label(scene_id id) {

@@ -13,5 +13,13 @@ const char* site_label(scene_id id);
 
 Vector3 site_direction(scene_id from, scene_id to);
 
+// Where the star of a site's system sits in that site's scene space. Scenes put
+// the player at the site origin, so every site sees the star from its own side
+// of the system: the fleet looks straight at it, the belt on the far side looks
+// back past it. The value is an offset, not a real distance -- the layout is the
+// same compressed compass the star map draws.
+Vector3 site_star_position(scene_id site);
+Vector3 site_star_direction(scene_id site);
+
 // Real distance between two sites of KEPLER, in AU.
 float site_distance_au(scene_id from, scene_id to);

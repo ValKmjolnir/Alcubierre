@@ -171,6 +171,11 @@ void star::load_flare_texture() {
     flare_texture_ = cached_flare_texture(color_r_, color_g_, color_b_, color_alpha_);
 }
 
+void star::set_sky_direction(const Vector3& direction) {
+    sky_direction_ = Vector3Normalize(direction);
+    directional_light::set_direction(Vector3Negate(sky_direction_));
+}
+
 void star::set_color(int r, int g, int b, int alpha) {
     color_r_ = r;
     color_g_ = g;

@@ -49,6 +49,7 @@ void grid_scene::build(mesh_renderer& renderer) {
                 spec.light_color.b, spec.light_color.a);
             body.set_intensity(spec.intensity);
             body.set_scale(spec.scale);
+            star_ = &body;
             break;
         }
         case grid_object_kind::planet: {

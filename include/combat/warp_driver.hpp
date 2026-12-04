@@ -29,6 +29,7 @@ public:
     bool spooling() const { return stage_ == stage::spooling; }
     scene_id destination() const { return destination_; }
     float spool_acceleration() const;
+    float travel_progress() const;
     float tunnel_amount() const;
     float destination_reveal() const;
     float tunnel_time() const { return stage_time_; }

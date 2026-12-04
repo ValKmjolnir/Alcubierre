@@ -11,7 +11,7 @@
 
 namespace {
 
-const Vector3 kSunDirection = Vector3Normalize(kFleetStarPosition);
+const Vector3 kSunDirection = site_star_direction(scene_id::fleet);
 
 const Vector3 kGatePosition { 0.0f, -55.0f, -1200.0f };
 const Vector3 kBlackHoleReturnGate { 0.0f, 0.0f, 1700.0f };
@@ -26,14 +26,19 @@ std::vector<const char*> player_loadout() {
         std::begin(kPlayerLoadout), std::end(kPlayerLoadout));
 }
 
-grid_object_spec star_object() {
+grid_object_spec star_object(scene_id site) {
     grid_object_spec spec;
     spec.kind = grid_object_kind::star;
-    spec.position = kFleetStarPosition;
+    spec.position = site_star_position(site);
     spec.light_color = Color { 255, 190, 155, 255 };
     spec.intensity = 10.0f;
     spec.scale = 1000.0f;
     return spec;
+}
+
+map_marker star_marker(scene_id site) {
+    return map_marker {
+        site_star_position(site), "STAR", map_marker_kind::star, 0.0f };
 }
 
 grid_object_spec planet_object(const Vector3& position, float radius,
@@ -75,7 +80,7 @@ grid_def make_fleet() {
     def.player_weapons = player_loadout();
 
     const Vector3 planet_position { 10400.0f, -2500.0f, -6000.0f };
-    def.objects.push_back(star_object());
+    def.objects.push_back(star_object(def.id));
     def.objects.push_back(planet_object(
         planet_position, 3200.0f, "assets/planets/kepler.png"));
 
@@ -83,8 +88,7 @@ grid_def make_fleet() {
     def.anchors.push_back(site_anchor(scene_id::fleet, scene_id::gate, "GATE"));
     def.anchors.push_back(site_anchor(scene_id::fleet, scene_id::belt, "BELT"));
 
-    def.markers.push_back(map_marker {
-        kFleetStarPosition, "STAR", map_marker_kind::star, 0.0f });
+    def.markers.push_back(star_marker(def.id));
     def.markers.push_back(map_marker {
         planet_position, "PLANET", map_marker_kind::planet, 0.0f });
     def.markers.push_back(site_marker(scene_id::fleet, scene_id::station, "STATION"));
@@ -148,7 +152,7 @@ grid_def make_station() {
         Vector3Add(station_position, Vector3 { 0.0f, -2500.0f, 0.0f }),
         planet_offset);
 
-    def.objects.push_back(star_object());
+    def.objects.push_back(star_object(def.id));
     def.objects.push_back(planet_object(
         planet_position, 2600.0f, "assets/planets/gas_giant.png"));
 
@@ -162,8 +166,7 @@ grid_def make_station() {
     def.anchors.push_back(site_anchor(scene_id::station, scene_id::gate, "GATE"));
     def.anchors.push_back(site_anchor(scene_id::station, scene_id::belt, "BELT"));
 
-    def.markers.push_back(map_marker {
-        kFleetStarPosition, "STAR", map_marker_kind::star, 0.0f });
+    def.markers.push_back(star_marker(def.id));
     def.markers.push_back(map_marker {
         planet_position, "PLANET", map_marker_kind::planet, 0.0f });
     def.markers.push_back(map_marker {
@@ -182,7 +185,7 @@ grid_def make_gate() {
     def.spawn_yaw_deg = 0.0f;
     def.player_weapons = player_loadout();
 
-    def.objects.push_back(star_object());
+    def.objects.push_back(star_object(def.id));
 
     grid_object_spec gate;
     gate.kind = grid_object_kind::gate;
@@ -201,8 +204,7 @@ grid_def make_gate() {
     cygnus.destination = scene_id::blackhole;
     def.anchors.push_back(cygnus);
 
-    def.markers.push_back(map_marker {
-        kFleetStarPosition, "STAR", map_marker_kind::star, 0.0f });
+    def.markers.push_back(star_marker(def.id));
     def.markers.push_back(map_marker {
         kGatePosition, "STARGATE", map_marker_kind::gate, 0.0f });
     def.markers.push_back(site_marker(scene_id::gate, scene_id::fleet, "FLEET"));
@@ -219,7 +221,7 @@ grid_def make_belt() {
     def.spawn_yaw_deg = 0.0f;
     def.player_weapons = player_loadout();
 
-    def.objects.push_back(star_object());
+    def.objects.push_back(star_object(def.id));
 
     grid_object_spec field;
     field.kind = grid_object_kind::asteroid_field;
@@ -230,8 +232,7 @@ grid_def make_belt() {
     def.anchors.push_back(site_anchor(scene_id::belt, scene_id::station, "STATION"));
     def.anchors.push_back(site_anchor(scene_id::belt, scene_id::gate, "GATE"));
 
-    def.markers.push_back(map_marker {
-        kFleetStarPosition, "STAR", map_marker_kind::star, 0.0f });
+    def.markers.push_back(star_marker(def.id));
     def.markers.push_back(site_marker(scene_id::belt, scene_id::fleet, "FLEET"));
     def.markers.push_back(site_marker(scene_id::belt, scene_id::station, "STATION"));
     def.markers.push_back(site_marker(scene_id::belt, scene_id::gate, "GATE"));
