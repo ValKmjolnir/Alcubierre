@@ -567,7 +567,13 @@ void star_map::draw_info_panel(int width, int height) const {
     }
 
     char distance[48];
-    if (marker.kind == map_marker_kind::site && marker.distance_au > 0.0f) {
+    if (marker.kind == map_marker_kind::star
+        || marker.kind == map_marker_kind::planet) {
+        // Stars and planets are only parked at a render distance (3000 units,
+        // etc.) so the scene can draw them; reporting that as a range would
+        // read as "30 km to the star".
+        snprintf(distance, sizeof(distance), "DIST   --");
+    } else if (marker.kind == map_marker_kind::site && marker.distance_au > 0.0f) {
         char au[32];
         format_au(au, sizeof(au), marker.distance_au);
         snprintf(distance, sizeof(distance), "DIST   %s", au);
