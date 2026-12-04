@@ -89,6 +89,36 @@ void asteroid_field::set_preview_scale(float scale) {
     preview_scale_ = Clamp(scale, 0.0f, 1.0f);
 }
 
+bool asteroid_field::blocks_line(const Vector3& from, const Vector3& to) const {
+    const Vector3 delta = Vector3Subtract(to, from);
+    const float length = Vector3Length(delta);
+    if (length < 1e-5f) {
+        return false;
+    }
+
+    const Vector3 direction = Vector3Scale(delta, 1.0f / length);
+    for (const rock& r : rocks_) {
+        // The rock mesh is a unit sphere stretched by r.scale, so the largest
+        // component is a conservative bounding radius.
+        const float radius = fmaxf(r.scale.x, fmaxf(r.scale.y, r.scale.z));
+        const Vector3 offset = Vector3Subtract(from, r.position);
+        const float b = Vector3DotProduct(offset, direction);
+        const float c = Vector3DotProduct(offset, offset) - radius * radius;
+        const float discriminant = b * b - c;
+        if (discriminant < 0.0f) {
+            continue;
+        }
+
+        const float root = sqrtf(discriminant);
+        const float t0 = -b - root;
+        const float t1 = -b + root;
+        if ((t0 >= 0.0f && t0 <= length) || (t1 >= 0.0f && t1 <= length)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void asteroid_field::draw(const camera_3d& camera, int window_height) const {
     (void)camera;
     (void)window_height;
