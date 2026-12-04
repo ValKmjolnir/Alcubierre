@@ -14,7 +14,7 @@ const Vector3 kSunDirection = Vector3Normalize(kFleetStarPosition);
 
 const Vector3 kGatePosition { 0.0f, -55.0f, -1200.0f };
 const Vector3 kBlackHoleReturnGate { 0.0f, 0.0f, 1700.0f };
-const Vector3 kBlackHoleDirection { -0.12f, -0.12f, -1.0f };
+const Vector3 kBlackHoleDirection { 0.35f, -0.12f, -0.93f };
 
 const char* const kPlayerLoadout[] = {
     "pulse_laser_s", "autocannon_s", "shield_restorer_s", "armor_repairer_s"

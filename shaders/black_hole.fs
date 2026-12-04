@@ -56,7 +56,10 @@ float fbm(vec2 p) {
 
 // Must match skybox.fs: the sky behind the hole is aberrated and beamed by the
 // same observer velocity, otherwise the quad edge shows against the sky pass.
-vec3 sky_color(vec3 dir) {
+// Only the sample direction is lensed; the beaming follows the screen direction
+// so the lensed copy keeps the brightness of the sky pass instead of painting a
+// brighter disc over it.
+vec3 sky_color(vec3 dir, vec3 beam_dir) {
     vec3 velDir = normalize(velocity + 0.0001);
     float beta = min(length(velocity), 0.9);
 
@@ -71,8 +74,12 @@ vec3 sky_color(vec3 dir) {
 
     vec3 color = texture(skybox, sampleDir).rgb;
 
+    float beam_ct = dot(beam_dir, velDir);
+    float beam_ct_star = clamp(
+        (beam_ct - beta) / (1.0 - beta * beam_ct), -1.0, 1.0);
+
     float gamma = 1.0 / sqrt(max(0.001, 1.0 - beta * beta));
-    float delta = 1.0 / (gamma * max(1e-3, 1.0 - beta * ctStar));
+    float delta = 1.0 / (gamma * max(1e-3, 1.0 - beta * beam_ct_star));
     float shift = clamp((delta - 1.0) / (delta + 1.0), -1.0, 1.0);
 
     float boost = delta * delta;
@@ -269,14 +276,23 @@ void main() {
     if (captured) {
         color = accum;
     } else {
-        color = accum + trans * sky_color(ray);
+        // Hand the lensed sky back to the plain view direction as the ray
+        // approaches the cut, so the border of the quad is exactly the sky pass
+        // and not a rim where the beaming changes direction.
+        float edge = smoothstep(kDiskOuter, kDiskOuter + 0.5, impact);
+        vec3 sky = sky_color(normalize(mix(ray, d, edge)), d);
+
+        // Only the emission fades in with the preview. The sky and the shadow
+        // stay opaque: a half-transparent copy of the sky is a disc of its own
+        // once warp beaming lifts the background.
+        color = opacity * accum + (1.0 - opacity * (1.0 - trans)) * sky;
 
         float ring = exp(-pow((impact - kCriticalImpact) / 0.045, 2.0));
         vec3 ring_color = mix(vec3(1.0), diskTint, 0.30) * ring * 0.85;
         ring_color = pow(min(ring_color * beam_boost, vec3(1.2)),
                          vec3(beam_lift)) * beam_tint;
-        color += trans * ring_color;
+        color += trans * ring_color * opacity;
     }
 
-    fragColor = vec4(color, opacity);
+    fragColor = vec4(color, 1.0);
 }
