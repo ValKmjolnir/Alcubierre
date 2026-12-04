@@ -19,10 +19,6 @@ constexpr float kZoomStep = 1.35f;
 constexpr float kGridRadius = 320.0f;
 constexpr float kGridSpacing = 10.0f;
 
-// The system view is schematic: the compressed warp corridor (10 AU in the
-// game's fiction) is what the map spreads across the screen.
-constexpr float kAuPerUnit = 10.0f / kWarpCorridorDistance;
-
 const Color kAccent { 0x00, 0xdd, 0xff, 255 };
 const Color kText { 205, 216, 228, 255 };
 const Color kMuted { 128, 140, 154, 255 };
@@ -92,6 +88,18 @@ void format_distance(char* out, size_t size, float units) {
         snprintf(out, size, "%.2f km", km);
     } else {
         snprintf(out, size, "%.0f km", km);
+    }
+}
+
+void format_au(char* out, size_t size, float au) {
+    if (au >= 1000.0f) {
+        snprintf(out, size, "%.2f LY", double(au) / kAuPerLy);
+    } else if (au >= 10.0f) {
+        snprintf(out, size, "%.0f AU", au);
+    } else if (au >= 1.0f) {
+        snprintf(out, size, "%.1f AU", au);
+    } else {
+        snprintf(out, size, "%.2f AU", au);
     }
 }
 
@@ -374,8 +382,10 @@ void star_map::draw_system_layer(int width, int height, float alpha) const {
         DrawLineEx(site_center, site_screen, 1.0f, with_alpha(kAccent, 0.35f * alpha));
 
         const Vector2 middle = Vector2Lerp(site_center, site_screen, 0.5f);
-        if (alpha > 0.35f) {
-            DrawText("10 AU", static_cast<int>(middle.x) + 6,
+        if (alpha > 0.35f && marker.distance_au > 0.0f) {
+            char label[32];
+            format_au(label, sizeof(label), marker.distance_au);
+            DrawText(label, static_cast<int>(middle.x) + 6,
                      static_cast<int>(middle.y) - 12, 10,
                      with_alpha(kAccent, 0.8f * alpha));
         }
@@ -557,9 +567,10 @@ void star_map::draw_info_panel(int width, int height) const {
     }
 
     char distance[48];
-    if (marker.kind == map_marker_kind::site) {
-        snprintf(distance, sizeof(distance), "DIST   %.1f AU",
-                 marker_distance(marker.position.x, marker.position.z) * kAuPerUnit);
+    if (marker.kind == map_marker_kind::site && marker.distance_au > 0.0f) {
+        char au[32];
+        format_au(au, sizeof(au), marker.distance_au);
+        snprintf(distance, sizeof(distance), "DIST   %s", au);
     } else {
         char km[32];
         format_distance(km, sizeof(km),
@@ -579,22 +590,20 @@ void star_map::draw_scale_bar(int width, int height) const {
     float pixels = 0.0f;
     char label[48];
 
+    // The system view spreads the sites on a compass rose, not at their real
+    // AU distances, so it has no linear scale to report.
     if (system_view()) {
-        value = nice_number(world_units * kAuPerUnit);
-        pixels = value / kAuPerUnit * scale_;
-        if (value < 1.0f) {
-            snprintf(label, sizeof(label), "%.2f AU", value);
-        } else {
-            snprintf(label, sizeof(label), "%.0f AU", value);
-        }
+        DrawText("SCHEMATIC", x + kMaxBar - MeasureText("SCHEMATIC", 10),
+                 y + 8, 10, kMuted);
+        return;
+    }
+
+    value = nice_number(world_units / kUnitsPerKm);
+    pixels = value * kUnitsPerKm * scale_;
+    if (value < 1.0f) {
+        snprintf(label, sizeof(label), "%.2f km", value);
     } else {
-        value = nice_number(world_units / kUnitsPerKm);
-        pixels = value * kUnitsPerKm * scale_;
-        if (value < 1.0f) {
-            snprintf(label, sizeof(label), "%.2f km", value);
-        } else {
-            snprintf(label, sizeof(label), "%.0f km", value);
-        }
+        snprintf(label, sizeof(label), "%.0f km", value);
     }
 
     DrawText(label, x, y - 16, 10, kMuted);
@@ -605,6 +614,5 @@ void star_map::draw_scale_bar(int width, int height) const {
     DrawLineEx({ float(x + pixels), float(y - 4) },
                { float(x + pixels), float(y + 4) }, 1.0f, kAccent);
 
-    const char* mode = system_view() ? "SYSTEM" : "GRID";
-    DrawText(mode, x + kMaxBar - MeasureText(mode, 10), y + 8, 10, kMuted);
+    DrawText("GRID", x + kMaxBar - MeasureText("GRID", 10), y + 8, 10, kMuted);
 }

@@ -7,6 +7,7 @@
 
 #include "scenes/system_layout.hpp"
 #include "scenes/warp_path.hpp"
+#include "utils/units.hpp"
 
 namespace {
 
@@ -60,7 +61,8 @@ grid_anchor_spec site_anchor(scene_id from, scene_id to, const char* label) {
 
 map_marker site_marker(scene_id from, scene_id to, const char* label) {
     return map_marker {
-        site_map_position(from, to), label, map_marker_kind::site, 0.0f
+        site_map_position(from, to), label, map_marker_kind::site, 0.0f,
+        site_distance_au(from, to)
     };
 }
 
@@ -194,7 +196,7 @@ grid_def make_gate() {
 
     grid_anchor_spec cygnus;
     cygnus.position = Vector3Scale(
-        Vector3Normalize(kGatePosition), kWarpRouteDistance);
+        Vector3Normalize(kGatePosition), kWarpSystemDistance);
     cygnus.label = "CYGNUS";
     cygnus.destination = scene_id::blackhole;
     def.anchors.push_back(cygnus);
@@ -258,7 +260,7 @@ grid_def make_blackhole() {
 
     grid_anchor_spec kepler;
     kepler.position = Vector3Scale(
-        Vector3Normalize(kBlackHoleReturnGate), kWarpRouteDistance);
+        Vector3Normalize(kBlackHoleReturnGate), kWarpSystemDistance);
     kepler.label = "KEPLER";
     kepler.destination = scene_id::gate;
     def.anchors.push_back(kepler);
@@ -270,7 +272,8 @@ grid_def make_blackhole() {
         kBlackHoleReturnGate, "STARGATE", map_marker_kind::gate, 0.0f });
     def.markers.push_back(map_marker {
         Vector3 { 0.0f, 0.0f, 20000.0f },
-        "KEPLER", map_marker_kind::site, 0.0f });
+        "KEPLER", map_marker_kind::site, 0.0f,
+        kWarpSystemDistanceLy * static_cast<float>(kAuPerLy) });
     return def;
 }
 

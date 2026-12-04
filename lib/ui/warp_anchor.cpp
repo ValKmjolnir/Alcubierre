@@ -57,9 +57,14 @@ void warp_anchor::draw(const camera_3d& camera, int width, int height,
     const float distance_km = units_to_km(
         Vector3Distance(player_position, position_));
     const double distance_au = double(distance_km) / kKmPerAu;
+    const double distance_ly = distance_au / kAuPerLy;
 
     char label[96];
-    if (distance_au >= 0.01) {
+    if (distance_ly >= 0.1) {
+        snprintf(label, sizeof(label), "%s  %.2f LY", name_, distance_ly);
+    } else if (distance_au >= 10.0) {
+        snprintf(label, sizeof(label), "%s  %.1f AU", name_, distance_au);
+    } else if (distance_au >= 0.01) {
         snprintf(label, sizeof(label), "%s  %.2f AU", name_, distance_au);
     } else {
         snprintf(label, sizeof(label), "%s  %.1f km", name_, distance_km);
