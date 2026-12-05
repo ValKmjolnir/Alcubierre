@@ -1,8 +1,10 @@
 """Generate a low-poly corvette and export it as .glb.
 
-Run on the Windows host (Blender is not installed in WSL):
+Run on the Windows host (Blender is not installed in WSL).  Blender needs an
+absolute path to the script; replace <repo> with the checkout location:
 
-    blender.exe --background --python D:\\code\\Alcubierre\\tool\\gen\\build_ship.py
+    blender.exe --background --python <repo>/tool/gen/build_ship.py
+    blender.exe --background --python <repo>/tool/gen/build_ship.py -- --preview
 
 Axes: geometry is authored in Blender's own frame -- nose along +Y, up along
 +Z -- because the glTF exporter rewrites (x, y, z) as (x, z, -y).  Authoring
@@ -35,12 +37,22 @@ if HERE not in sys.path:
 
 import detail_budget
 import kit
+import preview
 
 OUTPUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models", "ship_py.glb"))
+PREVIEW_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "build", "ship_preview"))
 
 # The 150 m hull measures about 190 px at the default camera.
 AUTHORED_LENGTH = 150.0
+ENGINE_LENGTH = 15.0
 SCREEN_PX = 190.0
+
+# Default camera in lib/game.cpp: position (8, 10, 38), target at the player,
+# fovy 45, 1600x800 window.  The hull is centred and yaw 0 in the opening shot.
+GAME_CAMERA_EYE = (8.0, 10.0, 38.0)
+GAME_FOVY_DEG = 45.0
+GAME_WIDTH = 1600
+GAME_HEIGHT = 800
 
 HULL = (0.80, 0.81, 0.83)
 PANEL = (0.42, 0.44, 0.47)
@@ -134,3 +146,16 @@ def build():
 
 
 build()
+
+
+if "--preview" in sys.argv:
+    preview.render(
+        PREVIEW_DIR,
+        "ship",
+        engine_scale=ENGINE_LENGTH / AUTHORED_LENGTH,
+        eye=GAME_CAMERA_EYE,
+        target=(0.0, 0.0, 0.0),
+        fovy_deg=GAME_FOVY_DEG,
+        width=GAME_WIDTH,
+        height=GAME_HEIGHT,
+    )

@@ -1,10 +1,10 @@
 """Generate the 10 km titan and export it as .glb.
 
-Run on the Windows host:
+Run on the Windows host.  Blender needs an absolute path to the script; replace
+<repo> with the checkout location:
 
-    blender.exe --background --python D:\\code\\Alcubierre\\tool\\gen\\build_titan.py
-
-Set PREVIEW=1 to also render turnaround stills into .qwen/tmp/.
+    blender.exe --background --python <repo>/tool/gen/build_titan.py
+    blender.exe --background --python <repo>/tool/gen/build_titan.py -- --preview
 
 Axes: geometry is authored in Blender's own frame -- nose along +Y, up along
 +Z -- because the glTF exporter rewrites (x, y, z) as (x, z, -y).
@@ -33,9 +33,14 @@ if HERE not in sys.path:
 
 import detail_budget
 import kit
+import preview
 
 OUTPUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models", "titan_py.glb"))
 PREVIEW_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "build", "titan_preview"))
+
+# Matches the titan entry in lib/scenes/grid_defs.cpp.
+TITAN_POSITION = (110.0, 40.0, -1500.0)
+TITAN_YAW_DEG = 105.0
 
 # Deep base hull with light plating bolted over it and bronze trim: a single
 # light grey reads as one machined object, which is what the Ragnarok is not.
@@ -375,3 +380,14 @@ def _vec2(a, b):
 build()
 if "--preview" in sys.argv:
     render_previews()
+    preview.render(
+        PREVIEW_DIR,
+        "titan",
+        position=TITAN_POSITION,
+        yaw_deg=TITAN_YAW_DEG,
+        eye=(8.0, 10.0, 38.0),
+        target=TITAN_POSITION,
+        fovy_deg=45.0,
+        width=1600,
+        height=800,
+    )
