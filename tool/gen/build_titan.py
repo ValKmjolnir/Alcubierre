@@ -31,6 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import detail_budget
 import kit
 
 OUTPUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models", "titan_py.glb"))
@@ -286,6 +287,9 @@ def build():
     length = max(ys) - min(ys)
     print("bbox x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f  longest %.1f"
           % (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs), length))
+
+    # Default camera: the 1000 u hull measures about 620 px.
+    detail_budget.DetailBudget(length, 620.0).audit()
 
     scale = 1000.0 / length
     print("hardpoints (engine frame: centred, scaled to target_length=1000):")

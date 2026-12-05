@@ -33,9 +33,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import detail_budget
 import kit
 
 OUTPUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models", "ship_py.glb"))
+
+# The 150 m hull measures about 190 px at the default camera.
+AUTHORED_LENGTH = 150.0
+SCREEN_PX = 190.0
 
 HULL = (0.80, 0.81, 0.83)
 PANEL = (0.42, 0.44, 0.47)
@@ -118,6 +123,8 @@ def build():
     for i, (x, y, z, up) in enumerate(mounts):
         kit.add_mesh("mount_%d_ring" % i, *kit.disc(x, y, z, z + up * 1.4, MOUNT_RADIUS), panel_mat, bevel=0.0)
         kit.add_mesh("mount_%d_cap" % i, *kit.disc(x, y, z + up * 1.4, z + up * 2.2, MOUNT_RADIUS * 0.64), dark_mat, bevel=0.0)
+
+    detail_budget.DetailBudget(AUTHORED_LENGTH, SCREEN_PX, unit="m").audit()
 
     kit.export_glb(OUTPUT)
 
