@@ -5,5 +5,9 @@ enum class scene_id {
     station,
     gate,
     belt,
-    blackhole
+    cygnus_gate,
+    cygnus_relay,
+    cygnus_shoal,
+    cygnus_periapsis,
+    cygnus_picket
 };

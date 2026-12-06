@@ -10,6 +10,7 @@
 class mesh_renderer;
 class ship;
 class star;
+class black_hole;
 class warp_anchor;
 
 class game_scene {
@@ -28,7 +29,7 @@ public:
                                 int rt_height, int window_height) const;
 
     void translate(const Vector3& delta);
-    void set_preview_mode(bool preview);
+    void set_preview_mode(bool preview, bool hide_black_hole = false);
     void set_preview_scale(float scale);
     void set_sky_velocity(const Vector3& velocity);
     void set_lights_active(bool active);
@@ -38,6 +39,12 @@ public:
     bool has_star() const { return star_ != nullptr; }
     Vector3 star_direction() const;
     void set_star_direction(const Vector3& direction);
+
+    // The black hole is CYGNUS's sky anchor, the same idea as the star: a
+    // direction, not a scene position.
+    bool has_black_hole() const { return hole_ != nullptr; }
+    Vector3 black_hole_direction() const;
+    void set_black_hole_direction(const Vector3& direction);
 
     ship* player() const { return player_; }
     const std::vector<ship*>& hostiles() const { return hostiles_; }
@@ -60,6 +67,7 @@ protected:
     scene objects_;
     ship* player_ = nullptr;
     star* star_ = nullptr;
+    black_hole* hole_ = nullptr;
     std::vector<ship*> hostiles_;
     std::vector<map_marker> map_static_;
     std::vector<warp_anchor> anchors_;

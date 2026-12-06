@@ -2,6 +2,7 @@
 
 #include <raymath.h>
 
+#include "object/black_hole.hpp"
 #include "object/star.hpp"
 #include "ship/ship.hpp"
 
@@ -72,7 +73,7 @@ void game_scene::translate(const Vector3& delta) {
     objects_.translate_all(delta);
 }
 
-void game_scene::set_preview_mode(bool preview) {
+void game_scene::set_preview_mode(bool preview, bool hide_black_hole) {
     if (player_) {
         player_->set_visible(!preview);
     }
@@ -81,6 +82,11 @@ void game_scene::set_preview_mode(bool preview) {
     // showing this one early would put two stars in the sky.
     if (star_) {
         star_->set_visible(!preview);
+    }
+    // A hop between two black-hole sites does the same turn on the hole. On
+    // the jump the destination is no longer a preview, so always show it.
+    if (hole_ && (hide_black_hole || !preview)) {
+        hole_->set_visible(!preview);
     }
     objects_.set_flare_sources_visible(!preview);
 }
@@ -95,6 +101,19 @@ Vector3 game_scene::star_direction() const {
 void game_scene::set_star_direction(const Vector3& direction) {
     if (star_) {
         star_->set_sky_direction(direction);
+    }
+}
+
+Vector3 game_scene::black_hole_direction() const {
+    if (hole_) {
+        return hole_->sky_direction();
+    }
+    return { 0.0f, 0.0f, 1.0f };
+}
+
+void game_scene::set_black_hole_direction(const Vector3& direction) {
+    if (hole_) {
+        hole_->set_sky_direction(direction);
     }
 }
 

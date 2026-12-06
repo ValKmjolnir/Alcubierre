@@ -2,6 +2,8 @@
 
 #include <raymath.h>
 
+#include <cmath>
+
 #include "scenes/warp_path.hpp"
 
 namespace {
@@ -12,6 +14,13 @@ constexpr float kBeltMapDistance = 16000.0f;
 // star sits between the fleet and the belt: the belt is on the far side of it.
 // A new system adds its own anchor here and returns it from star_anchor().
 constexpr Vector3 kKeplerStarPosition { 0.0f, 50.0f, 3000.0f };
+
+// CYGNUS is anchored by its black hole, which sits at the compass origin. The
+// entry gate is placed so the hole keeps the direction it was tuned against;
+// the rest of the sites sit on a ring around that gate's bearing, so each one
+// sees the disk at a different angle.
+constexpr Vector3 kCygnusBlackHolePosition { 0.0f, 0.0f, 0.0f };
+constexpr float kCygnusGateDistance = 6000.0f;
 
 // One entry per unordered pair. Keep them consistent: every triangle has to
 // satisfy a <= b + c, otherwise a site would sit "closer than possible".
@@ -28,7 +37,37 @@ constexpr site_pair kSiteDistances[] = {
     { scene_id::station, scene_id::belt, 3.40f },
     { scene_id::station, scene_id::gate, 24.30f },
     { scene_id::belt, scene_id::gate, 27.00f },
+
+    { scene_id::cygnus_gate, scene_id::cygnus_relay, 1.80f },
+    { scene_id::cygnus_gate, scene_id::cygnus_shoal, 3.60f },
+    { scene_id::cygnus_gate, scene_id::cygnus_periapsis, 0.90f },
+    { scene_id::cygnus_gate, scene_id::cygnus_picket, 2.40f },
+    { scene_id::cygnus_relay, scene_id::cygnus_shoal, 4.60f },
+    { scene_id::cygnus_relay, scene_id::cygnus_periapsis, 1.60f },
+    { scene_id::cygnus_relay, scene_id::cygnus_picket, 3.10f },
+    { scene_id::cygnus_shoal, scene_id::cygnus_periapsis, 3.20f },
+    { scene_id::cygnus_shoal, scene_id::cygnus_picket, 4.40f },
+    { scene_id::cygnus_periapsis, scene_id::cygnus_picket, 2.20f },
 };
+
+// Direction from the CYGNUS entry gate to the black hole. This is the framing
+// the hole was tuned against (about 21.7 degrees off the gate's spawn heading).
+constexpr Vector3 kCygnusHoleDirection { 0.35f, -0.12f, -0.93f };
+
+Vector3 cygnus_gate_position() {
+    return Vector3Scale(
+        Vector3Normalize(kCygnusHoleDirection), -kCygnusGateDistance);
+}
+
+// Places a CYGNUS site on a ring around the hole, at a bearing measured from
+// the entry gate. Radii only shape the compass; real distances are the AU table.
+Vector3 cygnus_site(float radius, float bearing_offset_deg) {
+    const Vector3 gate = cygnus_gate_position();
+    const float bearing = atan2f(gate.x, gate.z) + bearing_offset_deg * DEG2RAD;
+    return {
+        sinf(bearing) * radius, 0.0f, cosf(bearing) * radius
+    };
+}
 
 Vector3 map_position(scene_id id) {
     switch (id) {
@@ -40,9 +79,18 @@ Vector3 map_position(scene_id id) {
         return Vector3Scale(kGateDirection, kWarpCorridorDistance);
     case scene_id::belt:
         return Vector3Scale(kBeltDirection, kBeltMapDistance);
-    default:
-        return { 0.0f, 0.0f, 0.0f };
+    case scene_id::cygnus_gate:
+        return cygnus_gate_position();
+    case scene_id::cygnus_relay:
+        return cygnus_site(4200.0f, 110.0f);
+    case scene_id::cygnus_shoal:
+        return cygnus_site(7000.0f, 205.0f);
+    case scene_id::cygnus_periapsis:
+        return cygnus_site(1800.0f, 330.0f);
+    case scene_id::cygnus_picket:
+        return cygnus_site(5200.0f, 250.0f);
     }
+    return { 0.0f, 0.0f, 0.0f };
 }
 
 Vector3 star_anchor(scene_id site) {
@@ -52,7 +100,11 @@ Vector3 star_anchor(scene_id site) {
     case scene_id::gate:
     case scene_id::belt:
         return kKeplerStarPosition;
-    case scene_id::blackhole:
+    case scene_id::cygnus_gate:
+    case scene_id::cygnus_relay:
+    case scene_id::cygnus_shoal:
+    case scene_id::cygnus_periapsis:
+    case scene_id::cygnus_picket:
         // CYGNUS is anchored by its black hole and has no star.
         return Vector3 { 0.0f, 0.0f, 0.0f };
     }
@@ -103,13 +155,29 @@ Vector3 site_star_direction(scene_id site) {
     return Vector3Normalize(offset);
 }
 
+Vector3 site_black_hole_position(scene_id site) {
+    return Vector3Subtract(kCygnusBlackHolePosition, map_position(site));
+}
+
+Vector3 site_black_hole_direction(scene_id site) {
+    const Vector3 offset = site_black_hole_position(site);
+    if (Vector3Length(offset) < 0.001f) {
+        return { 0.0f, 0.0f, 1.0f };
+    }
+    return Vector3Normalize(offset);
+}
+
 const char* site_label(scene_id id) {
     switch (id) {
     case scene_id::fleet: return "FLEET";
     case scene_id::station: return "STATION";
     case scene_id::gate: return "GATE";
     case scene_id::belt: return "BELT";
-    case scene_id::blackhole: return "GATE";
+    case scene_id::cygnus_gate: return "GATE";
+    case scene_id::cygnus_relay: return "RELAY";
+    case scene_id::cygnus_shoal: return "SHOAL";
+    case scene_id::cygnus_periapsis: return "PERIAPSIS";
+    case scene_id::cygnus_picket: return "PICKET";
     }
     return "GRID";
 }

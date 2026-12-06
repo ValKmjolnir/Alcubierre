@@ -79,6 +79,9 @@ private:
     Vector3 star_turn_from_ {};
     Vector3 star_turn_to_ {};
     bool star_turn_active_ = false;
+    Vector3 hole_turn_from_ {};
+    Vector3 hole_turn_to_ {};
+    bool hole_turn_active_ = false;
 
     Vector2 press_position_ {};
     bool pick_armed_ = false;

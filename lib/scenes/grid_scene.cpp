@@ -73,9 +73,11 @@ void grid_scene::build(mesh_renderer& renderer) {
         case grid_object_kind::asteroid_field:
             objects_.add<asteroid_field>(renderer, spec.seed);
             break;
-        case grid_object_kind::black_hole:
-            objects_.add<black_hole>(spec.position);
+        case grid_object_kind::black_hole: {
+            auto& body = objects_.add<black_hole>(spec.position);
+            hole_ = &body;
             break;
+        }
         }
     }
 

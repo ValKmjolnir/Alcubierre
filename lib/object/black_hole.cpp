@@ -71,6 +71,12 @@ void black_hole::set_preview_scale(float scale) {
     preview_scale_ = Clamp(scale, 0.0f, 1.0f);
 }
 
+void black_hole::set_sky_direction(const Vector3& direction) {
+    sky_direction_ = Vector3Normalize(direction);
+    disk_normal_ = disk_normal_for(sky_direction_);
+    directional_light::set_direction(Vector3Negate(sky_direction_));
+}
+
 void black_hole::set_sky_velocity(const Vector3& velocity) {
     sky_velocity_ = velocity;
 }

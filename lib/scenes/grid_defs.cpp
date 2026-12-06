@@ -15,7 +15,6 @@ const Vector3 kSunDirection = site_star_direction(scene_id::fleet);
 
 const Vector3 kGatePosition { 0.0f, -55.0f, -1200.0f };
 const Vector3 kBlackHoleReturnGate { 0.0f, 0.0f, 1700.0f };
-const Vector3 kBlackHoleDirection { 0.35f, -0.12f, -0.93f };
 
 const char* const kPlayerLoadout[] = {
     "pulse_laser_s", "autocannon_s", "shield_restorer_s", "armor_repairer_s"
@@ -69,6 +68,49 @@ map_marker site_marker(scene_id from, scene_id to, const char* label) {
         site_map_position(from, to), label, map_marker_kind::site, 0.0f,
         site_distance_au(from, to)
     };
+}
+
+grid_object_spec black_hole_object(scene_id site) {
+    grid_object_spec spec;
+    spec.kind = grid_object_kind::black_hole;
+    spec.position = site_black_hole_direction(site);
+    return spec;
+}
+
+map_marker black_hole_marker(scene_id site) {
+    return map_marker {
+        site_black_hole_position(site), "BLACK HOLE",
+        map_marker_kind::star, 0.0f
+    };
+}
+
+// Spawn heading that keeps the disk a little to the right of the crosshair,
+// the same framing the entry gate uses.
+float hole_facing_yaw(scene_id site) {
+    const Vector3 direction = site_black_hole_direction(site);
+    return atan2f(-direction.x, -direction.z) * RAD2DEG + 21.0f;
+}
+
+void link_cygnus_sites(grid_def& def) {
+    const scene_id sites[] = {
+        scene_id::cygnus_gate,
+        scene_id::cygnus_relay,
+        scene_id::cygnus_shoal,
+        scene_id::cygnus_periapsis,
+        scene_id::cygnus_picket,
+    };
+    for (scene_id site : sites) {
+        if (site == def.id) {
+            continue;
+        }
+        def.anchors.push_back(site_anchor(def.id, site, site_label(site)));
+        def.markers.push_back(site_marker(def.id, site, site_label(site)));
+    }
+}
+
+Vector3 heading(float yaw_deg) {
+    return Vector3Transform(
+        Vector3 { 0.0f, 0.0f, -1.0f }, MatrixRotateY(yaw_deg * DEG2RAD));
 }
 
 grid_def make_fleet() {
@@ -201,7 +243,7 @@ grid_def make_gate() {
     cygnus.position = Vector3Scale(
         Vector3Normalize(kGatePosition), kWarpSystemDistance);
     cygnus.label = "CYGNUS";
-    cygnus.destination = scene_id::blackhole;
+    cygnus.destination = scene_id::cygnus_gate;
     def.anchors.push_back(cygnus);
 
     def.markers.push_back(star_marker(def.id));
@@ -239,19 +281,16 @@ grid_def make_belt() {
     return def;
 }
 
-grid_def make_blackhole() {
+grid_def make_cygnus_gate() {
     grid_def def;
-    def.id = scene_id::blackhole;
+    def.id = scene_id::cygnus_gate;
     def.system = "CYGNUS";
     def.site = "GATE";
     def.spawn = { 0.0f, 0.0f, 0.0f };
     def.spawn_yaw_deg = 0.0f;
     def.player_weapons = player_loadout();
 
-    grid_object_spec hole;
-    hole.kind = grid_object_kind::black_hole;
-    hole.position = kBlackHoleDirection;
-    def.objects.push_back(hole);
+    def.objects.push_back(black_hole_object(def.id));
 
     grid_object_spec gate;
     gate.kind = grid_object_kind::gate;
@@ -266,9 +305,9 @@ grid_def make_blackhole() {
     kepler.destination = scene_id::gate;
     def.anchors.push_back(kepler);
 
-    def.markers.push_back(map_marker {
-        Vector3 { 0.0f, 0.0f, -3000.0f },
-        "BLACK HOLE", map_marker_kind::star, 0.0f });
+    link_cygnus_sites(def);
+
+    def.markers.push_back(black_hole_marker(def.id));
     def.markers.push_back(map_marker {
         kBlackHoleReturnGate, "STARGATE", map_marker_kind::gate, 0.0f });
     def.markers.push_back(map_marker {
@@ -278,13 +317,124 @@ grid_def make_blackhole() {
     return def;
 }
 
+grid_def make_cygnus_relay() {
+    grid_def def;
+    def.id = scene_id::cygnus_relay;
+    def.system = "CYGNUS";
+    def.site = "RELAY";
+    def.spawn = { 0.0f, 0.0f, 0.0f };
+    def.spawn_yaw_deg = hole_facing_yaw(def.id);
+    def.player_weapons = player_loadout();
+
+    def.objects.push_back(black_hole_object(def.id));
+
+    // Ahead and slightly left of the spawn heading so the ring frames against
+    // the disk; the station's bounding radius is about 186 units.
+    const Vector3 forward = heading(def.spawn_yaw_deg);
+    const Vector3 right { -forward.z, 0.0f, forward.x };
+    const Vector3 station_position = Vector3Add(
+        Vector3Add(Vector3Scale(forward, 800.0f), Vector3Scale(right, -220.0f)),
+        Vector3 { 0.0f, 40.0f, 0.0f });
+
+    grid_object_spec station;
+    station.kind = grid_object_kind::station;
+    station.position = station_position;
+    station.yaw_deg = 35.0f;
+    def.objects.push_back(station);
+
+    link_cygnus_sites(def);
+
+    def.markers.push_back(black_hole_marker(def.id));
+    def.markers.push_back(map_marker {
+        station_position, "RELAY", map_marker_kind::station, 0.0f });
+    return def;
+}
+
+grid_def make_cygnus_shoal() {
+    grid_def def;
+    def.id = scene_id::cygnus_shoal;
+    def.system = "CYGNUS";
+    def.site = "SHOAL";
+    def.spawn = { 0.0f, 0.0f, 0.0f };
+    def.spawn_yaw_deg = hole_facing_yaw(def.id);
+    def.player_weapons = player_loadout();
+
+    def.objects.push_back(black_hole_object(def.id));
+
+    grid_object_spec field;
+    field.kind = grid_object_kind::asteroid_field;
+    field.seed = 0x0c9a5eedu;
+    def.objects.push_back(field);
+
+    link_cygnus_sites(def);
+
+    def.markers.push_back(black_hole_marker(def.id));
+    return def;
+}
+
+grid_def make_cygnus_periapsis() {
+    grid_def def;
+    def.id = scene_id::cygnus_periapsis;
+    def.system = "CYGNUS";
+    def.site = "PERIAPSIS";
+    def.spawn = { 0.0f, 0.0f, 0.0f };
+    def.spawn_yaw_deg = hole_facing_yaw(def.id);
+    def.player_weapons = player_loadout();
+
+    def.objects.push_back(black_hole_object(def.id));
+
+    link_cygnus_sites(def);
+
+    def.markers.push_back(black_hole_marker(def.id));
+    return def;
+}
+
+grid_def make_cygnus_picket() {
+    grid_def def;
+    def.id = scene_id::cygnus_picket;
+    def.system = "CYGNUS";
+    def.site = "PICKET";
+    def.spawn = { 0.0f, 0.0f, 0.0f };
+    def.spawn_yaw_deg = hole_facing_yaw(def.id);
+    def.player_weapons = player_loadout();
+
+    def.objects.push_back(black_hole_object(def.id));
+
+    const Vector3 forward = heading(def.spawn_yaw_deg);
+    const Vector3 right { -forward.z, 0.0f, forward.x };
+    const Vector3 patrol_position = Vector3Add(
+        Vector3Add(Vector3Scale(forward, 150.0f), Vector3Scale(right, 55.0f)),
+        Vector3 { 0.0f, 8.0f, 0.0f });
+
+    grid_enemy_spec picket;
+    picket.ship_class = "corvette_glb";
+    picket.position = patrol_position;
+    picket.yaw_deg = atan2f(patrol_position.x, patrol_position.z) * RAD2DEG;
+    picket.aim_at_player = true;
+    for (int i = 0; i < 5; i++) {
+        picket.weapons.push_back("pulse_laser_s");
+    }
+    picket.weapons.push_back("point_defence_s");
+    picket.weapons.push_back("point_defence_s");
+    def.enemies.push_back(picket);
+
+    link_cygnus_sites(def);
+
+    def.markers.push_back(black_hole_marker(def.id));
+    return def;
+}
+
 const std::vector<grid_def>& defs() {
     static const std::vector<grid_def> table {
         make_fleet(),
         make_station(),
         make_gate(),
         make_belt(),
-        make_blackhole()
+        make_cygnus_gate(),
+        make_cygnus_relay(),
+        make_cygnus_shoal(),
+        make_cygnus_periapsis(),
+        make_cygnus_picket()
     };
     return table;
 }

@@ -16,6 +16,7 @@ public:
     black_hole& operator=(const black_hole&) = delete;
 
     Vector3 sky_direction() const { return sky_direction_; }
+    void set_sky_direction(const Vector3& direction);
 
     void draw(const camera_3d& cam, int window_height) const override;
     void set_preview_scale(float scale) override;

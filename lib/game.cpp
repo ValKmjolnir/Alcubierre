@@ -83,6 +83,9 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     star_turn_active_ = false;
     star_turn_from_ = {};
     star_turn_to_ = {};
+    hole_turn_active_ = false;
+    hole_turn_from_ = {};
+    hole_turn_to_ = {};
 
     active_scene_ = std::move(next);
 
@@ -121,7 +124,10 @@ void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_e
         pending_corridor_offset_ = {};
     }
 
-    next->set_preview_mode(true);
+    next->set_preview_mode(
+        true,
+        active_scene_ && active_scene_->has_black_hole()
+            && next->has_black_hole());
     next->set_preview_scale(0.0f);
     next->set_lights_active(false);
     pending_scene_ = std::move(next);
@@ -446,6 +452,11 @@ void game::update(float dt) {
                                            : star_turn_from_;
             star_turn_active_ = active_scene_->has_star()
                 && pending_scene_ && pending_scene_->has_star();
+            hole_turn_from_ = active_scene_->black_hole_direction();
+            hole_turn_to_ = pending_scene_ ? pending_scene_->black_hole_direction()
+                                           : hole_turn_from_;
+            hole_turn_active_ = active_scene_->has_black_hole()
+                && pending_scene_ && pending_scene_->has_black_hole();
             player_ship_->clear_targets();
             camera_.set_target(player_ship_->position());
             anchor_menu_.close();
@@ -469,6 +480,15 @@ void game::update(float dt) {
                 QuaternionSlerp(QuaternionIdentity(), turn,
                                 warp_.travel_progress()));
             active_scene_->set_star_direction(direction);
+        }
+        if (hole_turn_active_) {
+            const Quaternion turn = QuaternionFromVector3ToVector3(
+                hole_turn_from_, hole_turn_to_);
+            const Vector3 direction = Vector3RotateByQuaternion(
+                hole_turn_from_,
+                QuaternionSlerp(QuaternionIdentity(), turn,
+                                warp_.travel_progress()));
+            active_scene_->set_black_hole_direction(direction);
         }
         if (pending_scene_) {
             pending_scene_->set_preview_scale(warp_.destination_reveal());
