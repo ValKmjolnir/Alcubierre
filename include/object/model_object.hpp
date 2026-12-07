@@ -24,6 +24,7 @@ public:
     void set_preview_scale(float scale) override;
     void draw(const camera_3d& cam, int window_height) const override;
     bool blocks_line(const Vector3& from, const Vector3& to) const override;
+    bool hull_half_extents(Vector3& half_extents) const override;
 
     bool loaded() const { return loaded_; }
     int mesh_count() const { return model_ ? model_->meshCount : 0; }

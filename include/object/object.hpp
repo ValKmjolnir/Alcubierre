@@ -37,6 +37,13 @@ public:
     }
     virtual bool blocks_line(const Vector3& from, const Vector3& to) const { return false; }
 
+    // Half extents of the hull in its own lightly scaled frame, centred on the
+    // object position. Used to size the shield shell around a model.
+    virtual bool hull_half_extents(Vector3& half_extents) const {
+        (void)half_extents;
+        return false;
+    }
+
 private:
     bool visible_ = true;
 };

@@ -9,13 +9,13 @@ const weapon_def kWeapons[] = {
     // Projectile lifetimes must stay >= range / projectile_speed, otherwise
     // the shot expires before reaching the listed range.
     { "pulse_laser_s", "Pulse Laser", weapon_category::offensive, weapon_size::small,
-      weapon_delivery::beam, 16.0f, 900.0f, 1.0f,
+      weapon_delivery::beam, 16.0f, 900.0f, 2.0f,
       0.26f, 2, 2.6f, 0.10f,
       Color { 255, 150, 100, 255 }, 0.06f, 4.0f, 0.0f, 0.0f, 0.0f,
       repair_layer::none, 0.0f, 5.0f },
 
     { "autocannon_s", "Autocannon", weapon_category::offensive, weapon_size::small,
-      weapon_delivery::projectile, 10.0f, 600.0f, 0.48f,
+      weapon_delivery::projectile, 10.0f, 600.0f, 1.5f,
       0.24f, 3, 2.4f, 0.09f,
       Color { 255, 205, 120, 255 }, 0.0f, 0.0f, 220.0f, 0.05f, 2.85f },
 

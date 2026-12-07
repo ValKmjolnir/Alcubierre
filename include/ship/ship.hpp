@@ -5,6 +5,7 @@
 
 #include "combat/weapon_def.hpp"
 #include "object/object.hpp"
+#include "ship/shield_bubble.hpp"
 #include "ship/ship_class.hpp"
 
 class mesh_renderer;
@@ -49,7 +50,9 @@ public:
 
     const ship_durability& health() const { return health_; }
     const ship_durability& max_health() const { return class_->durability; }
+    bool shield_impact(const Vector3& from, const Vector3& to, Vector3& out) const;
     void take_damage(float amount);
+    void take_damage(float amount, const Vector3& impact_world);
     void repair_shield(float amount);
     void repair_armor(float amount);
     bool destroyed() const { return health_.structure <= 0.0f; }
@@ -65,6 +68,7 @@ private:
     float yaw_deg_;
     ship_durability health_;
     std::unique_ptr<object> hull_;
+    shield_bubble shield_;
     std::vector<std::unique_ptr<weapon_mount>> mounts_;
     Vector3 target_ { 0.0f, 0.0f, 0.0f };
     bool has_target_ = false;

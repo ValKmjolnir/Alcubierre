@@ -292,7 +292,12 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
 
             const float reach = fmaxf(
                 Vector3DotProduct(Vector3Subtract(target_, start), fire_dir), 0.0f);
-            beam.set_positions(start, Vector3Add(start, Vector3Scale(fire_dir, reach)));
+            Vector3 end = Vector3Add(start, Vector3Scale(fire_dir, reach));
+            Vector3 shield_point;
+            if (target_ship_ && target_ship_->shield_impact(start, target_, shield_point)) {
+                end = shield_point;
+            }
+            beam.set_positions(start, end);
             beam.set_firing(true);
         }
 
@@ -303,7 +308,15 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                     for (auto& beam : beams_) {
                         beam->trigger_flash();
                     }
-                    target_ship_->take_damage(effective_damage());
+                    Vector3 shield_point;
+                    const bool has_muzzle = !barrel_offsets_.empty();
+                    if (has_muzzle
+                        && target_ship_->shield_impact(
+                            muzzle_position(0), target_, shield_point)) {
+                        target_ship_->take_damage(effective_damage(), shield_point);
+                    } else {
+                        target_ship_->take_damage(effective_damage());
+                    }
                     beam_damage_timer_ += effective_cooldown();
                     cycled = true;
                 }
@@ -322,8 +335,17 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                 continue;
             }
 
+            Vector3 shield_point;
+            if (target_ship_->shield_impact(previous, shot->position(), shield_point)) {
+                target_ship_->take_damage(effective_damage(), shield_point);
+                shot->set_active(false);
+                impact_point_ = shield_point;
+                impact_time_ = 0.0f;
+                continue;
+            }
+
             if (target_ship_->blocks_line(previous, shot->position())) {
-                target_ship_->take_damage(effective_damage());
+                target_ship_->take_damage(effective_damage(), previous);
                 shot->set_active(false);
                 impact_point_ = previous;
                 impact_time_ = 0.0f;

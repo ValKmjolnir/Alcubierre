@@ -165,3 +165,13 @@ bool model_object::blocks_line(const Vector3& from, const Vector3& to) const {
     const Matrix inv = MatrixInvert(world_);
     return ray_hits_bounds(Vector3Transform(from, inv), Vector3Transform(to, inv), bounds_);
 }
+
+bool model_object::hull_half_extents(Vector3& half_extents) const {
+    if (!loaded_) {
+        return false;
+    }
+
+    const Vector3 size = Vector3Subtract(bounds_.max, bounds_.min);
+    half_extents = Vector3Scale(size, scale_ * 0.5f);
+    return true;
+}

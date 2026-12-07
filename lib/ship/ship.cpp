@@ -35,6 +35,17 @@ ship::ship(mesh_renderer& renderer, const ship_class_def& cls, const Vector3& po
     }
 
     mounts_.resize(class_->hardpoints.size());
+
+    Vector3 half_extents {};
+    if (hull_ && hull_->hull_half_extents(half_extents)) {
+        shield_.set_half_extents(half_extents);
+    } else {
+        shield_.set_half_extents(Vector3 {
+            class_->length * 0.30f,
+            class_->length * 0.12f,
+            class_->length * 0.50f,
+        });
+    }
 }
 
 ship::~ship() = default;
@@ -106,6 +117,8 @@ void ship::update(float dt) {
             mount->update(dt, model);
         }
     }
+
+    shield_.update(dt);
 }
 
 void ship::set_preview_scale(float scale) {
@@ -134,6 +147,8 @@ void ship::draw(const camera_3d& cam, int window_height) const {
             mount->draw(*renderer_, cam, window_height);
         }
     }
+
+    shield_.draw(cam, position_, yaw_deg_, preview_scale_);
 }
 
 bool ship::blocks_line(const Vector3& from, const Vector3& to) const {
@@ -230,6 +245,67 @@ void ship::take_damage(float amount) {
 
     const float structure_absorbed = fminf(health_.structure, remaining);
     health_.structure -= structure_absorbed;
+}
+
+bool ship::shield_impact(const Vector3& from, const Vector3& to, Vector3& out) const {
+    if (health_.shield <= 0.0f) {
+        return false;
+    }
+
+    const Vector3 radii = shield_.radii();
+    const float yaw = yaw_deg_ * DEG2RAD;
+    const Vector3 local_from = Vector3Transform(
+        Vector3Subtract(from, position_), MatrixRotateY(-yaw));
+    const Vector3 local_to = Vector3Transform(
+        Vector3Subtract(to, position_), MatrixRotateY(-yaw));
+
+    // Normalising by the half axes turns the ellipsoid into a unit sphere, so
+    // the impact is a plain ray-sphere intersection.
+    const Vector3 origin {
+        local_from.x / radii.x,
+        local_from.y / radii.y,
+        local_from.z / radii.z,
+    };
+    const Vector3 delta {
+        (local_to.x - local_from.x) / radii.x,
+        (local_to.y - local_from.y) / radii.y,
+        (local_to.z - local_from.z) / radii.z,
+    };
+
+    const float a = Vector3DotProduct(delta, delta);
+    if (a < 1e-8f) {
+        return false;
+    }
+
+    const float b = 2.0f * Vector3DotProduct(origin, delta);
+    const float c = Vector3DotProduct(origin, origin) - 1.0f;
+    const float discriminant = b * b - 4.0f * a * c;
+    if (discriminant < 0.0f) {
+        return false;
+    }
+
+    const float t = (-b - sqrtf(discriminant)) / (2.0f * a);
+    if (t < 0.0f || t > 1.0f) {
+        return false;
+    }
+
+    const Vector3 unit = Vector3Add(origin, Vector3Scale(delta, t));
+    const Vector3 local_hit {
+        unit.x * radii.x,
+        unit.y * radii.y,
+        unit.z * radii.z,
+    };
+    out = Vector3Add(position_, Vector3Transform(local_hit, MatrixRotateY(yaw)));
+    return true;
+}
+
+void ship::take_damage(float amount, const Vector3& impact_world) {
+    const bool hit_shield = amount > 0.0f && health_.shield > 0.0f;
+    take_damage(amount);
+
+    if (hit_shield) {
+        shield_.hit(impact_world, position_, yaw_deg_, 1.0f);
+    }
 }
 
 void ship::repair_shield(float amount) {

@@ -42,6 +42,7 @@ set(SOURCES
     lib/combat/warp_driver.cpp
     lib/combat/warp_timing.cpp
     lib/ship/ship.cpp
+    lib/ship/shield_bubble.cpp
     lib/ship/ship_class.cpp
     lib/ship/warp_in_ship.cpp
     lib/ui/widget/button.cpp
