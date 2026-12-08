@@ -170,7 +170,6 @@ grid_def make_fleet() {
     incoming.warp_in_yaw_deg = atan2f(incoming_end.x, incoming_end.z) * RAD2DEG;
     def.enemies.push_back(incoming);
 
-    def.aim_at_first_enemy = true;
     return def;
 }
 

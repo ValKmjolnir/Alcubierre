@@ -1,6 +1,7 @@
 #include <raylib.h>
 #include <raymath.h>
 
+#include "ui/lock_badge.hpp"
 #include "ui/ship_brackets.hpp"
 #include "camera.hpp"
 #include "ship/ship.hpp"
@@ -19,6 +20,11 @@ const Color kBracket { 140, 215, 255, 150 };
 const Color kGlyphBackdrop { 6, 12, 20, 140 };
 const Color kGlyphShadow { 0, 0, 0, 180 };
 const Color kGlyph { 235, 244, 255, 230 };
+const Color kLocking { 255, 180, 88, 255 };
+const Color kLocked { 255, 90, 78, 255 };
+const Color kOutgoing { 0x00, 0xdd, 0xff, 255 };
+constexpr float kBadgeRadius = 6.0f;
+constexpr float kBadgeOffset = 5.0f;
 
 void draw_corners(Vector2 center, Color color) {
     const float left = center.x - kHalfSize;
@@ -103,11 +109,39 @@ void draw_glyph(Vector2 center, ship_size size) {
     draw_class_glyph(center, size, kGlyph);
 }
 
+void draw_lock_badges(Vector2 center, const ship& candidate, const ship* player) {
+    if (player == nullptr) {
+        return;
+    }
+
+    const Vector2 inbound {
+        center.x + kHalfSize + kBadgeOffset,
+        center.y - kHalfSize - kBadgeOffset
+    };
+    if (candidate.is_locking(player)) {
+        lock_badge::draw(inbound, kBadgeRadius, candidate.lock_progress(player),
+                         false, kLocking);
+    } else if (candidate.is_locked(player)) {
+        lock_badge::draw(inbound, kBadgeRadius, 1.0f, true, kLocked);
+    }
+
+    const Vector2 outbound {
+        center.x + kHalfSize + kBadgeOffset,
+        center.y + kHalfSize + kBadgeOffset
+    };
+    if (player->is_locking(&candidate)) {
+        lock_badge::draw(outbound, kBadgeRadius,
+                         player->lock_progress(&candidate), false, kOutgoing);
+    } else if (player->is_locked(&candidate)) {
+        lock_badge::draw(outbound, kBadgeRadius, 1.0f, true, kOutgoing);
+    }
+}
+
 }
 
 void ship_brackets::draw(const camera_3d& camera, int width, int height,
                          const std::vector<ship*>& ships,
-                         const ship* target) const {
+                         const ship* target, const ship* player) const {
     for (const ship* candidate : ships) {
         if (!candidate || candidate->destroyed() || candidate == target) {
             continue;
@@ -122,6 +156,7 @@ void ship_brackets::draw(const camera_3d& camera, int width, int height,
         draw_corners({ screen.x + 1.0f, screen.y + 1.0f }, kShadow);
         draw_corners(screen, kBracket);
         draw_glyph(screen, candidate->ship_class().size);
+        draw_lock_badges(screen, *candidate, player);
     }
 }
 

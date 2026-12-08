@@ -15,6 +15,9 @@ private:
     float distance_km_ = 0.0f;
     float progress_ = 0.0f;
     bool locked_ = false;
+    bool targeting_us_ = false;
+    float incoming_progress_ = 0.0f;
+    bool incoming_locked_ = false;
 
     float fraction_[3] { 0.0f, 0.0f, 0.0f };
     float ghost_[3] { 0.0f, 0.0f, 0.0f };
@@ -27,7 +30,8 @@ public:
     explicit target_status(game_window& window);
 
     void update(float dt, const ship* target, float distance_km,
-                float progress, bool locked);
+                float progress, bool locked, bool targeting_us,
+                float incoming_progress, bool incoming_locked);
     void draw() const;
     Rectangle bounds() const;
     bool contains(int x, int y) const;

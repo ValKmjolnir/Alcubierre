@@ -6,7 +6,6 @@
 #include "window.hpp"
 #include "scenes/scene.hpp"
 #include "camera.hpp"
-#include "combat/target_lock.hpp"
 #include "combat/warp_driver.hpp"
 #include "rendering/skybox.hpp"
 #include "rendering/warp_tunnel.hpp"
@@ -74,7 +73,6 @@ private:
     std::vector<ship*> hostiles_;
     ship* target_ship_ = nullptr;
     const warp_anchor* active_anchor_ = nullptr;
-    target_lock lock_;
     warp_driver warp_;
     Vector3 star_turn_from_ {};
     Vector3 star_turn_to_ {};
@@ -105,7 +103,7 @@ private:
     void handle_input(float dt);
     void update(float dt);
     void render();
-    void update_target_lock(float dt);
+    void update_target_lock();
     void handle_warp_jump();
     void select_target_at_mouse();
     void set_target(ship* target);

@@ -262,18 +262,23 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
 
     const bool can_fire = online_ && !burned_out();
     const Vector3 mount_world = Vector3Transform(slot_->position, ship_model);
-    const bool engaged = has_target_ && in_arc
+    const bool lock_ready = target_ship_ == nullptr
+        || (owner_ != nullptr && owner_->is_locked(target_ship_));
+    const bool engaged = has_target_ && in_arc && lock_ready
         && Vector3Distance(mount_world, target_) <= def_->range;
 
     const float cap_cost = def_->capacitor_cost;
     const bool powered = cap_cost <= 0.0f
         || (owner_ != nullptr && owner_->capacitor() + 1e-4f >= cap_cost);
     bool active = false;
+    bool cycling = false;
     bool cycled = false;
 
     if (def_->delivery == weapon_delivery::beam) {
-        const bool target_in_range = can_fire && engaged && powered;
+        const bool engaged_conditions = can_fire && engaged;
+        const bool target_in_range = engaged_conditions && powered;
         active = target_in_range;
+        cycling = engaged_conditions;
 
         for (size_t i = 0; i < beams_.size(); i++) {
             auto& beam = *beams_[i];
@@ -301,10 +306,12 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             beam.set_firing(true);
         }
 
-        if (target_in_range && target_ship_) {
+        if (engaged_conditions) {
             beam_damage_timer_ -= dt;
             if (beam_damage_timer_ <= 0.0f) {
-                if (owner_ == nullptr || owner_->consume_capacitor(cap_cost)) {
+                beam_damage_timer_ = 0.0f;
+                if (target_in_range && target_ship_
+                    && (owner_ == nullptr || owner_->consume_capacitor(cap_cost))) {
                     for (auto& beam : beams_) {
                         beam->trigger_flash();
                     }
@@ -326,6 +333,7 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
         }
     } else if (def_->delivery == weapon_delivery::projectile) {
         active = can_fire && engaged;
+        cycling = active;
         cooldown_ -= dt;
         for (auto& shot : shots_) {
             const Vector3 previous = shot->position();
@@ -367,8 +375,6 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             cycled = true;
         }
     } else if (def_->delivery == weapon_delivery::utility && owner_) {
-        cooldown_ -= dt;
-
         const ship_durability& current = owner_->health();
         const ship_durability& maximum = owner_->max_health();
 
@@ -379,24 +385,33 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             damaged = current.armor < maximum.armor;
         }
 
-        if (can_fire && damaged && powered) {
-            active = true;
-            if (cooldown_ <= 0.0f && owner_->consume_capacitor(cap_cost)) {
-                const float amount = effective_repair();
-                if (def_->repair == repair_layer::shield) {
-                    owner_->repair_shield(amount);
-                } else if (def_->repair == repair_layer::armor) {
-                    owner_->repair_armor(amount);
+        const bool wants = can_fire && damaged;
+        active = wants && powered;
+        cycling = wants;
+
+        if (wants) {
+            if (cooldown_ > 0.0f) {
+                cooldown_ -= dt;
+            }
+            if (cooldown_ <= 0.0f) {
+                cooldown_ = 0.0f;
+                if (powered && owner_->consume_capacitor(cap_cost)) {
+                    const float amount = effective_repair();
+                    if (def_->repair == repair_layer::shield) {
+                        owner_->repair_shield(amount);
+                    } else if (def_->repair == repair_layer::armor) {
+                        owner_->repair_armor(amount);
+                    }
+                    cooldown_ = effective_cooldown();
+                    cycled = true;
                 }
-                cooldown_ = effective_cooldown();
-                cycled = true;
             }
         } else {
             cooldown_ = 0.0f;
         }
     }
 
-    cycling_ = active;
+    cycling_ = cycling;
     const float cycle_time = effective_cooldown();
     const float cycle_left = (def_->delivery == weapon_delivery::beam)
         ? beam_damage_timer_ : cooldown_;

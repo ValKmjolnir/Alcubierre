@@ -111,8 +111,4 @@ void grid_scene::build(mesh_renderer& renderer) {
         }
         hostiles_.push_back(hostile);
     }
-
-    if (def_->aim_at_first_enemy && !hostiles_.empty()) {
-        player.aim_at(*hostiles_.front());
-    }
 }

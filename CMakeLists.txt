@@ -55,6 +55,7 @@ set(SOURCES
     lib/ui/debug_window.cpp
     lib/ui/grid_toggle.cpp
     lib/ui/location_tag.cpp
+    lib/ui/lock_badge.cpp
     lib/ui/mouse_cursor.cpp
     lib/ui/ship_brackets.cpp
     lib/ui/ship_status.cpp

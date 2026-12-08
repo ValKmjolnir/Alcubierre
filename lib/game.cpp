@@ -457,7 +457,7 @@ void game::update(float dt) {
                                            : hole_turn_from_;
             hole_turn_active_ = active_scene_->has_black_hole()
                 && pending_scene_ && pending_scene_->has_black_hole();
-            player_ship_->clear_targets();
+            clear_target();
             camera_.set_target(player_ship_->position());
             anchor_menu_.close();
             break;
@@ -501,12 +501,13 @@ void game::update(float dt) {
                        player_ship_->capacitor(), player_ship_->capacitor_max());
     }
 
-    update_target_lock(dt);
+    update_target_lock();
 
     if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()) {
         if (ship* picked = target_list_.update(
                 active_scene_->lockables(), target_ship_,
-                player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f })) {
+                player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
+                player_ship_)) {
             set_target(picked);
         }
     }
@@ -522,8 +523,16 @@ void game::update(float dt) {
         distance_km = units_to_km(Vector3Distance(
             player_ship_->position(), target_ship_->aim_point()));
     }
-    target_status_.update(dt, target_ship_, distance_km,
-                          lock_.progress(), lock_.locked());
+    const bool target_locks_us = target_ship_ && player_ship_
+        && (target_ship_->is_locking(player_ship_)
+            || target_ship_->is_locked(player_ship_));
+    target_status_.update(
+        dt, target_ship_, distance_km,
+        player_ship_ ? player_ship_->lock_progress(target_ship_) : 0.0f,
+        player_ship_ && player_ship_->is_locked(target_ship_), target_locks_us,
+        target_locks_us && player_ship_
+            ? target_ship_->lock_progress(player_ship_) : 0.0f,
+        target_ship_ && player_ship_ && target_ship_->is_locked(player_ship_));
 
     camera_.update(dt, route_mouse().camera_orbit);
     lighting_system::instance().set_view_position(camera_.position());
@@ -534,15 +543,14 @@ void game::update(float dt) {
     warp.set_fov_y(camera_.fovy());
 }
 
-void game::update_target_lock(float dt) {
-    if (!target_ship_) {
-        return;
-    }
-    if (target_ship_->destroyed()) {
+void game::update_target_lock() {
+    if (target_ship_ && target_ship_->destroyed()) {
         clear_target();
         return;
     }
-    lock_.update(dt);
+    if (player_ship_ && target_ship_) {
+        player_ship_->aim_at(*target_ship_);
+    }
 }
 
 void game::handle_warp_jump() {
@@ -576,12 +584,20 @@ void game::set_target(ship* target) {
         return;
     }
     target_ship_ = target;
-    lock_.reset();
+    if (player_ship_) {
+        if (target) {
+            player_ship_->aim_at(*target);
+        } else {
+            player_ship_->clear_aim();
+        }
+    }
 }
 
 void game::clear_target() {
     target_ship_ = nullptr;
-    lock_.reset();
+    if (player_ship_) {
+        player_ship_->clear_aim();
+    }
 }
 
 void game::select_target_at_mouse() {
@@ -620,8 +636,10 @@ void game::select_target_at_mouse() {
     }
 
     if (target_ship_) {
-        if (marker_.contains(camera_, window_.width(), window_.height(),
-                             *target_ship_, lock_.progress(), mouse)) {
+        if (marker_.contains(
+                camera_, window_.width(), window_.height(), *target_ship_,
+                player_ship_ ? player_ship_->lock_progress(target_ship_) : 0.0f,
+                mouse)) {
             return;
         }
     }
@@ -718,7 +736,7 @@ void game::render() {
 
     if (!warp_active) {
         brackets_.draw(camera_, window_.width(), window_.height(),
-                       hostiles_, target_ship_);
+                       hostiles_, target_ship_, player_ship_);
 
         if (player_ship_) {
             for (const warp_anchor& anchor : active_scene_->anchors()) {
@@ -740,7 +758,8 @@ void game::render() {
                 player_ship_->position(), target_ship_->aim_point()));
             marker_.draw(camera_, window_.width(), window_.height(),
                          *target_ship_, distance_km,
-                         lock_.progress(), lock_.locked());
+                         player_ship_->lock_progress(target_ship_),
+                         player_ship_->is_locked(target_ship_));
             target_status_.draw();
         }
 

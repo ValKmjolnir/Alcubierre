@@ -7,6 +7,7 @@
 
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
+#include "ui/lock_badge.hpp"
 #include "utils/game_config.hpp"
 #include "utils/units.hpp"
 
@@ -16,7 +17,8 @@ constexpr int kPanelWidth = 340;
 constexpr int kPanelHeightMin = 96;
 constexpr int kPanelHeightMax = 320;
 constexpr int kPadding = 10;
-constexpr int kTypeColumn = 150;
+constexpr int kTypeColumn = 110;
+constexpr int kStatusColumn = 178;
 constexpr int kHeaderOffset = ui_window::kTitleHeight + 6;
 constexpr int kRowsTop = kHeaderOffset + 16;
 constexpr int kRowHeight = 18;
@@ -34,6 +36,8 @@ const Color kMuted { 130, 140, 152, 255 };
 const Color kAccent { 0x00, 0xdd, 0xff, 255 };
 const Color kRowHover { 20, 30, 42, 180 };
 const Color kRowSelected { 0x00, 0xdd, 0xff, 26 };
+const Color kLocking { 255, 180, 88, 255 };
+const Color kLocked { 255, 90, 78, 255 };
 
 const char* size_label(ship_size size) {
     switch (size) {
@@ -131,7 +135,7 @@ int target_list::row_at(int x, int y) const {
 }
 
 ship* target_list::update(const std::vector<ship*>& lockables, const ship* target,
-                          const Vector3& player_position) {
+                          const Vector3& player_position, const ship* player) {
     (void)target;
 
     if (!panel.get_visible()) {
@@ -144,9 +148,16 @@ ship* target_list::update(const std::vector<ship*>& lockables, const ship* targe
         if (!candidate || candidate->destroyed()) {
             continue;
         }
+        const bool targeting_player = player != nullptr
+            && candidate->is_locking(player);
+        const bool locked_onto_player = player != nullptr
+            && candidate->is_locked(player);
         rows_.push_back(row {
             candidate,
-            units_to_km(Vector3Distance(player_position, candidate->aim_point()))
+            units_to_km(Vector3Distance(player_position, candidate->aim_point())),
+            targeting_player || locked_onto_player,
+            locked_onto_player,
+            player ? candidate->lock_progress(player) : 0.0f
         });
     }
     std::sort(rows_.begin(), rows_.end(),
@@ -197,6 +208,7 @@ void target_list::draw(const ship* target) {
 
     DrawText("SHIP", x + kPadding, y + kHeaderOffset, 10, kMuted);
     DrawText("TYPE", x + kTypeColumn, y + kHeaderOffset, 10, kMuted);
+    DrawText("LOCK", x + kStatusColumn, y + kHeaderOffset, 10, kMuted);
     DrawText("DIST", right - MeasureText("DIST", 10), y + kHeaderOffset, 10, kMuted);
 
     if (rows_.empty()) {
@@ -224,6 +236,15 @@ void target_list::draw(const ship* target) {
                  x + kPadding + (selected ? 2 : 0), row_y + 3, 12,
                  selected ? WHITE : kText);
         DrawText(size_label(cls.size), x + kTypeColumn, row_y + 4, 10, kMuted);
+
+        if (rows_[i].targeting_player) {
+            const bool locked = rows_[i].locked_onto_player;
+            lock_badge::draw(
+                { float(x + kStatusColumn + 6),
+                  float(row_y) + kRowHeight * 0.5f - 1.0f },
+                5.5f, rows_[i].lock_progress, locked,
+                locked ? kLocked : kLocking);
+        }
 
         char distance[32];
         format_distance(distance, sizeof(distance), rows_[i].km);

@@ -3,6 +3,7 @@
 #include <memory>
 #include <vector>
 
+#include "combat/target_lock.hpp"
 #include "combat/weapon_def.hpp"
 #include "object/object.hpp"
 #include "ship/shield_bubble.hpp"
@@ -40,7 +41,18 @@ public:
 
     void aim_at(const Vector3& world_point);
     void aim_at(ship& target);
+    void clear_aim();
     void clear_targets();
+
+    // Outbound locks: a ship may hold several at once, each acquiring on its
+    // own timer. Weapons only open fire on a target whose lock has completed.
+    int lock_count() const { return static_cast<int>(locks_.size()); }
+    const ship* lock_target(int index) const;
+    float lock_progress(int index) const;
+    bool lock_complete(int index) const;
+    bool is_locking(const ship* target) const;
+    bool is_locked(const ship* target) const;
+    float lock_progress(const ship* target) const;
 
     bool install_weapon(int slot_index, const weapon_def& def);
     void remove_weapon(int slot_index);
@@ -62,6 +74,14 @@ public:
     bool consume_capacitor(float amount);
 
 private:
+    struct outgoing_lock {
+        ship* target = nullptr;
+        target_lock timer;
+    };
+
+    int lock_index(const ship* target) const;
+    void remove_dead_locks();
+
     mesh_renderer* renderer_;
     const ship_class_def* class_;
     Vector3 position_;
@@ -73,6 +93,7 @@ private:
     Vector3 target_ { 0.0f, 0.0f, 0.0f };
     bool has_target_ = false;
     ship* target_ship_ = nullptr;
+    std::vector<outgoing_lock> locks_;
     float preview_scale_ = 1.0f;
     float capacitor_ = 0.0f;
 };

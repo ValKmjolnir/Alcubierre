@@ -109,6 +109,14 @@ void ship::update(float dt) {
 
     if (destroyed()) {
         clear_targets();
+    } else {
+        remove_dead_locks();
+        if (target_ship_ && target_ship_->destroyed()) {
+            clear_aim();
+        }
+        for (auto& lock : locks_) {
+            lock.timer.update(dt);
+        }
     }
 
     const Matrix model = model_matrix();
@@ -155,6 +163,67 @@ bool ship::blocks_line(const Vector3& from, const Vector3& to) const {
     return hull_ ? hull_->blocks_line(from, to) : false;
 }
 
+int ship::lock_index(const ship* target) const {
+    if (target == nullptr) {
+        return -1;
+    }
+    for (int i = 0; i < static_cast<int>(locks_.size()); i++) {
+        if (locks_[i].target == target) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+const ship* ship::lock_target(int index) const {
+    if (index < 0 || index >= static_cast<int>(locks_.size())) {
+        return nullptr;
+    }
+    return locks_[index].target;
+}
+
+float ship::lock_progress(int index) const {
+    if (index < 0 || index >= static_cast<int>(locks_.size())) {
+        return 0.0f;
+    }
+    return locks_[index].timer.progress();
+}
+
+bool ship::lock_complete(int index) const {
+    if (index < 0 || index >= static_cast<int>(locks_.size())) {
+        return false;
+    }
+    return locks_[index].timer.locked();
+}
+
+bool ship::is_locking(const ship* target) const {
+    const int index = lock_index(target);
+    return index >= 0 && !locks_[index].timer.locked();
+}
+
+bool ship::is_locked(const ship* target) const {
+    const int index = lock_index(target);
+    return index >= 0 && locks_[index].timer.locked();
+}
+
+float ship::lock_progress(const ship* target) const {
+    const int index = lock_index(target);
+    return index >= 0 ? locks_[index].timer.progress() : 0.0f;
+}
+
+void ship::remove_dead_locks() {
+    for (auto it = locks_.begin(); it != locks_.end();) {
+        if (it->target == nullptr || it->target->destroyed()) {
+            if (it->target == target_ship_) {
+                clear_aim();
+            }
+            it = locks_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 void ship::aim_at(const Vector3& world_point) {
     target_ = world_point;
     target_ship_ = nullptr;
@@ -168,6 +237,10 @@ void ship::aim_at(const Vector3& world_point) {
 }
 
 void ship::aim_at(ship& target) {
+    if (lock_index(&target) < 0) {
+        locks_.push_back(outgoing_lock { &target, target_lock {} });
+    }
+
     target_ = target.aim_point();
     target_ship_ = &target;
     has_target_ = true;
@@ -179,7 +252,7 @@ void ship::aim_at(ship& target) {
     }
 }
 
-void ship::clear_targets() {
+void ship::clear_aim() {
     has_target_ = false;
     target_ship_ = nullptr;
 
@@ -188,6 +261,11 @@ void ship::clear_targets() {
             mount->clear_target();
         }
     }
+}
+
+void ship::clear_targets() {
+    clear_aim();
+    locks_.clear();
 }
 
 bool ship::install_weapon(int slot_index, const weapon_def& def) {

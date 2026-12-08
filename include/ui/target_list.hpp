@@ -28,13 +28,16 @@ public:
     // Refreshes rows and handles row clicks; returns the ship clicked this
     // frame (nullptr when nothing was selected).
     ship* update(const std::vector<ship*>& lockables, const ship* target,
-                 const Vector3& player_position);
+                 const Vector3& player_position, const ship* player);
     void draw(const ship* target);
 
 private:
     struct row {
         ship* target = nullptr;
         float km = 0.0f;
+        bool targeting_player = false;
+        bool locked_onto_player = false;
+        float lock_progress = 0.0f;
     };
 
     int row_at(int x, int y) const;

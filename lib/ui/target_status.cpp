@@ -4,6 +4,7 @@
 
 #include "ui/target_status.hpp"
 #include "ui/durability_style.hpp"
+#include "ui/lock_badge.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
 #include "window.hpp"
@@ -57,7 +58,8 @@ void draw_right(const char* text, int right_x, int y, int font_size, Color color
 target_status::target_status(game_window& window) : window_(window) {}
 
 void target_status::update(float dt, const ship* target, float distance_km,
-                           float progress, bool locked) {
+                           float progress, bool locked, bool targeting_us,
+                           float incoming_progress, bool incoming_locked) {
     if (target != target_) {
         target_ = target;
         initialized_ = false;
@@ -66,6 +68,9 @@ void target_status::update(float dt, const ship* target, float distance_km,
     distance_km_ = distance_km;
     progress_ = progress;
     locked_ = locked;
+    targeting_us_ = targeting_us;
+    incoming_progress_ = incoming_progress;
+    incoming_locked_ = incoming_locked;
 
     if (!target_) {
         return;
@@ -123,7 +128,14 @@ void target_status::draw() const {
     DrawRectangle(x, y, 3, kPanelHeight, kHostile);
 
     DrawText("TARGET", x + kPadding, y + 8, 10, kMuted);
-    draw_right("HOSTILE", x + kPanelWidth - kPadding, y + 8, 10, kHostile);
+    if (targeting_us_) {
+        lock_badge::draw(
+            { float(x + kPanelWidth - kPadding - 6), float(y + 13) },
+            5.5f, incoming_progress_, incoming_locked_,
+            incoming_locked_ ? kHostile : Color { 255, 180, 88, 255 });
+    } else {
+        draw_right("HOSTILE", x + kPanelWidth - kPadding, y + 8, 10, kHostile);
+    }
 
     DrawText(target_->ship_class().name, x + kPadding, y + 21, 18, WHITE);
 
@@ -133,14 +145,10 @@ void target_status::draw() const {
 
     DrawText(size_label(target_->ship_class().size), x + kPadding, y + 44, 10, kMuted);
 
-    char lock_state[32];
-    if (locked_) {
-        snprintf(lock_state, sizeof(lock_state), "LOCKED");
-    } else {
-        snprintf(lock_state, sizeof(lock_state), "LOCKING %d%%", int(progress_ * 100.0f));
-    }
-    draw_right(lock_state, x + kPanelWidth - kPadding, y + 44, 10,
-               locked_ ? kAccent : Color { 255, 180, 88, 255 });
+    lock_badge::draw(
+        { float(x + kPanelWidth - kPadding - 6), float(y + 49) },
+        5.5f, progress_, locked_,
+        locked_ ? kAccent : Color { 255, 180, 88, 255 });
 
     if (locked_) {
         DrawRectangle(x + kPadding, y + 60, kPanelWidth - kPadding * 2, 1,

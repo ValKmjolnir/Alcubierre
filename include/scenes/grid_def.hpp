@@ -77,8 +77,6 @@ struct grid_def {
     std::vector<grid_anchor_spec> anchors;
     std::vector<map_marker> markers;
     std::vector<grid_enemy_spec> enemies;
-
-    bool aim_at_first_enemy = false;
 };
 
 const grid_def& grid_def_for(scene_id id);
