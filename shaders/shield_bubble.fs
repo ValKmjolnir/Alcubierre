@@ -21,6 +21,7 @@ out vec4 fragColor;
 // would squash them into long ellipses.
 const float kCellSizeWorld = 0.55;
 const float kSpotRadius = 0.42;
+const float kRingReach = 1.60;
 
 // Distance from a hex centre to its edge: 0 at the centre, 0.5 at the edge.
 float hex_edge(vec2 p)
@@ -52,10 +53,11 @@ void main()
         float age = clamp(hitAge[i], 0.0, 1.0);
         float life = 1.0 - age;
         total += life;
-        float radius = kSpotRadius * clamp(hitStrength[i], 0.4, 2.0);
+        float strength = clamp(hitStrength[i], 0.4, 3.0);
+        float radius = kSpotRadius * clamp(sqrt(strength), 0.8, 1.25);
 
         float d = length(dir - h);
-        if (d >= radius) {
+        if (d >= radius * (kRingReach + 0.30)) {
             continue;
         }
 
@@ -76,13 +78,14 @@ void main()
         float aa = max(fwidth(edge) * 1.5, 0.002);
         float lines = smoothstep(0.5 - aa, 0.5, edge);
 
-        float falloff = pow(1.0 - d / radius, 2.0);
+        float falloff = pow(max(1.0 - d / radius, 0.0), 2.0);
 
-        float ringRadius = radius * (0.15 + 0.85 * age);
-        float ring = exp(-pow((d - ringRadius) / (radius * 0.09), 2.0)) * life;
+        float ringRadius = radius * (0.15 + (kRingReach - 0.15) * age);
+        float ring = exp(-pow((d - ringRadius) / (radius * 0.18), 2.0))
+                   * (1.0 - age * age);
 
-        energy += falloff * life * (0.35 + 1.25 * lines) + ring * 0.50;
-        core += exp(-pow(d / (radius * 0.22), 2.0)) * life;
+        energy += falloff * life * (0.35 + 1.25 * lines) * strength + ring * 0.18;
+        core += exp(-pow(d / (radius * 0.22), 2.0)) * life * strength;
     }
 
     // A faint fresnel rim makes the whole shell readable for the moment it is

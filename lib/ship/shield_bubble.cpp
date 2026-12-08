@@ -13,6 +13,13 @@ namespace {
 // Same blue as the SHIELD bar in the status panel.
 constexpr float kShieldColor[3] = { 88.0f / 255.0f, 180.0f / 255.0f, 1.0f };
 
+// Hits inside this chord distance share one slot, so a multi-barrel volley
+// paints one hex lattice instead of several nearly coincident copies. The
+// patch radius is 0.42 on the same unit sphere, so this covers hits whose
+// patches would overlap.
+constexpr float kMergeRadius = 0.34f;
+constexpr float kMaxHitStrength = 3.0f;
+
 } // namespace
 
 shield_bubble::shield_bubble() {
@@ -76,9 +83,23 @@ void shield_bubble::hit(const Vector3& world_point, const Vector3& ship_position
         return;
     }
 
+    const Vector3 dir = Vector3Normalize(scaled);
+    for (hit_slot& slot : hits_) {
+        if (slot.age < 1.0f
+            && Vector3Distance(slot.dir, dir) <= kMergeRadius) {
+            const float old_strength = slot.strength;
+            slot.dir = Vector3Normalize(Vector3Add(
+                Vector3Scale(slot.dir, old_strength),
+                Vector3Scale(dir, strength)));
+            slot.age = 0.0f;
+            slot.strength = fminf(old_strength + strength, kMaxHitStrength);
+            return;
+        }
+    }
+
     hit_slot& slot = hits_[next_slot_];
     next_slot_ = (next_slot_ + 1) % kHitSlots;
-    slot.dir = Vector3Normalize(scaled);
+    slot.dir = dir;
     slot.age = 0.0f;
     slot.strength = strength;
 }

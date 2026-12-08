@@ -2,10 +2,11 @@
 
 #include <raymath.h>
 
+#include <cmath>
+
 namespace {
 
 constexpr int kRingSegments = 24;
-constexpr int kShackleSegments = 12;
 const Color kBackdrop { 6, 12, 20, 170 };
 
 float clamp01(float value) {
@@ -28,28 +29,22 @@ void lock_badge::draw(Vector2 center, float radius, float progress, bool locked,
                  -90.0f + 360.0f * clamp01(progress), kRingSegments, color);
     }
 
-    const float body_width = radius * 1.25f;
-    const float body_height = radius * 0.76f;
-    const float body_top = center.y - radius * 0.06f;
-    const Rectangle body {
-        center.x - body_width * 0.5f, body_top, body_width, body_height
-    };
-
-    if (locked) {
-        DrawRectangleRec(body, color);
-        const Vector2 keyhole { center.x, body_top + body_height * 0.5f };
-        DrawCircleV(keyhole, fmaxf(radius * 0.12f, 0.8f), kBackdrop);
-    } else {
-        DrawRectangleLinesEx(body, 1.0f, color);
+    const float inner = radius * 0.34f;
+    const float outer = radius * 0.78f;
+    const float thickness = locked ? 1.5f : 1.1f;
+    for (int i = 0; i < 4; i++) {
+        const float angle = i * 90.0f * DEG2RAD;
+        const Vector2 from {
+            center.x + cosf(angle) * inner,
+            center.y + sinf(angle) * inner
+        };
+        const Vector2 to {
+            center.x + cosf(angle) * outer,
+            center.y + sinf(angle) * outer
+        };
+        DrawLineEx(from, to, thickness, color);
     }
 
-    const float shackle_radius = body_width * 0.28f;
-    const Vector2 shackle_center { center.x, body_top };
-    if (locked) {
-        DrawRing(shackle_center, shackle_radius - 1.0f, shackle_radius,
-                 180.0f, 360.0f, kShackleSegments, color);
-    } else {
-        DrawRing(shackle_center, shackle_radius - 1.0f, shackle_radius,
-                 205.0f, 335.0f, kShackleSegments, color);
-    }
+    const float dot = fmaxf(radius * (locked ? 0.15f : 0.10f), 0.7f);
+    DrawCircleV(center, dot, locked ? color : Fade(color, 0.55f));
 }
