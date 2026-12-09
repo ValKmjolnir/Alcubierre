@@ -8,6 +8,7 @@
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
 #include "ui/lock_badge.hpp"
+#include "ui/relation_style.hpp"
 #include "utils/game_config.hpp"
 #include "utils/units.hpp"
 
@@ -36,8 +37,6 @@ const Color kMuted { 130, 140, 152, 255 };
 const Color kAccent { 0x00, 0xdd, 0xff, 255 };
 const Color kRowHover { 20, 30, 42, 180 };
 const Color kRowSelected { 0x00, 0xdd, 0xff, 26 };
-const Color kLocking { 255, 180, 88, 255 };
-const Color kLocked { 255, 90, 78, 255 };
 
 const char* size_label(ship_size size) {
     switch (size) {
@@ -148,16 +147,14 @@ ship* target_list::update(const std::vector<ship*>& lockables, const ship* targe
         if (!candidate || candidate->destroyed()) {
             continue;
         }
-        const bool targeting_player = player != nullptr
-            && candidate->is_locking(player);
-        const bool locked_onto_player = player != nullptr
-            && candidate->is_locked(player);
+        const bool locking = player != nullptr && player->is_locking(candidate);
+        const bool locked = player != nullptr && player->is_locked(candidate);
         rows_.push_back(row {
             candidate,
             units_to_km(Vector3Distance(player_position, candidate->aim_point())),
-            targeting_player || locked_onto_player,
-            locked_onto_player,
-            player ? candidate->lock_progress(player) : 0.0f
+            locking,
+            locked,
+            player ? player->lock_progress(candidate) : 0.0f
         });
     }
     std::sort(rows_.begin(), rows_.end(),
@@ -232,18 +229,19 @@ void target_list::draw(const ship* target) {
         }
 
         const ship_class_def& cls = rows_[i].target->ship_class();
+        const Color name_color = selected
+            ? WHITE
+            : relation_color(rows_[i].target->relation());
         DrawText(cls.name,
                  x + kPadding + (selected ? 2 : 0), row_y + 3, 12,
-                 selected ? WHITE : kText);
+                 name_color);
         DrawText(size_label(cls.size), x + kTypeColumn, row_y + 4, 10, kMuted);
 
-        if (rows_[i].targeting_player) {
-            const bool locked = rows_[i].locked_onto_player;
+        if (rows_[i].locking || rows_[i].locked) {
             lock_badge::draw(
                 { float(x + kStatusColumn + 6),
                   float(row_y) + kRowHeight * 0.5f - 1.0f },
-                5.5f, rows_[i].lock_progress, locked,
-                locked ? kLocked : kLocking);
+                5.5f, rows_[i].progress, rows_[i].locked, kAccent);
         }
 
         char distance[32];

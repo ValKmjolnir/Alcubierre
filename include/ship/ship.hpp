@@ -8,6 +8,7 @@
 #include "object/object.hpp"
 #include "ship/shield_bubble.hpp"
 #include "ship/ship_class.hpp"
+#include "ship/ship_relation.hpp"
 
 class mesh_renderer;
 class weapon_mount;
@@ -73,6 +74,9 @@ public:
     float capacitor_max() const { return class_->capacitor; }
     bool consume_capacitor(float amount);
 
+    ship_relation relation() const { return relation_; }
+    void set_relation(ship_relation relation) { relation_ = relation; }
+
 private:
     struct outgoing_lock {
         ship* target = nullptr;
@@ -96,4 +100,5 @@ private:
     std::vector<outgoing_lock> locks_;
     float preview_scale_ = 1.0f;
     float capacitor_ = 0.0f;
+    ship_relation relation_ = ship_relation::hostile;
 };

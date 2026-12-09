@@ -35,9 +35,9 @@ private:
     struct row {
         ship* target = nullptr;
         float km = 0.0f;
-        bool targeting_player = false;
-        bool locked_onto_player = false;
-        float lock_progress = 0.0f;
+        bool locking = false;
+        bool locked = false;
+        float progress = 0.0f;
     };
 
     int row_at(int x, int y) const;

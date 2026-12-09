@@ -5,6 +5,7 @@
 #include "ui/target_status.hpp"
 #include "ui/durability_style.hpp"
 #include "ui/lock_badge.hpp"
+#include "ui/relation_style.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
 #include "window.hpp"
@@ -125,16 +126,19 @@ void target_status::draw() const {
 
     DrawRectangle(x, y, kPanelWidth, kPanelHeight, kBackground);
     DrawRectangleLines(x, y, kPanelWidth, kPanelHeight, kBorder);
-    DrawRectangle(x, y, 3, kPanelHeight, kHostile);
+    DrawRectangle(x, y, 3, kPanelHeight, relation_color(target_->relation()));
 
+    const ship_relation relation = target_->relation();
+    const char* label = relation_label(relation);
     DrawText("TARGET", x + kPadding, y + 8, 10, kMuted);
+    draw_right(label, x + kPanelWidth - kPadding, y + 8, 10,
+               relation_color(relation));
     if (targeting_us_) {
+        const int label_width = MeasureText(label, 10);
         lock_badge::draw(
-            { float(x + kPanelWidth - kPadding - 6), float(y + 13) },
-            5.5f, incoming_progress_, incoming_locked_,
+            { float(x + kPanelWidth - kPadding - label_width - 9), float(y + 13) },
+            5.0f, incoming_progress_, incoming_locked_,
             incoming_locked_ ? kHostile : Color { 255, 180, 88, 255 });
-    } else {
-        draw_right("HOSTILE", x + kPanelWidth - kPadding, y + 8, 10, kHostile);
     }
 
     DrawText(target_->ship_class().name, x + kPadding, y + 21, 18, WHITE);

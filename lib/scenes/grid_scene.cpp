@@ -92,6 +92,7 @@ void grid_scene::build(mesh_renderer& renderer) {
         renderer, ship_class_of(def_->ship_class), def_->spawn,
         def_->spawn_yaw_deg);
     player_ = &player;
+    player.set_relation(ship_relation::friendly);
     install_weapons(player, def_->player_weapons);
 
     for (const grid_enemy_spec& spec : def_->enemies) {

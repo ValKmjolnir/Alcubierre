@@ -69,6 +69,7 @@ set(SOURCES
     lib/ui/warp_status.cpp
     lib/ui/warp_anchor.cpp
     lib/ui/durability_style.cpp
+    lib/ui/relation_style.cpp
     lib/ui/text_wrap.cpp
     lib/ui/menu.cpp
     lib/rendering/bloom.cpp

@@ -1,10 +1,10 @@
 #include <raylib.h>
 #include <raymath.h>
 
-#include "ui/lock_badge.hpp"
 #include "ui/ship_brackets.hpp"
 #include "camera.hpp"
 #include "ship/ship.hpp"
+#include "ui/relation_style.hpp"
 #include "utils/screen_projection.hpp"
 
 namespace {
@@ -16,15 +16,13 @@ constexpr float kGlyphScale = 1.3f;
 constexpr float kPickRadius = 9.0f;
 
 const Color kShadow { 0, 0, 0, 110 };
-const Color kBracket { 140, 215, 255, 150 };
 const Color kGlyphBackdrop { 6, 12, 20, 140 };
 const Color kGlyphShadow { 0, 0, 0, 180 };
-const Color kGlyph { 235, 244, 255, 230 };
-const Color kLocking { 255, 180, 88, 255 };
-const Color kLocked { 255, 90, 78, 255 };
-const Color kOutgoing { 0x00, 0xdd, 0xff, 255 };
-constexpr float kBadgeRadius = 6.0f;
-constexpr float kBadgeOffset = 5.0f;
+const Color kLockRing { 0x00, 0xdd, 0xff, 235 };
+const Color kLockedRing { 235, 244, 255, 220 };
+constexpr float kRingRadius = kHalfSize + 5.0f;
+constexpr float kRingHalfWidth = 0.7f;
+constexpr int kRingSegments = 48;
 
 void draw_corners(Vector2 center, Color color) {
     const float left = center.x - kHalfSize;
@@ -103,38 +101,24 @@ void draw_class_glyph(Vector2 center, ship_size size, Color color) {
     }
 }
 
-void draw_glyph(Vector2 center, ship_size size) {
+void draw_glyph(Vector2 center, ship_size size, Color ink) {
     DrawCircleV(center, 7.5f, kGlyphBackdrop);
     draw_class_glyph({ center.x + 1.0f, center.y + 1.0f }, size, kGlyphShadow);
-    draw_class_glyph(center, size, kGlyph);
+    draw_class_glyph(center, size, ink);
 }
 
-void draw_lock_badges(Vector2 center, const ship& candidate, const ship* player) {
-    if (player == nullptr) {
+void draw_lock_ring(Vector2 center, float progress, bool locked) {
+    if (locked) {
+        DrawRing(center, kRingRadius - kRingHalfWidth, kRingRadius + kRingHalfWidth,
+                 0.0f, 360.0f, kRingSegments, kLockedRing);
         return;
     }
 
-    const Vector2 inbound {
-        center.x + kHalfSize + kBadgeOffset,
-        center.y - kHalfSize - kBadgeOffset
-    };
-    if (candidate.is_locking(player)) {
-        lock_badge::draw(inbound, kBadgeRadius, candidate.lock_progress(player),
-                         false, kLocking);
-    } else if (candidate.is_locked(player)) {
-        lock_badge::draw(inbound, kBadgeRadius, 1.0f, true, kLocked);
-    }
-
-    const Vector2 outbound {
-        center.x + kHalfSize + kBadgeOffset,
-        center.y + kHalfSize + kBadgeOffset
-    };
-    if (player->is_locking(&candidate)) {
-        lock_badge::draw(outbound, kBadgeRadius,
-                         player->lock_progress(&candidate), false, kOutgoing);
-    } else if (player->is_locked(&candidate)) {
-        lock_badge::draw(outbound, kBadgeRadius, 1.0f, true, kOutgoing);
-    }
+    DrawRing(center, kRingRadius - kRingHalfWidth, kRingRadius + kRingHalfWidth,
+             0.0f, 360.0f, kRingSegments, Fade(kLockRing, 0.22f));
+    const float sweep = 360.0f * Clamp(progress, 0.0f, 1.0f);
+    DrawRing(center, kRingRadius - kRingHalfWidth, kRingRadius + kRingHalfWidth,
+             -90.0f, -90.0f + sweep, kRingSegments, kLockRing);
 }
 
 }
@@ -153,10 +137,21 @@ void ship_brackets::draw(const camera_3d& camera, int width, int height,
             continue;
         }
 
+        Color ink = relation_color(candidate->relation());
+        ink.a = 235;
+        Color frame = ink;
+        frame.a = 165;
+
         draw_corners({ screen.x + 1.0f, screen.y + 1.0f }, kShadow);
-        draw_corners(screen, kBracket);
-        draw_glyph(screen, candidate->ship_class().size);
-        draw_lock_badges(screen, *candidate, player);
+        draw_corners(screen, frame);
+        draw_glyph(screen, candidate->ship_class().size, ink);
+        if (player != nullptr) {
+            if (player->is_locking(candidate)) {
+                draw_lock_ring(screen, player->lock_progress(candidate), false);
+            } else if (player->is_locked(candidate)) {
+                draw_lock_ring(screen, 1.0f, true);
+            }
+        }
     }
 }
 
