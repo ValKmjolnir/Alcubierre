@@ -122,7 +122,6 @@ void black_hole::draw(const camera_3d& cam, int window_height) const {
     SetShaderValue(shader_, loc_velocity_, velocity, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_sub_steps_, &sub_steps, SHADER_UNIFORM_INT);
 
-    rlDisableDepthTest();
     rlDisableDepthMask();
 
     BeginShaderMode(shader_);
