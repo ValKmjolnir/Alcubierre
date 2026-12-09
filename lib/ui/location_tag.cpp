@@ -37,3 +37,11 @@ void location_tag::draw(const char* region, const char* system,
     draw_shadowed(system, kX, kSystemY, kSystemSize, kText);
     draw_shadowed(sector, kX, kSectorY, kSectorSize, kAccent);
 }
+
+int location_tag::left() {
+    return kX;
+}
+
+int location_tag::bottom() {
+    return kSectorY + kSectorSize;
+}

@@ -22,8 +22,6 @@ private:
     float fraction_[3] { 0.0f, 0.0f, 0.0f };
     float ghost_[3] { 0.0f, 0.0f, 0.0f };
     float hold_[3] { 0.0f, 0.0f, 0.0f };
-    int current_value_[3] { 0, 0, 0 };
-    int max_value_[3] { 0, 0, 0 };
     bool initialized_ = false;
 
 public:

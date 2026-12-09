@@ -8,7 +8,9 @@
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
 #include "ui/lock_badge.hpp"
+#include "ui/location_tag.hpp"
 #include "ui/relation_style.hpp"
+#include "ui/ship_glyph.hpp"
 #include "utils/game_config.hpp"
 #include "utils/units.hpp"
 
@@ -58,7 +60,8 @@ void format_distance(char* out, size_t size, float km) {
 }
 
 target_list::target_list()
-    : panel(40, 40, kPanelWidth, kPanelHeightMin, Color { 8, 12, 18, 215 }) {
+    : panel(location_tag::left(), location_tag::bottom() + 11,
+            kPanelWidth, kPanelHeightMin, Color { 8, 12, 18, 215 }) {
     panel.set_title("TARGETS");
     panel.set_draggable(true);
     panel.set_border(Color { 0x00, 0xdd, 0xff, 150 });
@@ -203,7 +206,7 @@ void target_list::draw(const ship* target) {
     BeginScissorMode(x + 1, y + kHeaderOffset - 2,
                      kPanelWidth - 2, panel.height() - kHeaderOffset + 1);
 
-    DrawText("SHIP", x + kPadding, y + kHeaderOffset, 10, kMuted);
+    DrawText("SHIP", x + kPadding + 8, y + kHeaderOffset, 10, kMuted);
     DrawText("TYPE", x + kTypeColumn, y + kHeaderOffset, 10, kMuted);
     DrawText("LOCK", x + kStatusColumn, y + kHeaderOffset, 10, kMuted);
     DrawText("DIST", right - MeasureText("DIST", 10), y + kHeaderOffset, 10, kMuted);
@@ -232,8 +235,11 @@ void target_list::draw(const ship* target) {
         const Color name_color = selected
             ? WHITE
             : relation_color(rows_[i].target->relation());
+        draw_ship_glyph(
+            { float(x + kPadding + 7), float(row_y) + kRowHeight * 0.5f - 1.0f },
+            cls.size, 0.85f, name_color);
         DrawText(cls.name,
-                 x + kPadding + (selected ? 2 : 0), row_y + 3, 12,
+                 x + kPadding + 18 + (selected ? 2 : 0), row_y + 3, 12,
                  name_color);
         DrawText(size_label(cls.size), x + kTypeColumn, row_y + 4, 10, kMuted);
 

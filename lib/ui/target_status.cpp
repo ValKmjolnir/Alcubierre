@@ -12,15 +12,14 @@
 
 namespace {
 
-constexpr int kPanelWidth = 268;
-constexpr int kPanelHeight = 140;
+constexpr int kPanelWidth = 208;
+constexpr int kPanelHeight = 104;
 constexpr int kMargin = 24;
 constexpr int kPadding = 10;
-constexpr int kLabelWidth = 64;
-constexpr int kValueWidth = 88;
-constexpr int kRowHeight = 13;
-constexpr int kRowGap = 6;
-constexpr int kBarsTop = 68;
+constexpr int kValueWidth = 34;
+constexpr int kRowHeight = 12;
+constexpr int kRowGap = 5;
+constexpr int kBarsTop = 50;
 constexpr int kStatusBarClearance = 104;
 
 constexpr float kGhostHoldSeconds = 0.35f;
@@ -84,8 +83,6 @@ void target_status::update(float dt, const ship* target, float distance_km,
 
     for (int i = 0; i < 3; i++) {
         fraction_[i] = durability_fraction(current_values[i], maximum_values[i]);
-        current_value_[i] = int(current_values[i]);
-        max_value_[i] = int(maximum_values[i]);
 
         if (!initialized_) {
             ghost_[i] = fraction_[i];
@@ -130,47 +127,42 @@ void target_status::draw() const {
 
     const ship_relation relation = target_->relation();
     const char* label = relation_label(relation);
-    DrawText("TARGET", x + kPadding, y + 8, 10, kMuted);
-    draw_right(label, x + kPanelWidth - kPadding, y + 8, 10,
-               relation_color(relation));
+    const Color label_color = relation_color(relation);
+
+    DrawText(target_->ship_class().name, x + kPadding, y + 7, 16, WHITE);
+
+    char distance[32];
+    format_distance(distance, sizeof(distance), distance_km_);
+    draw_right(distance, x + kPanelWidth - kPadding, y + 9, 12, kAccent);
+
+    DrawText(label, x + kPadding, y + 27, 10, label_color);
+    DrawText(size_label(target_->ship_class().size),
+             x + kPadding + MeasureText(label, 10) + 8, y + 27, 10, kMuted);
+
     if (targeting_us_) {
-        const int label_width = MeasureText(label, 10);
         lock_badge::draw(
-            { float(x + kPanelWidth - kPadding - label_width - 9), float(y + 13) },
+            { float(x + kPanelWidth - kPadding - 5), float(y + 32) },
             5.0f, incoming_progress_, incoming_locked_,
             incoming_locked_ ? kHostile : Color { 255, 180, 88, 255 });
     }
 
-    DrawText(target_->ship_class().name, x + kPadding, y + 21, 18, WHITE);
-
-    char distance[32];
-    format_distance(distance, sizeof(distance), distance_km_);
-    draw_right(distance, x + kPanelWidth - kPadding, y + 25, 13, kAccent);
-
-    DrawText(size_label(target_->ship_class().size), x + kPadding, y + 44, 10, kMuted);
-
-    lock_badge::draw(
-        { float(x + kPanelWidth - kPadding - 6), float(y + 49) },
-        5.5f, progress_, locked_,
-        locked_ ? kAccent : Color { 255, 180, 88, 255 });
-
-    if (locked_) {
-        DrawRectangle(x + kPadding, y + 60, kPanelWidth - kPadding * 2, 1,
-                      Color { 0x00, 0xdd, 0xff, 60 });
-    } else {
-        const int bar_width = kPanelWidth - kPadding * 2;
-        DrawRectangle(x + kPadding, y + 59, bar_width, 3, Color { 26, 32, 42, 230 });
-        DrawRectangle(x + kPadding, y + 59, int(bar_width * progress_), 3, kAccent);
+    const int lock_width = kPanelWidth - kPadding * 2;
+    DrawRectangle(x + kPadding, y + 41, lock_width, 2, Color { 26, 32, 42, 230 });
+    const int lock_fill = locked_
+        ? lock_width
+        : int(lock_width * Clamp(progress_, 0.0f, 1.0f));
+    if (lock_fill > 0) {
+        DrawRectangle(x + kPadding, y + 41, lock_fill, 2,
+                      locked_ ? Color { 0x00, 0xdd, 0xff, 180 } : kAccent);
     }
 
-    const int bar_x = x + kPadding + kLabelWidth;
-    const int bar_width = kPanelWidth - kPadding * 2 - kLabelWidth - kValueWidth;
+    const int bar_x = x + kPadding;
+    const int bar_width = kPanelWidth - kPadding * 2 - kValueWidth;
 
     for (int i = 0; i < 3; i++) {
         const int row_y = y + kBarsTop + i * (kRowHeight + kRowGap);
         const Color color = durability_layer_color(i);
 
-        DrawText(durability_layer_label(i), x + kPadding, row_y, 10, color);
         DrawRectangle(bar_x, row_y - 1, bar_width, kRowHeight, Color { 26, 32, 42, 230 });
 
         const int ghost_width = int(bar_width * ghost_[i]);
@@ -184,7 +176,7 @@ void target_status::draw() const {
         }
 
         char value[32];
-        snprintf(value, sizeof(value), "%d/%d", current_value_[i], max_value_[i]);
+        snprintf(value, sizeof(value), "%d%%", int(fraction_[i] * 100.0f + 0.5f));
         draw_right(value, x + kPanelWidth - kPadding, row_y, 10, kText);
     }
 }

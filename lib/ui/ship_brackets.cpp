@@ -5,6 +5,7 @@
 #include "camera.hpp"
 #include "ship/ship.hpp"
 #include "ui/relation_style.hpp"
+#include "ui/ship_glyph.hpp"
 #include "utils/screen_projection.hpp"
 
 namespace {
@@ -43,68 +44,11 @@ void draw_corners(Vector2 center, Color color) {
     DrawLineEx({ right - kArm, bottom }, { right, bottom }, kThickness, color);
 }
 
-void fill_polygon(Vector2 center, const Vector2* points, int count, Color color) {
-    for (int i = 1; i + 1 < count; i++) {
-        DrawTriangle(
-            { center.x + points[0].x * kGlyphScale, center.y + points[0].y * kGlyphScale },
-            { center.x + points[i].x * kGlyphScale, center.y + points[i].y * kGlyphScale },
-            { center.x + points[i + 1].x * kGlyphScale, center.y + points[i + 1].y * kGlyphScale },
-            color);
-    }
-}
-
-void draw_class_glyph(Vector2 center, ship_size size, Color color) {
-    switch (size) {
-    case ship_size::frigate: {
-        const Vector2 points[] = {
-            { 0.0f, -4.5f },
-            { -3.2f, 3.5f },
-            { 3.2f, 3.5f },
-        };
-        fill_polygon(center, points, 3, color);
-        break;
-    }
-    case ship_size::cruiser: {
-        const Vector2 points[] = {
-            { 0.0f, -5.0f },
-            { -3.5f, 0.0f },
-            { 0.0f, 5.0f },
-            { 3.5f, 0.0f },
-        };
-        fill_polygon(center, points, 4, color);
-        break;
-    }
-    case ship_size::battleship: {
-        const Vector2 points[] = {
-            { -5.0f, 0.0f },
-            { -3.5f, 3.0f },
-            { 3.5f, 3.0f },
-            { 5.0f, 0.0f },
-            { 3.5f, -3.0f },
-            { -3.5f, -3.0f },
-        };
-        fill_polygon(center, points, 6, color);
-        break;
-    }
-    case ship_size::titan: {
-        const Vector2 points[] = {
-            { -5.0f, 1.0f },
-            { -3.0f, 4.0f },
-            { 3.0f, 4.0f },
-            { 5.0f, 1.0f },
-            { 2.5f, -4.5f },
-            { -2.5f, -4.5f },
-        };
-        fill_polygon(center, points, 6, color);
-        break;
-    }
-    }
-}
-
 void draw_glyph(Vector2 center, ship_size size, Color ink) {
     DrawCircleV(center, 7.5f, kGlyphBackdrop);
-    draw_class_glyph({ center.x + 1.0f, center.y + 1.0f }, size, kGlyphShadow);
-    draw_class_glyph(center, size, ink);
+    draw_ship_glyph({ center.x + 1.0f, center.y + 1.0f }, size, kGlyphScale,
+                    kGlyphShadow);
+    draw_ship_glyph(center, size, kGlyphScale, ink);
 }
 
 void draw_lock_ring(Vector2 center, float progress, bool locked) {
