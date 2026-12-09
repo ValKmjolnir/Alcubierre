@@ -11,8 +11,6 @@
 
 namespace {
 
-const Vector3 kSunDirection = site_star_direction(scene_id::fleet);
-
 const Vector3 kGatePosition { 0.0f, -55.0f, -1200.0f };
 const Vector3 kBlackHoleReturnGate { 0.0f, 0.0f, 1700.0f };
 
@@ -40,14 +38,14 @@ map_marker star_marker(scene_id site) {
         site_star_position(site), "STAR", map_marker_kind::star, 0.0f };
 }
 
-grid_object_spec planet_object(const Vector3& position, float radius,
-                               const char* texture) {
+grid_object_spec planet_object(scene_id site, const Vector3& position,
+                               float radius, const char* texture) {
     grid_object_spec spec;
     spec.kind = grid_object_kind::planet;
     spec.position = position;
     spec.radius = radius;
     spec.texture = texture;
-    spec.sun_direction = kSunDirection;
+    spec.sun_direction = site_star_direction(site);
     spec.atmosphere = Color { 150, 190, 230, 255 };
     spec.sun_color = Color { 255, 190, 155, 255 };
     spec.day_seconds = 600.0f;
@@ -124,7 +122,7 @@ grid_def make_fleet() {
     const Vector3 planet_position { 10400.0f, -2500.0f, -6000.0f };
     def.objects.push_back(star_object(def.id));
     def.objects.push_back(planet_object(
-        planet_position, 3200.0f, "assets/planets/kepler.png"));
+        def.id, planet_position, 3200.0f, "assets/planets/kepler.png"));
 
     def.anchors.push_back(site_anchor(scene_id::fleet, scene_id::station, "STATION"));
     def.anchors.push_back(site_anchor(scene_id::fleet, scene_id::gate, "GATE"));
@@ -195,7 +193,7 @@ grid_def make_station() {
 
     def.objects.push_back(star_object(def.id));
     def.objects.push_back(planet_object(
-        planet_position, 2600.0f, "assets/planets/gas_giant.png"));
+        def.id, planet_position, 2600.0f, "assets/planets/gas_giant.png"));
 
     grid_object_spec station;
     station.kind = grid_object_kind::station;
@@ -228,6 +226,10 @@ grid_def make_gate() {
 
     def.objects.push_back(star_object(def.id));
 
+    const Vector3 planet_position { -8898.0f, -4933.0f, -14803.0f };
+    def.objects.push_back(planet_object(
+        def.id, planet_position, 3200.0f, "assets/planets/desert.png"));
+
     grid_object_spec gate;
     gate.kind = grid_object_kind::gate;
     gate.position = kGatePosition;
@@ -246,6 +248,8 @@ grid_def make_gate() {
     def.anchors.push_back(cygnus);
 
     def.markers.push_back(star_marker(def.id));
+    def.markers.push_back(map_marker {
+        planet_position, "PLANET", map_marker_kind::planet, 0.0f });
     def.markers.push_back(map_marker {
         kGatePosition, "STARGATE", map_marker_kind::gate, 0.0f });
     def.markers.push_back(site_marker(scene_id::gate, scene_id::fleet, "FLEET"));
