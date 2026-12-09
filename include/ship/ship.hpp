@@ -77,6 +77,8 @@ public:
     ship_relation relation() const { return relation_; }
     void set_relation(ship_relation relation) { relation_ = relation; }
 
+    const ship* current_target() const { return target_ship_; }
+
 private:
     struct outgoing_lock {
         ship* target = nullptr;

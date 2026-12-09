@@ -6,6 +6,7 @@
 
 #include "scenes/map_marker.hpp"
 #include "scenes/scene_id.hpp"
+#include "ship/ship_relation.hpp"
 
 enum class grid_object_kind {
     star,
@@ -47,12 +48,14 @@ struct grid_anchor_spec {
     scene_id destination = scene_id::fleet;
 };
 
-struct grid_enemy_spec {
+struct grid_ship_spec {
     const char* ship_class = "corvette_glb";
     Vector3 position {};
     float yaw_deg = 0.0f;
     std::vector<const char*> weapons;
+    ship_relation relation = ship_relation::hostile;
     bool aim_at_player = false;
+    bool auto_engage = false;
 
     bool warp_in = false;
     Vector3 warp_in_start {};
@@ -76,7 +79,7 @@ struct grid_def {
     std::vector<grid_object_spec> objects;
     std::vector<grid_anchor_spec> anchors;
     std::vector<map_marker> markers;
-    std::vector<grid_enemy_spec> enemies;
+    std::vector<grid_ship_spec> ships;
 };
 
 const grid_def& grid_def_for(scene_id id);

@@ -1,6 +1,7 @@
 #include "scenes/grid_scene.hpp"
 
 #include <raylib.h>
+#include <raymath.h>
 
 #include "object/asteroid_field.hpp"
 #include "object/black_hole.hpp"
@@ -95,21 +96,82 @@ void grid_scene::build(mesh_renderer& renderer) {
     player.set_relation(ship_relation::friendly);
     install_weapons(player, def_->player_weapons);
 
-    for (const grid_enemy_spec& spec : def_->enemies) {
-        ship* hostile = nullptr;
+    for (const grid_ship_spec& spec : def_->ships) {
+        ship* unit = nullptr;
         if (spec.warp_in) {
-            hostile = &objects_.add<warp_in_ship>(
+            unit = &objects_.add<warp_in_ship>(
                 renderer, ship_class_of(spec.ship_class), spec.warp_in_start,
                 spec.warp_in_end, spec.warp_in_yaw_deg);
         } else {
-            hostile = &objects_.add<ship>(
+            unit = &objects_.add<ship>(
                 renderer, ship_class_of(spec.ship_class), spec.position,
                 spec.yaw_deg);
         }
-        install_weapons(*hostile, spec.weapons);
-        if (spec.aim_at_player) {
-            hostile->aim_at(player);
+        unit->set_relation(spec.relation);
+        install_weapons(*unit, spec.weapons);
+        if (spec.aim_at_player && spec.relation == ship_relation::hostile) {
+            unit->aim_at(player);
         }
-        hostiles_.push_back(hostile);
+
+        ships_.push_back(unit);
+        if (spec.relation == ship_relation::hostile) {
+            hostiles_.push_back(unit);
+        } else if (spec.relation == ship_relation::friendly) {
+            friendlies_.push_back(unit);
+        }
+        if (spec.auto_engage) {
+            engaged_.push_back(unit);
+        }
+    }
+
+    for (ship* unit : engaged_) {
+        if (unit->current_target() == nullptr) {
+            if (ship* next = nearest_opponent(*unit)) {
+                unit->aim_at(*next);
+            }
+        }
+    }
+}
+
+ship* grid_scene::nearest_opponent(const ship& seeker) const {
+    const bool seeker_hostile = seeker.relation() == ship_relation::hostile;
+    ship* best = nullptr;
+    float best_distance = 0.0f;
+
+    auto consider = [&](ship* candidate) {
+        if (!candidate || candidate == &seeker || candidate->destroyed()) {
+            return;
+        }
+        const bool candidate_hostile = candidate->relation() == ship_relation::hostile;
+        if (candidate_hostile == seeker_hostile) {
+            return;
+        }
+        const float distance = Vector3Distance(seeker.position(), candidate->aim_point());
+        if (best == nullptr || distance < best_distance) {
+            best = candidate;
+            best_distance = distance;
+        }
+    };
+
+    consider(player_);
+    for (ship* unit : hostiles_) {
+        consider(unit);
+    }
+    for (ship* unit : friendlies_) {
+        consider(unit);
+    }
+    return best;
+}
+
+void grid_scene::update(float dt) {
+    game_scene::update(dt);
+
+    for (ship* unit : engaged_) {
+        if (!unit || unit->destroyed() || unit->current_target() != nullptr) {
+            continue;
+        }
+        if (ship* next = nearest_opponent(*unit)) {
+            unit->aim_at(*next);
+        }
     }
 }

@@ -135,7 +135,7 @@ grid_def make_fleet() {
     def.markers.push_back(site_marker(scene_id::fleet, scene_id::gate, "GATE"));
     def.markers.push_back(site_marker(scene_id::fleet, scene_id::belt, "BELT"));
 
-    grid_enemy_spec escort;
+    grid_ship_spec escort;
     escort.ship_class = "corvette_glb";
     escort.position = { -46.0f, -4.5f, -40.0f };
     escort.yaw_deg = -60.0f;
@@ -145,9 +145,9 @@ grid_def make_fleet() {
     }
     escort.weapons.push_back("point_defence_s");
     escort.weapons.push_back("point_defence_s");
-    def.enemies.push_back(escort);
+    def.ships.push_back(escort);
 
-    grid_enemy_spec titan;
+    grid_ship_spec titan;
     titan.ship_class = "titan_blockout";
     titan.position = { 110.0f, 40.0f, -1500.0f };
     titan.yaw_deg = 105.0f;
@@ -156,17 +156,58 @@ grid_def make_fleet() {
         "flak_battery_c", "point_defence_c", "point_defence_c",
         "point_defence_c", "point_defence_c"
     };
-    def.enemies.push_back(titan);
+    def.ships.push_back(titan);
 
     const Vector3 incoming_end { 40.0f, -8.0f, -120.0f };
-    grid_enemy_spec incoming;
+    grid_ship_spec incoming;
     incoming.ship_class = "corvette_glb";
     incoming.warp_in = true;
     incoming.warp_in_end = incoming_end;
     incoming.warp_in_start = Vector3Add(
         incoming_end, Vector3Scale(Vector3Normalize(incoming_end), 8000.0f));
     incoming.warp_in_yaw_deg = atan2f(incoming_end.x, incoming_end.z) * RAD2DEG;
-    def.enemies.push_back(incoming);
+    def.ships.push_back(incoming);
+
+    struct duel_spec {
+        const char* tag;
+        Vector3 position;
+        float yaw;
+        ship_relation relation;
+        std::vector<const char*> weapons;
+    };
+    const duel_spec duels[] = {
+        { "ally_a",  { -230.0f, 14.0f, -290.0f }, -75.0f, ship_relation::friendly,
+          { "pulse_laser_s", "pulse_laser_s", "pulse_laser_s", "autocannon_s" } },
+        { "ally_b",  { -160.0f, -14.0f, -360.0f }, -105.0f, ship_relation::friendly,
+          { "pulse_laser_s", "pulse_laser_s", "autocannon_s" } },
+        { "ally_c",  { -110.0f, 18.0f, -300.0f }, -85.0f, ship_relation::friendly,
+          { "pulse_laser_s", "pulse_laser_s", "autocannon_s", "autocannon_s" } },
+        { "ally_d",  { -210.0f, -8.0f, -390.0f }, -95.0f, ship_relation::friendly,
+          { "pulse_laser_s", "pulse_laser_s", "autocannon_s" } },
+        { "ally_e",  { -120.0f, -16.0f, -350.0f }, -70.0f, ship_relation::friendly,
+          { "pulse_laser_s", "autocannon_s", "autocannon_s" } },
+        { "raider_a", { 100.0f, -12.0f, -370.0f }, 100.0f, ship_relation::hostile,
+          { "pulse_laser_s", "pulse_laser_s", "pulse_laser_s", "autocannon_s" } },
+        { "raider_b", { 170.0f, 16.0f, -330.0f }, 85.0f, ship_relation::hostile,
+          { "pulse_laser_s", "pulse_laser_s", "autocannon_s" } },
+        { "raider_c", { 220.0f, -8.0f, -410.0f }, 105.0f, ship_relation::hostile,
+          { "pulse_laser_s", "pulse_laser_s", "autocannon_s", "autocannon_s" } },
+        { "raider_d", { 130.0f, 10.0f, -450.0f }, 75.0f, ship_relation::hostile,
+          { "autocannon_s", "autocannon_s", "autocannon_s", "pulse_laser_s" } },
+        { "raider_e", { 200.0f, -18.0f, -350.0f }, 95.0f, ship_relation::hostile,
+          { "pulse_laser_s", "pulse_laser_s", "pulse_laser_s", "pulse_laser_s",
+            "autocannon_s" } },
+    };
+    for (const duel_spec& duel : duels) {
+        grid_ship_spec unit;
+        unit.ship_class = "corvette_glb";
+        unit.position = duel.position;
+        unit.yaw_deg = duel.yaw;
+        unit.relation = duel.relation;
+        unit.auto_engage = true;
+        unit.weapons = duel.weapons;
+        def.ships.push_back(unit);
+    }
 
     return def;
 }
@@ -409,7 +450,7 @@ grid_def make_cygnus_picket() {
         Vector3Add(Vector3Scale(forward, 150.0f), Vector3Scale(right, 55.0f)),
         Vector3 { 0.0f, 8.0f, 0.0f });
 
-    grid_enemy_spec picket;
+    grid_ship_spec picket;
     picket.ship_class = "corvette_glb";
     picket.position = patrol_position;
     picket.yaw_deg = atan2f(patrol_position.x, patrol_position.z) * RAD2DEG;
@@ -419,7 +460,7 @@ grid_def make_cygnus_picket() {
     }
     picket.weapons.push_back("point_defence_s");
     picket.weapons.push_back("point_defence_s");
-    def.enemies.push_back(picket);
+    def.ships.push_back(picket);
 
     link_cygnus_sites(def);
 

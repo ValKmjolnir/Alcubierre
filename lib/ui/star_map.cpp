@@ -23,6 +23,7 @@ const Color kAccent { 0x00, 0xdd, 0xff, 255 };
 const Color kText { 205, 216, 228, 255 };
 const Color kMuted { 128, 140, 154, 255 };
 const Color kHostile { 255, 96, 86, 255 };
+const Color kFriendly { 120, 190, 255, 255 };
 const Color kCelestial { 150, 190, 230, 255 };
 const Color kStar { 255, 196, 158, 255 };
 const Color kPanel { 8, 12, 18, 228 };
@@ -36,6 +37,7 @@ const char* type_label(map_marker_kind kind) {
     switch (kind) {
     case map_marker_kind::player: return "PLAYER SHIP";
     case map_marker_kind::hostile: return "HOSTILE";
+    case map_marker_kind::friendly: return "FRIENDLY";
     case map_marker_kind::station: return "STATION";
     case map_marker_kind::gate: return "STARGATE";
     case map_marker_kind::planet: return "PLANET";
@@ -155,6 +157,7 @@ float star_map::marker_alpha(const map_marker& marker) const {
     switch (marker.kind) {
     case map_marker_kind::player:
     case map_marker_kind::hostile:
+    case map_marker_kind::friendly:
         return grid_alpha();
     case map_marker_kind::site:
         return system_alpha();
@@ -411,6 +414,9 @@ void star_map::draw_markers(int width, int height) const {
         case map_marker_kind::hostile:
             color = kHostile;
             break;
+        case map_marker_kind::friendly:
+            color = kFriendly;
+            break;
         case map_marker_kind::station:
             color = kCelestial;
             break;
@@ -446,6 +452,7 @@ void star_map::draw_markers(int width, int height) const {
             break;
         }
         case map_marker_kind::hostile:
+        case map_marker_kind::friendly:
             draw_bracket(screen.x, screen.y, 6.0f, with_alpha(color, alpha));
             break;
         case map_marker_kind::station:

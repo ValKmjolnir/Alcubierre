@@ -183,7 +183,8 @@ ship* target_list::update(const std::vector<ship*>& lockables, const ship* targe
         pressed_ship_ = nullptr;
 
         const int released = row_at(int(mouse.x), int(mouse.y));
-        if (pressed && released >= 0 && rows_[released].target == pressed) {
+        if (pressed && released >= 0 && rows_[released].target == pressed
+            && pressed->relation() == ship_relation::hostile) {
             return pressed;
         }
     }

@@ -505,7 +505,7 @@ void game::update(float dt) {
 
     if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()) {
         if (ship* picked = target_list_.update(
-                active_scene_->lockables(), target_ship_,
+                active_scene_->ships(), target_ship_,
                 player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
                 player_ship_)) {
             set_target(picked);
@@ -736,7 +736,7 @@ void game::render() {
 
     if (!warp_active) {
         brackets_.draw(camera_, window_.width(), window_.height(),
-                       hostiles_, target_ship_, player_ship_);
+                       active_scene_->ships(), target_ship_, player_ship_);
 
         if (player_ship_) {
             for (const warp_anchor& anchor : active_scene_->anchors()) {

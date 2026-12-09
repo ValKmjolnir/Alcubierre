@@ -48,6 +48,9 @@ public:
 
     ship* player() const { return player_; }
     const std::vector<ship*>& hostiles() const { return hostiles_; }
+    const std::vector<ship*>& friendlies() const { return friendlies_; }
+    // Every non-player ship, friends and hostiles; brackets and picking use it.
+    const std::vector<ship*>& ships() const { return ships_; }
     virtual const std::vector<ship*>& lockables() const { return hostiles_; }
     virtual scene_id id() const = 0;
     const std::vector<warp_anchor>& anchors() const { return anchors_; }
@@ -69,6 +72,8 @@ protected:
     star* star_ = nullptr;
     black_hole* hole_ = nullptr;
     std::vector<ship*> hostiles_;
+    std::vector<ship*> friendlies_;
+    std::vector<ship*> ships_;
     std::vector<map_marker> map_static_;
     std::vector<warp_anchor> anchors_;
 };

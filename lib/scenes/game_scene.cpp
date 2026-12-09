@@ -38,6 +38,18 @@ std::vector<map_marker> game_scene::collect_map_markers() const {
         markers.push_back(marker);
     }
 
+    for (const ship* friendly : friendlies_) {
+        if (!friendly || friendly->destroyed()) {
+            continue;
+        }
+        map_marker marker;
+        marker.position = friendly->position();
+        marker.label = friendly->ship_class().name;
+        marker.kind = map_marker_kind::friendly;
+        marker.yaw_deg = friendly->yaw_deg();
+        markers.push_back(marker);
+    }
+
     return markers;
 }
 

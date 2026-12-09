@@ -5,6 +5,7 @@
 enum class map_marker_kind {
     player,
     hostile,
+    friendly,
     station,
     gate,
     planet,

@@ -10,6 +10,7 @@ public:
     grid_scene(lighting_system& lights, const grid_def& def);
 
     void build(mesh_renderer& renderer) override;
+    void update(float dt) override;
 
     scene_id id() const override { return def_->id; }
     const char* region_name() const override { return def_->region; }
@@ -17,5 +18,8 @@ public:
     const char* site_name() const override { return def_->site; }
 
 private:
+    ship* nearest_opponent(const ship& seeker) const;
+
     const grid_def* def_;
+    std::vector<ship*> engaged_;
 };
