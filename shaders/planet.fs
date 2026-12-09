@@ -29,7 +29,8 @@ void main()
     float diff = max(ndl, 0.0) * terminator;
 
     vec3 color = surface * sunColor * diff;
-    color += surface * ambient;
+    float sky = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
+    color += surface * ambient * sky * sky;
 
     float rim = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 3.0);
     float lit = smoothstep(-0.15, 0.35, ndl);
