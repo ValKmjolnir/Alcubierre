@@ -210,10 +210,11 @@ void projectile::load_shader(const char* vs_path, const char* fs_path) {
     loc_mvp = GetShaderLocation(shader_, "mvp");
     loc_color = GetShaderLocation(shader_, "color");
     loc_intensity = GetShaderLocation(shader_, "intensity");
-    loc_glow_radius = GetShaderLocation(shader_, "glowRadius");
     loc_core_frac = GetShaderLocation(shader_, "coreFrac");
-    loc_cam_right = GetShaderLocation(shader_, "camRight");
-    loc_cam_up = GetShaderLocation(shader_, "camUp");
+    loc_streak_axis = GetShaderLocation(shader_, "streakAxis");
+    loc_side_axis = GetShaderLocation(shader_, "sideAxis");
+    loc_half_length = GetShaderLocation(shader_, "halfLength");
+    loc_half_width = GetShaderLocation(shader_, "halfWidth");
     loc_position = GetShaderLocation(shader_, "projPosition");
     loc_age = GetShaderLocation(shader_, "projAge");
     loc_lifetime = GetShaderLocation(shader_, "projLifetime");
@@ -297,16 +298,8 @@ void projectile::draw(const camera_3d& cam, int window_height) const {
         draw_trail(cam, window_height);
     }
 
-    const float hot = Clamp(intensity_ * 0.5f, 0.0f, 1.0f);
-    const Color core_color = {
-        static_cast<unsigned char>(color_r_ + (255 - color_r_) * hot),
-        static_cast<unsigned char>(color_g_ + (255 - color_g_) * hot),
-        static_cast<unsigned char>(color_b_ + (255 - color_b_) * hot),
-        static_cast<unsigned char>(base_alpha)
-    };
-
     // Small calibres (point defence) shrink below one pixel at combat range,
-    // so clamp the core/glow to a minimum on-screen size.
+    // so clamp the streak to a minimum on-screen size.
     const float dist = fmaxf(Vector3Distance(cam.position(), position_), 0.001f);
     float min_core = 0.0f;
     if (window_height > 0) {
@@ -315,11 +308,8 @@ void projectile::draw(const camera_3d& cam, int window_height) const {
         min_core = 1.2f * dist / focal;
     }
 
-    DrawSphere(position_, fmaxf(radius_ * 0.45f, min_core * 0.45f), core_color);
-
-    // Additive glow, bright enough to clear the bloom luma threshold
+    // Additive streak, bright enough to clear the bloom luma threshold
     const float core_radius = fmaxf(fmaxf(radius_ * 0.9f, 0.11f), min_core);
-    const float glow_radius = core_radius * 3.0f;
     if (!glow_ready_) {
         return;
     }
@@ -337,19 +327,43 @@ void projectile::draw(const camera_3d& cam, int window_height) const {
 
     SetShaderValue(shader_, loc_intensity, &intensity_, SHADER_UNIFORM_FLOAT);
 
-    float glow = glow_radius;
-    float core_frac = core_radius / glow_radius;
-    SetShaderValue(shader_, loc_glow_radius, &glow, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(shader_, loc_core_frac, &core_frac, SHADER_UNIFORM_FLOAT);
+    // Stretch the billboard along the travel direction as seen on screen, so a
+    // shot crossing the view reads as a tracer and a head-on shot stays a dot.
+    const float speed = Vector3Length(velocity_);
+    const Vector3 travel = (speed > 1e-4f) ? Vector3Scale(velocity_, 1.0f / speed)
+                                           : Vector3 { 0.0f, 0.0f, -1.0f };
 
     const Vector3 forward = cam.forward();
     const Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, cam.up()));
     const Vector3 up = Vector3CrossProduct(right, forward);
 
-    float right_vec3[3] = { right.x, right.y, right.z };
-    float up_vec3[3] = { up.x, up.y, up.z };
-    SetShaderValue(shader_, loc_cam_right, right_vec3, SHADER_UNIFORM_VEC3);
-    SetShaderValue(shader_, loc_cam_up, up_vec3, SHADER_UNIFORM_VEC3);
+    float along = Vector3DotProduct(travel, right);
+    float across = Vector3DotProduct(travel, up);
+    const float projected = sqrtf(along * along + across * across);
+    if (projected > 1e-4f) {
+        along /= projected;
+        across /= projected;
+    } else {
+        along = 1.0f;
+        across = 0.0f;
+    }
+
+    const Vector3 streak_axis = Vector3Add(
+        Vector3Scale(right, along), Vector3Scale(up, across));
+    const Vector3 side_axis = Vector3Add(
+        Vector3Scale(right, -across), Vector3Scale(up, along));
+
+    const float half_length = core_radius * (1.3f + 2.3f * fminf(projected, 1.0f));
+    const float half_width = core_radius * 1.3f;
+    const float core_frac = 1.0f / 3.0f;
+
+    float streak_vec3[3] = { streak_axis.x, streak_axis.y, streak_axis.z };
+    float side_vec3[3] = { side_axis.x, side_axis.y, side_axis.z };
+    SetShaderValue(shader_, loc_streak_axis, streak_vec3, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, loc_side_axis, side_vec3, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, loc_half_length, &half_length, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader_, loc_half_width, &half_width, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader_, loc_core_frac, &core_frac, SHADER_UNIFORM_FLOAT);
 
     float position_vec3[3] = { position_.x, position_.y, position_.z };
     SetShaderValue(shader_, loc_position, position_vec3, SHADER_UNIFORM_VEC3);
@@ -380,9 +394,6 @@ void projectile::draw_trail(const camera_3d& cam, int window_height) const {
         trail_dir = { 0.0f, 0.0f, -1.0f };
     }
 
-    // Trail end position (behind the projectile)
-    const Vector3 trail_end = Vector3Add(position_, Vector3Scale(trail_dir, trail_len));
-
     // Keep the trail at least ~1.5 px thick so small calibres stay visible.
     const float dist = fmaxf(Vector3Distance(cam.position(), position_), 0.001f);
     float min_radius = 0.0f;
@@ -392,33 +403,57 @@ void projectile::draw_trail(const camera_3d& cam, int window_height) const {
         min_radius = 0.75f * dist / focal;
     }
 
-    // Draw trail as multiple segmented cylinders for smoother fade
-    const int segments = 8;
-    const float segment_length = trail_len / static_cast<float>(segments);
-
-    for (int i = 0; i < segments; i++) {
-        const float t = static_cast<float>(i) / static_cast<float>(segments);
-        const float inv_t = 1.0f - t;
-
-        // Calculate segment positions (from projectile backward)
-        // t=0: at projectile, t=1: at trail end
-        const Vector3 seg_start = Vector3Add(position_, Vector3Scale(trail_dir, t * trail_len));
-        const Vector3 seg_end = Vector3Add(seg_start, Vector3Scale(trail_dir, segment_length));
-
-        // Radius tapers: large near projectile (inv_t=1), small at trail end (inv_t=0)
-        const float radius_factor = powf(inv_t, 0.5f);
-        const float seg_radius = fmaxf(radius_ * 0.4f * radius_factor, min_radius);
-
-        // Alpha fades: bright near projectile (inv_t=1), dim at trail end (inv_t=0)
-        const float alpha_factor = powf(inv_t, 1.5f);
-        const int seg_alpha = static_cast<int>(trail_color_alpha_ * alpha_factor * (calculate_age_alpha() / 255.0f));
-
-        if (seg_alpha > 5) {
-            DrawCylinderEx(seg_start, seg_end, seg_radius * 0.7f, seg_radius, 8,
-                Color { static_cast<unsigned char>(trail_color_r_),
-                        static_cast<unsigned char>(trail_color_g_),
-                        static_cast<unsigned char>(trail_color_b_),
-                        static_cast<unsigned char>(seg_alpha) });
-        }
+    // One camera-facing quad strip replaces the eight trail cylinders.
+    const Vector3 view_dir = Vector3Normalize(
+        Vector3Subtract(cam.position(), position_));
+    Vector3 side = Vector3CrossProduct(trail_dir, view_dir);
+    if (Vector3Length(side) < 1e-4f) {
+        side = Vector3CrossProduct(trail_dir, cam.up());
     }
+    if (Vector3Length(side) < 1e-4f) {
+        return;
+    }
+    side = Vector3Normalize(side);
+
+    const float age_alpha = static_cast<float>(calculate_age_alpha()) / 255.0f;
+    const unsigned char red = static_cast<unsigned char>(trail_color_r_);
+    const unsigned char green = static_cast<unsigned char>(trail_color_g_);
+    const unsigned char blue = static_cast<unsigned char>(trail_color_b_);
+
+    const int segments = 8;
+    rlCheckRenderBatchLimit(segments * 6);
+    rlBegin(RL_TRIANGLES);
+    for (int i = 0; i < segments; i++) {
+        const float t0 = static_cast<float>(i) / static_cast<float>(segments);
+        const float t1 = static_cast<float>(i + 1) / static_cast<float>(segments);
+        const float inv0 = 1.0f - t0;
+        const float inv1 = 1.0f - t1;
+
+        const Vector3 p0 = Vector3Add(position_, Vector3Scale(trail_dir, t0 * trail_len));
+        const Vector3 p1 = Vector3Add(position_, Vector3Scale(trail_dir, t1 * trail_len));
+        const Vector3 s0 = Vector3Scale(
+            side, fmaxf(radius_ * 0.4f * sqrtf(inv0), min_radius));
+        const Vector3 s1 = Vector3Scale(
+            side, fmaxf(radius_ * 0.4f * sqrtf(inv1), min_radius));
+
+        const unsigned char a0 = static_cast<unsigned char>(fminf(
+            trail_color_alpha_ * powf(inv0, 1.5f) * age_alpha, 255.0f));
+        const unsigned char a1 = static_cast<unsigned char>(fminf(
+            trail_color_alpha_ * powf(inv1, 1.5f) * age_alpha, 255.0f));
+
+        rlColor4ub(red, green, blue, a0);
+        rlVertex3f(p0.x + s0.x, p0.y + s0.y, p0.z + s0.z);
+        rlColor4ub(red, green, blue, a1);
+        rlVertex3f(p1.x - s1.x, p1.y - s1.y, p1.z - s1.z);
+        rlColor4ub(red, green, blue, a0);
+        rlVertex3f(p0.x - s0.x, p0.y - s0.y, p0.z - s0.z);
+
+        rlColor4ub(red, green, blue, a0);
+        rlVertex3f(p0.x + s0.x, p0.y + s0.y, p0.z + s0.z);
+        rlColor4ub(red, green, blue, a1);
+        rlVertex3f(p1.x + s1.x, p1.y + s1.y, p1.z + s1.z);
+        rlColor4ub(red, green, blue, a1);
+        rlVertex3f(p1.x - s1.x, p1.y - s1.y, p1.z - s1.z);
+    }
+    rlEnd();
 }

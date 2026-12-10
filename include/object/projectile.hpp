@@ -91,10 +91,11 @@ private:
     int loc_mvp = -1;
     int loc_color = -1;
     int loc_intensity = -1;
-    int loc_glow_radius = -1;
     int loc_core_frac = -1;
-    int loc_cam_right = -1;
-    int loc_cam_up = -1;
+    int loc_streak_axis = -1;
+    int loc_side_axis = -1;
+    int loc_half_length = -1;
+    int loc_half_width = -1;
     int loc_position = -1;
     int loc_age = -1;
     int loc_lifetime = -1;
