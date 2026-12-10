@@ -29,6 +29,7 @@ private:
     Shader lit_shader_;
     Material lit_material_;
     bool lit_shader_loaded_ = false;
+    bool lit_lights_uploaded_ = false;
     int loc_object_color_;
     int loc_spec_strength_;
     int loc_shininess_;

@@ -114,6 +114,11 @@ bool game_window::set_resolution(int w, int h) {
 }
 
 void game_window::begin_scene_pass() {
+    if (lit_shader_loaded_) {
+        lighting_system::instance().apply_to_shader(lit_shader_);
+        lit_lights_uploaded_ = true;
+    }
+
     // Always render to texture, regardless of bloom enabled state
     // This allows toggling bloom without changing the render path
     BeginTextureMode(scene_texture_);
@@ -122,6 +127,7 @@ void game_window::begin_scene_pass() {
 
 void game_window::end_scene_pass() {
     EndTextureMode();
+    lit_lights_uploaded_ = false;
 }
 
 void game_window::apply() {
@@ -162,7 +168,9 @@ void game_window::draw_lit_mesh(const Mesh& mesh, const Matrix& transform,
         return;
     }
 
-    lighting_system::instance().apply_to_shader(lit_shader_);
+    if (!lit_lights_uploaded_) {
+        lighting_system::instance().apply_to_shader(lit_shader_);
+    }
 
     float color_vec3[3] = {
         surface.albedo.r / 255.0f,
