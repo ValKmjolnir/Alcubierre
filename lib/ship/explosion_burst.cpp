@@ -11,6 +11,9 @@
 
 namespace {
 
+constexpr int kAtlasTiles = 8;
+constexpr int kAtlasFrames = kAtlasTiles * kAtlasTiles;
+
 float hash01(unsigned int x) {
     x ^= x >> 16;
     x *= 0x7feb352dU;
@@ -18,6 +21,19 @@ float hash01(unsigned int x) {
     x *= 0x846ca68bU;
     x ^= x >> 16;
     return static_cast<float>(x & 0x00ffffffU) / static_cast<float>(0x00ffffff);
+}
+
+Texture2D& fire_atlas() {
+    static Texture2D texture = {};
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        texture = LoadTexture("assets/vfx/explosion_fire.png");
+        if (texture.id > 0) {
+            SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
+        }
+    }
+    return texture;
 }
 
 Mesh make_quad() {
@@ -55,44 +71,67 @@ Mesh make_quad() {
 } // namespace
 
 explosion_burst::explosion_burst() {
-    auto result = shader_manager::instance().load("explosion.vs", "explosion.fs");
-    shader_ = result.shader;
-    loaded_ = result.success;
-    if (!loaded_) {
-        return;
+    mesh_ = make_quad();
+
+    auto ring = shader_manager::instance().load("explosion.vs", "explosion.fs");
+    shader_ = ring.shader;
+    loaded_ = ring.success;
+    if (loaded_) {
+        material_ = LoadMaterialDefault();
+        material_.shader = shader_;
+
+        loc_position_ = GetShaderLocation(shader_, "projPosition");
+        loc_plane_u_ = GetShaderLocation(shader_, "planeU");
+        loc_plane_v_ = GetShaderLocation(shader_, "planeV");
+        loc_radius_ = GetShaderLocation(shader_, "radius");
+        loc_progress_ = GetShaderLocation(shader_, "progress");
+        loc_seed_ = GetShaderLocation(shader_, "seed");
+        loc_intensity_ = GetShaderLocation(shader_, "intensity");
     }
 
-    mesh_ = make_quad();
-    material_ = LoadMaterialDefault();
-    material_.shader = shader_;
+    auto fire = shader_manager::instance().load("fireball.vs", "fireball.fs");
+    fire_shader_ = fire.shader;
+    fire_loaded_ = fire.success;
+    if (fire_loaded_) {
+        Texture2D& atlas = fire_atlas();
+        if (atlas.id > 0) {
+            fire_material_ = LoadMaterialDefault();
+            fire_material_.shader = fire_shader_;
+            fire_material_.maps[MATERIAL_MAP_DIFFUSE].texture = atlas;
 
-    loc_position_ = GetShaderLocation(shader_, "projPosition");
-    loc_plane_u_ = GetShaderLocation(shader_, "planeU");
-    loc_plane_v_ = GetShaderLocation(shader_, "planeV");
-    loc_radius_ = GetShaderLocation(shader_, "radius");
-    loc_progress_ = GetShaderLocation(shader_, "progress");
-    loc_seed_ = GetShaderLocation(shader_, "seed");
-    loc_intensity_ = GetShaderLocation(shader_, "intensity");
+            loc_fire_position_ = GetShaderLocation(fire_shader_, "projPosition");
+            loc_fire_plane_u_ = GetShaderLocation(fire_shader_, "planeU");
+            loc_fire_plane_v_ = GetShaderLocation(fire_shader_, "planeV");
+            loc_fire_radius_ = GetShaderLocation(fire_shader_, "radius");
+            loc_fire_frame_ = GetShaderLocation(fire_shader_, "frame");
+            loc_fire_frames_ = GetShaderLocation(fire_shader_, "frames");
+            loc_fire_intensity_ = GetShaderLocation(fire_shader_, "intensity");
+            loc_fire_opacity_ = GetShaderLocation(fire_shader_, "opacity");
+        } else {
+            fire_loaded_ = false;
+        }
+    }
 }
 
 explosion_burst::~explosion_burst() {
-    if (!loaded_) {
-        return;
+    if (fire_loaded_) {
+        fire_material_.maps[MATERIAL_MAP_DIFFUSE].texture = Texture2D { 0 };
+        safe_unload_material(fire_material_);
     }
-    safe_unload_material(material_);
-    UnloadMesh(mesh_);
+    if (loaded_) {
+        safe_unload_material(material_);
+    }
+    if (mesh_.vertexCount > 0) {
+        UnloadMesh(mesh_);
+    }
 }
 
 void explosion_burst::draw(const camera_3d& cam, const Vector3& center, float radius,
                            float progress, unsigned int seed) const {
-    if (!loaded_) {
-        return;
-    }
-
     const Vector3 forward = cam.forward();
 
-    // Each detonation gets its own ring plane. The normal is kept at least
-    // ~15 degrees away from edge-on so the ring never degenerates to a line.
+    // Every layer of one detonation shares the same random plane, so the
+    // fireball and the shockwave ring never read as two different discs.
     const float z = hash01(seed * 3u + 1u) * 2.0f - 1.0f;
     const float phi = hash01(seed * 3u + 2u) * 2.0f * PI;
     const float radial = sqrtf(fmaxf(1.0f - z * z, 0.0f));
@@ -112,6 +151,34 @@ void explosion_burst::draw(const camera_3d& cam, const Vector3& center, float ra
     const float position[3] = { center.x, center.y, center.z };
     const float u_vec[3] = { plane_u.x, plane_u.y, plane_u.z };
     const float v_vec[3] = { plane_v.x, plane_v.y, plane_v.z };
+
+    if (fire_loaded_) {
+        const float fire_radius = radius * 0.75f;
+        const float frame = progress * static_cast<float>(kAtlasFrames - 1);
+        const float frames = static_cast<float>(kAtlasFrames);
+        const float fire_intensity = 1.30f;
+        const float fire_opacity = 0.80f;
+
+        SetShaderValue(fire_shader_, loc_fire_position_, position, SHADER_UNIFORM_VEC3);
+        SetShaderValue(fire_shader_, loc_fire_plane_u_, u_vec, SHADER_UNIFORM_VEC3);
+        SetShaderValue(fire_shader_, loc_fire_plane_v_, v_vec, SHADER_UNIFORM_VEC3);
+        SetShaderValue(fire_shader_, loc_fire_radius_, &fire_radius, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(fire_shader_, loc_fire_frame_, &frame, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(fire_shader_, loc_fire_frames_, &frames, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(fire_shader_, loc_fire_intensity_, &fire_intensity, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(fire_shader_, loc_fire_opacity_, &fire_opacity, SHADER_UNIFORM_FLOAT);
+
+        rlDisableDepthMask();
+        BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+        DrawMesh(mesh_, fire_material_, MatrixIdentity());
+        EndBlendMode();
+        rlEnableDepthMask();
+    }
+
+    if (!loaded_) {
+        return;
+    }
+
     const float seed_value = static_cast<float>(seed % 977u) * 0.37f;
     const float strength = 1.7f;
 

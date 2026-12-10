@@ -4,8 +4,8 @@
 
 class camera_3d;
 
-// One ship's detonation: a quad in a random plane whose shader expands a noisy
-// flame front outward until only an expanding ring is left.
+// One ship's detonation: a flipbook fireball billboard plus a ring in a random
+// plane that expands outward until it fades.
 class explosion_burst {
 public:
     explosion_burst();
@@ -16,7 +16,7 @@ public:
 
     bool loaded() const { return loaded_; }
 
-    // progress runs 0 -> 1 over the burst; radius is the quad half size.
+    // progress runs 0 -> 1 over the burst; radius is the shockwave quad half size.
     void draw(const camera_3d& cam, const Vector3& center, float radius,
               float progress, unsigned int seed) const;
 
@@ -26,6 +26,10 @@ private:
     Material material_ {};
     bool loaded_ = false;
 
+    Shader fire_shader_ {};
+    Material fire_material_ {};
+    bool fire_loaded_ = false;
+
     int loc_position_ = -1;
     int loc_plane_u_ = -1;
     int loc_plane_v_ = -1;
@@ -33,4 +37,13 @@ private:
     int loc_progress_ = -1;
     int loc_seed_ = -1;
     int loc_intensity_ = -1;
+
+    int loc_fire_position_ = -1;
+    int loc_fire_plane_u_ = -1;
+    int loc_fire_plane_v_ = -1;
+    int loc_fire_radius_ = -1;
+    int loc_fire_frame_ = -1;
+    int loc_fire_frames_ = -1;
+    int loc_fire_intensity_ = -1;
+    int loc_fire_opacity_ = -1;
 };
