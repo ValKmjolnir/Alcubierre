@@ -2,6 +2,7 @@
 
 #include <raylib.h>
 #include <raymath.h>
+#include <rlgl.h>
 
 #include <cmath>
 
@@ -9,6 +10,28 @@
 #include "object/model_object.hpp"
 #include "object/ship_object.hpp"
 #include "rendering/mesh_renderer.hpp"
+
+namespace {
+
+constexpr float kDeathFlashSeconds = 0.12f;
+constexpr float kDeathBurstSeconds = 1.60f;
+constexpr float kDeathDebrisSeconds = 4.00f;
+
+unsigned int next_debris_seed() {
+    static unsigned int seed = 1;
+    return seed++;
+}
+
+float hash01(unsigned int x) {
+    x ^= x >> 16;
+    x *= 0x7feb352dU;
+    x ^= x >> 15;
+    x *= 0x846ca68bU;
+    x ^= x >> 16;
+    return static_cast<float>(x & 0x00ffffffU) / static_cast<float>(0x00ffffff);
+}
+
+} // namespace
 
 ship::ship(mesh_renderer& renderer, const ship_class_def& cls, const Vector3& position,
            float yaw_deg)
@@ -18,6 +41,7 @@ ship::ship(mesh_renderer& renderer, const ship_class_def& cls, const Vector3& po
     , yaw_deg_(yaw_deg)
     , health_(cls.durability)
     , capacitor_(cls.capacitor) {
+    debris_seed_ = next_debris_seed();
     switch (cls.visual) {
     case hull_visual::procedural_titan:
         hull_ = std::make_unique<ship_object>(
@@ -109,6 +133,11 @@ void ship::update(float dt) {
 
     if (destroyed()) {
         clear_targets();
+        if (!death_.started) {
+            death_.started = true;
+            death_.time = 0.0f;
+            death_.position = position_;
+        }
     } else {
         remove_dead_locks();
         if (target_ship_ && target_ship_->destroyed()) {
@@ -117,6 +146,10 @@ void ship::update(float dt) {
         for (auto& lock : locks_) {
             lock.timer.update(dt);
         }
+    }
+
+    if (death_.started) {
+        death_.time += dt;
     }
 
     const Matrix model = model_matrix();
@@ -146,6 +179,16 @@ void ship::draw(const camera_3d& cam, int window_height) const {
         return;
     }
 
+    if (death_.started) {
+        draw_death(cam, window_height);
+        return;
+    }
+
+    draw_hull(cam, window_height);
+    shield_.draw(cam, position_, yaw_deg_, preview_scale_);
+}
+
+void ship::draw_hull(const camera_3d& cam, int window_height) const {
     if (hull_) {
         hull_->draw(cam, window_height);
     }
@@ -155,11 +198,100 @@ void ship::draw(const camera_3d& cam, int window_height) const {
             mount->draw(*renderer_, cam, window_height);
         }
     }
+}
 
-    shield_.draw(cam, position_, yaw_deg_, preview_scale_);
+void ship::draw_death(const camera_3d& cam, int window_height) const {
+    const float t = death_.time;
+    const float length = class_->length;
+    const Vector3 center = death_.position;
+
+    if (t < kDeathFlashSeconds) {
+        draw_hull(cam, window_height);
+
+        const float fade = 1.0f - t / kDeathFlashSeconds;
+        const Color tint {
+            255, 190, 120,
+            static_cast<unsigned char>(215.0f * fade)
+        };
+        rlDisableDepthMask();
+        BeginBlendMode(BLEND_ALPHA);
+        DrawSphereEx(center, length * 0.42f, 8, 12, tint);
+        EndBlendMode();
+        rlEnableDepthMask();
+    }
+
+    if (t < kDeathBurstSeconds) {
+        const float progress = t / kDeathBurstSeconds;
+        burst_.draw(cam, center, length * 2.40f, progress, debris_seed_);
+    }
+
+    if (t > 0.08f && t < kDeathDebrisSeconds) {
+        const int count = (length >= 100.0f) ? 16 : 8;
+        const float fade = 1.0f - Clamp((t - 2.0f) / 2.0f, 0.0f, 1.0f);
+        const float heat = Clamp(1.0f - t / 0.5f, 0.0f, 1.0f);
+
+        const Vector3 forward = cam.forward();
+        const Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, cam.up()));
+        const Vector3 up = Vector3CrossProduct(right, forward);
+
+        BeginBlendMode(BLEND_ALPHA);
+        rlCheckRenderBatchLimit(count * 12);
+        rlBegin(RL_TRIANGLES);
+        for (int i = 0; i < count; i++) {
+            const unsigned int base = debris_seed_ + static_cast<unsigned int>(i) * 3u;
+            const float angle = hash01(base) * 2.0f * PI;
+            const float z = hash01(base + 1u) * 2.0f - 1.0f;
+            const float radial = sqrtf(fmaxf(1.0f - z * z, 0.0f));
+            const Vector3 dir { radial * cosf(angle), z, radial * sinf(angle) };
+            const float speed = length * 0.15f * (0.55f + 0.9f * hash01(base + 2u));
+            const float size = length * (0.020f + 0.045f * hash01(base + 100u));
+            const float spin = (hash01(base + 200u) - 0.5f) * 10.0f;
+
+            const Vector3 p = Vector3Add(center, Vector3Scale(dir, speed * t));
+            const float turn = spin * t;
+            const Vector3 ex = Vector3Add(
+                Vector3Scale(right, cosf(turn)), Vector3Scale(up, sinf(turn)));
+            const Vector3 ey = Vector3Add(
+                Vector3Scale(right, -sinf(turn)), Vector3Scale(up, cosf(turn)));
+
+            const Vector3 e0 = Vector3Add(
+                Vector3Scale(ex, -size), Vector3Scale(ey, -size * 0.6f));
+            const Vector3 e1 = Vector3Add(
+                Vector3Scale(ex, size), Vector3Scale(ey, -size * 0.6f));
+            const Vector3 e2 = Vector3Add(
+                Vector3Scale(ex, size), Vector3Scale(ey, size * 0.6f));
+            const Vector3 e3 = Vector3Add(
+                Vector3Scale(ex, -size), Vector3Scale(ey, size * 0.6f));
+
+            const Color color {
+                static_cast<unsigned char>(90.0f + 160.0f * heat),
+                static_cast<unsigned char>(88.0f + 70.0f * heat),
+                static_cast<unsigned char>(96.0f + 10.0f * heat),
+                static_cast<unsigned char>(235.0f * fade)
+            };
+
+            const Vector3 q0 = Vector3Add(p, e0);
+            const Vector3 q1 = Vector3Add(p, e1);
+            const Vector3 q2 = Vector3Add(p, e2);
+            const Vector3 q3 = Vector3Add(p, e3);
+
+            rlColor4ub(color.r, color.g, color.b, color.a);
+            rlVertex3f(q0.x, q0.y, q0.z);
+            rlVertex3f(q1.x, q1.y, q1.z);
+            rlVertex3f(q2.x, q2.y, q2.z);
+            rlVertex3f(q0.x, q0.y, q0.z);
+            rlVertex3f(q2.x, q2.y, q2.z);
+            rlVertex3f(q3.x, q3.y, q3.z);
+        }
+        rlEnd();
+        EndBlendMode();
+    }
 }
 
 bool ship::blocks_line(const Vector3& from, const Vector3& to) const {
+    if (destroyed()) {
+        return false;
+    }
     return hull_ ? hull_->blocks_line(from, to) : false;
 }
 

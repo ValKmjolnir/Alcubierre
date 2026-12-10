@@ -6,6 +6,7 @@
 #include "combat/target_lock.hpp"
 #include "combat/weapon_def.hpp"
 #include "object/object.hpp"
+#include "ship/explosion_burst.hpp"
 #include "ship/shield_bubble.hpp"
 #include "ship/ship_class.hpp"
 #include "ship/ship_relation.hpp"
@@ -85,8 +86,16 @@ private:
         target_lock timer;
     };
 
+    struct death_anim {
+        bool started = false;
+        float time = 0.0f;
+        Vector3 position { 0.0f, 0.0f, 0.0f };
+    };
+
     int lock_index(const ship* target) const;
     void remove_dead_locks();
+    void draw_hull(const camera_3d& cam, int window_height) const;
+    void draw_death(const camera_3d& cam, int window_height) const;
 
     mesh_renderer* renderer_;
     const ship_class_def* class_;
@@ -95,6 +104,7 @@ private:
     ship_durability health_;
     std::unique_ptr<object> hull_;
     shield_bubble shield_;
+    explosion_burst burst_;
     std::vector<std::unique_ptr<weapon_mount>> mounts_;
     Vector3 target_ { 0.0f, 0.0f, 0.0f };
     bool has_target_ = false;
@@ -103,4 +113,6 @@ private:
     float preview_scale_ = 1.0f;
     float capacitor_ = 0.0f;
     ship_relation relation_ = ship_relation::hostile;
+    unsigned int debris_seed_ = 1;
+    death_anim death_;
 };

@@ -11,6 +11,7 @@
 namespace {
 
 constexpr bool kShowExitCorridor = true;
+constexpr float kPlayerRespawnSeconds = 2.5f;
 
 std::unique_ptr<game_scene> make_scene(scene_id id) {
     return std::make_unique<grid_scene>(
@@ -92,6 +93,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     player_ship_ = active_scene_->player();
     hostiles_ = active_scene_->hostiles();
     active_anchor_ = nullptr;
+    respawn_delay_ = -1.0f;
     clear_target();
     anchor_menu_.close();
     map_.close();
@@ -442,7 +444,19 @@ void game::update(float dt) {
         return;
     }
 
-    if (player_ship_) {
+    if (player_ship_ && player_ship_->destroyed()) {
+        if (respawn_delay_ < 0.0f) {
+            respawn_delay_ = 0.0f;
+        }
+        respawn_delay_ += dt;
+        if (respawn_delay_ >= kPlayerRespawnSeconds) {
+            respawn_delay_ = -1.0f;
+            enter_scene(make_scene(scene_id::fleet));
+            return;
+        }
+    }
+
+    if (player_ship_ && !player_ship_->destroyed()) {
         switch (warp_.update(dt, *player_ship_,
                              window_.get_warp_renderer())) {
         case warp_driver::event::started:

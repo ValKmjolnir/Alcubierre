@@ -73,6 +73,7 @@ private:
     std::vector<ship*> hostiles_;
     ship* target_ship_ = nullptr;
     const warp_anchor* active_anchor_ = nullptr;
+    float respawn_delay_ = -1.0f;
     warp_driver warp_;
     Vector3 star_turn_from_ {};
     Vector3 star_turn_to_ {};
