@@ -14,7 +14,7 @@
 namespace {
 
 constexpr float kDeathFlashSeconds = 0.12f;
-constexpr float kDeathBurstSeconds = 1.60f;
+constexpr float kDeathBurstSeconds = 2.60f;
 constexpr float kDeathDebrisSeconds = 4.00f;
 
 unsigned int next_debris_seed() {

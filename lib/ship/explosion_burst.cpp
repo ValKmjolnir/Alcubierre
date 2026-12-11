@@ -28,7 +28,10 @@ Texture2D& fire_atlas() {
     static bool tried = false;
     if (!tried) {
         tried = true;
-        texture = LoadTexture("assets/vfx/explosion_fire.png");
+        texture = LoadTexture("assets/vfx/explosion_fire_volume_256.png");
+        if (texture.id == 0) {
+            texture = LoadTexture("assets/vfx/explosion_fire.png");
+        }
         if (texture.id > 0) {
             SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
         }
@@ -105,8 +108,16 @@ explosion_burst::explosion_burst() {
             loc_fire_radius_ = GetShaderLocation(fire_shader_, "radius");
             loc_fire_frame_ = GetShaderLocation(fire_shader_, "frame");
             loc_fire_frames_ = GetShaderLocation(fire_shader_, "frames");
+            loc_fire_tiles_ = GetShaderLocation(fire_shader_, "tiles");
+            loc_fire_inset_ = GetShaderLocation(fire_shader_, "inset");
             loc_fire_intensity_ = GetShaderLocation(fire_shader_, "intensity");
             loc_fire_opacity_ = GetShaderLocation(fire_shader_, "opacity");
+
+            const float tiles = static_cast<float>(kAtlasTiles);
+            const float tile_px = static_cast<float>(atlas.width) / tiles;
+            const float inset = 1.0f / tile_px;
+            SetShaderValue(fire_shader_, loc_fire_tiles_, &tiles, SHADER_UNIFORM_FLOAT);
+            SetShaderValue(fire_shader_, loc_fire_inset_, &inset, SHADER_UNIFORM_FLOAT);
         } else {
             fire_loaded_ = false;
         }
@@ -153,7 +164,7 @@ void explosion_burst::draw(const camera_3d& cam, const Vector3& center, float ra
     const float v_vec[3] = { plane_v.x, plane_v.y, plane_v.z };
 
     if (fire_loaded_) {
-        const float fire_radius = radius * 0.75f;
+        const float fire_radius = radius * 1.60f;
         const float frame = progress * static_cast<float>(kAtlasFrames - 1);
         const float frames = static_cast<float>(kAtlasFrames);
         const float fire_intensity = 1.30f;
@@ -181,11 +192,12 @@ void explosion_burst::draw(const camera_3d& cam, const Vector3& center, float ra
 
     const float seed_value = static_cast<float>(seed % 977u) * 0.37f;
     const float strength = 1.7f;
+    const float ring_radius = radius * 1.25f;
 
     SetShaderValue(shader_, loc_position_, position, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_plane_u_, u_vec, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_plane_v_, v_vec, SHADER_UNIFORM_VEC3);
-    SetShaderValue(shader_, loc_radius_, &radius, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader_, loc_radius_, &ring_radius, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, loc_progress_, &progress, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, loc_seed_, &seed_value, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, loc_intensity_, &strength, SHADER_UNIFORM_FLOAT);

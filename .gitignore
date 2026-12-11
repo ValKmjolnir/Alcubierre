@@ -5,6 +5,7 @@
 build/
 build_cmake/
 build_cmake_unix/
+tool/out/
 /*.png
 /*.jpg
 /*.jpeg

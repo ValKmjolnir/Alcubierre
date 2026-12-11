@@ -44,6 +44,8 @@ private:
     int loc_fire_radius_ = -1;
     int loc_fire_frame_ = -1;
     int loc_fire_frames_ = -1;
+    int loc_fire_tiles_ = -1;
+    int loc_fire_inset_ = -1;
     int loc_fire_intensity_ = -1;
     int loc_fire_opacity_ = -1;
 };
