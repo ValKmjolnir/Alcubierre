@@ -48,6 +48,11 @@ struct ship_class_def {
     std::vector<hardpoint_def> hardpoints;
     float capacitor = 400.0f;
     float capacitor_recharge = 12.0f;
+
+    // Conventional sub-warp movement, in world units (1 unit = 10 m).
+    float max_speed = 40.0f;
+    float acceleration = 40.0f;
+    float turn_rate_deg = 45.0f;
 };
 
 const ship_class_def* ship_class_catalog();

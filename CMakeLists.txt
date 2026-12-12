@@ -63,6 +63,7 @@ set(SOURCES
     lib/ui/start_screen.cpp
     lib/ui/star_map.cpp
     lib/ui/anchor_menu.cpp
+    lib/ui/ship_menu.cpp
     lib/ui/target_marker.cpp
     lib/ui/target_status.cpp
     lib/ui/target_list.cpp

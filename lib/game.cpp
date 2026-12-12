@@ -1,6 +1,8 @@
 #include <raylib.h>
 #include <raymath.h>
 
+#include <cmath>
+
 #include "game.hpp"
 #include "utils/game_config.hpp"
 #include "utils/units.hpp"
@@ -96,6 +98,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     respawn_delay_ = -1.0f;
     clear_target();
     anchor_menu_.close();
+    close_ship_menu();
     map_.close();
 
     window_.get_warp_renderer().set_velocity(Vector3 { 0.0f, 0.0f, 0.0f });
@@ -206,6 +209,7 @@ game::mouse_routing game::route_mouse() const {
     const bool menu_open = menu_.get_show_menu();
     const bool debug_owns = debug_window_.captures_mouse();
     const bool anchor_open = anchor_menu_.visible();
+    const bool ship_open = ship_menu_.visible();
     const bool list_owns = target_list_.captures_mouse();
     const bool rack_owns = weapon_rack_.captures_mouse(
         status_.bounds(), target_status_.bounds(), player_ship_);
@@ -214,13 +218,13 @@ game::mouse_routing game::route_mouse() const {
 
     mouse_routing routing;
     routing.menu_input = !debug_owns && !map_open;
-    routing.camera_orbit = !menu_open && !debug_owns && !anchor_open && !list_owns
-        && !rack_owns && !map_open;
-    routing.world_pick = !menu_open && !debug_owns && !anchor_open && !list_owns
-        && !rack_owns && !warp_active && !map_open;
+    routing.camera_orbit = !menu_open && !debug_owns && !anchor_open && !ship_open
+        && !list_owns && !rack_owns && !map_open;
+    routing.world_pick = !menu_open && !debug_owns && !anchor_open && !ship_open
+        && !list_owns && !rack_owns && !warp_active && !map_open;
     routing.grid_button = routing.world_pick;
-    routing.anchor_menu = !menu_open && !debug_owns && !anchor_open && !list_owns
-        && !rack_owns && !warp_active && !map_open;
+    routing.anchor_menu = !menu_open && !debug_owns && !anchor_open && !ship_open
+        && !list_owns && !rack_owns && !warp_active && !map_open;
     return routing;
 }
 
@@ -232,6 +236,8 @@ void game::handle_input(float dt) {
             map_.close();
         } else if (anchor_menu_.visible()) {
             anchor_menu_.close();
+        } else if (ship_menu_.visible()) {
+            close_ship_menu();
         } else {
             menu_.set_show_menu(!menu_.get_show_menu());
         }
@@ -247,6 +253,7 @@ void game::handle_input(float dt) {
                       active_scene_->site_name());
             menu_.set_show_menu(false);
             anchor_menu_.close();
+            close_ship_menu();
             pick_armed_ = false;
             grid_press_armed_ = false;
             list_press_armed_ = false;
@@ -255,10 +262,12 @@ void game::handle_input(float dt) {
     if (IsKeyPressed(KEY_F1)) {
         config.set_enable_debug_hud(!config.get_enable_debug_hud());
         anchor_menu_.close();
+        close_ship_menu();
     }
     if (IsKeyPressed(KEY_F2)) {
         config.set_enable_target_list(!config.get_enable_target_list());
         anchor_menu_.close();
+        close_ship_menu();
     }
     if (IsKeyPressed(KEY_B)) {
         config.set_enable_bloom(!config.get_enable_bloom());
@@ -302,15 +311,28 @@ void game::handle_input(float dt) {
             const Vector2 mouse = GetMousePosition();
             if (anchor_menu_.visible()) {
                 anchor_menu_.close();
+            } else if (ship_menu_.visible()) {
+                close_ship_menu();
             } else if (routing.anchor_menu && active_scene_) {
                 active_anchor_ = nullptr;
-                for (const warp_anchor& anchor : active_scene_->anchors()) {
-                    if (anchor.hit_test(camera_, window_.width(),
-                                        window_.height(), mouse)) {
-                        active_anchor_ = &anchor;
-                        anchor_menu_.open(mouse, window_.width(),
-                                          window_.height());
-                        break;
+                const Ray ray = GetScreenToWorldRayEx(
+                    mouse, camera_.get_camera(), window_.width(),
+                    window_.height());
+                ship* hit = player_ship_ && !player_ship_->destroyed()
+                    ? raycast_ship(ray, active_scene_->ships())
+                    : nullptr;
+                if (hit) {
+                    menu_ship_ = hit;
+                    ship_menu_.open(mouse, window_.width(), window_.height());
+                } else {
+                    for (const warp_anchor& anchor : active_scene_->anchors()) {
+                        if (anchor.hit_test(camera_, window_.width(),
+                                            window_.height(), mouse)) {
+                            active_anchor_ = &anchor;
+                            anchor_menu_.open(mouse, window_.width(),
+                                              window_.height());
+                            break;
+                        }
                     }
                 }
             }
@@ -330,6 +352,22 @@ void game::handle_input(float dt) {
                 && !over_list
                 && !status_.contains(mouse_x, mouse_y)
                 && !target_status_.contains(mouse_x, mouse_y);
+
+            if (pick_armed_) {
+                const double now = GetTime();
+                const bool double_click = last_pick_time_ >= 0.0
+                    && now - last_pick_time_ <= 0.30
+                    && Vector2Distance(last_pick_position_, press_position_) <= 6.0f;
+                last_pick_time_ = now;
+                last_pick_position_ = press_position_;
+                if (double_click) {
+                    pick_armed_ = false;
+                    last_pick_time_ = -1.0;
+                    issue_double_click_order();
+                }
+            } else {
+                last_pick_time_ = -1.0;
+            }
         }
         if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
             const Vector2 release_position = GetMousePosition();
@@ -359,6 +397,7 @@ void game::handle_input(float dt) {
                 if (warp_.start_alignment(
                         *player_ship_, active_anchor_->position(), false,
                         active_anchor_->destination())) {
+                    player_ship_->halt_navigation();
                     pending_scene_.reset();
                     pending_corridor_offset_ = {};
                 }
@@ -370,6 +409,7 @@ void game::handle_input(float dt) {
                 if (warp_.start_alignment(
                         *player_ship_, active_anchor_->position(), true,
                         destination)) {
+                    player_ship_->halt_navigation();
                     prepare_pending_scene(
                         destination,
                         warp_driver::corridor_end_position(
@@ -379,6 +419,52 @@ void game::handle_input(float dt) {
             break;
         case anchor_action::none:
             break;
+        }
+
+        const ship_action action = ship_menu_.update();
+        if (action != ship_action::none && menu_ship_ && player_ship_) {
+            if (menu_ship_->relation() == ship_relation::hostile) {
+                set_target(menu_ship_);
+            }
+            switch (action) {
+            case ship_action::approach:
+                player_ship_->order_approach(*menu_ship_);
+                break;
+            case ship_action::orbit:
+                player_ship_->order_orbit(*menu_ship_);
+                break;
+            case ship_action::keep_at_range:
+                player_ship_->order_keep_at_range(*menu_ship_);
+                break;
+            case ship_action::align_to:
+                player_ship_->order_align_to(*menu_ship_);
+                break;
+            case ship_action::none:
+                break;
+            }
+        }
+        if (!ship_menu_.visible()) {
+            menu_ship_ = nullptr;
+        }
+
+        if (player_ship_ && !player_ship_->destroyed() && !warp_.active()
+            && !menu_.get_show_menu() && !anchor_menu_.visible()
+            && !ship_menu_.visible()) {
+            const bool has_target = target_ship_ != nullptr
+                && !target_ship_->destroyed();
+            if (has_target && IsKeyPressed(KEY_Q)) {
+                player_ship_->order_approach(*target_ship_);
+            }
+            if (has_target && IsKeyPressed(KEY_R)) {
+                player_ship_->order_keep_at_range(*target_ship_);
+            }
+            if (has_target && IsKeyPressed(KEY_A)) {
+                player_ship_->order_align_to(*target_ship_);
+            }
+            if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))
+                && IsKeyPressed(KEY_SPACE)) {
+                player_ship_->order_stop();
+            }
         }
     }
 
@@ -445,6 +531,7 @@ void game::update(float dt) {
     }
 
     if (player_ship_ && player_ship_->destroyed()) {
+        close_ship_menu();
         if (respawn_delay_ < 0.0f) {
             respawn_delay_ = 0.0f;
         }
@@ -460,6 +547,7 @@ void game::update(float dt) {
         switch (warp_.update(dt, *player_ship_,
                              window_.get_warp_renderer())) {
         case warp_driver::event::started:
+            player_ship_->halt_navigation();
             active_scene_->on_warp_start();
             star_turn_from_ = active_scene_->star_direction();
             star_turn_to_ = pending_scene_ ? pending_scene_->star_direction()
@@ -474,6 +562,7 @@ void game::update(float dt) {
             clear_target();
             camera_.set_target(player_ship_->position());
             anchor_menu_.close();
+            close_ship_menu();
             break;
         case warp_driver::event::jump:
             handle_warp_jump();
@@ -517,7 +606,8 @@ void game::update(float dt) {
 
     update_target_lock();
 
-    if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()) {
+    if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()
+        && !ship_menu_.visible()) {
         if (ship* picked = target_list_.update(
                 active_scene_->ships(), target_ship_,
                 player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
@@ -527,7 +617,7 @@ void game::update(float dt) {
     }
 
     if (player_ship_ && !warp_.active() && !menu_.get_show_menu()
-        && !anchor_menu_.visible()) {
+        && !anchor_menu_.visible() && !ship_menu_.visible()) {
         weapon_rack_.update(*player_ship_, status_.bounds(),
                             target_status_.bounds());
     }
@@ -614,16 +704,19 @@ void game::clear_target() {
     }
 }
 
-void game::select_target_at_mouse() {
-    const Vector2 mouse = GetMousePosition();
-    const Ray ray = GetScreenToWorldRayEx(
-        mouse, camera_.get_camera(), window_.width(), window_.height());
+void game::close_ship_menu() {
+    ship_menu_.close();
+    menu_ship_ = nullptr;
+}
+
+ship* game::raycast_ship(const Ray& ray,
+                         const std::vector<ship*>& candidates) const {
     const Vector3 end = Vector3Add(
         ray.position, Vector3Scale(ray.direction, 20000.0f));
 
     ship* best = nullptr;
     float best_distance = 0.0f;
-    for (ship* candidate : hostiles_) {
+    for (ship* candidate : candidates) {
         if (!candidate || candidate->destroyed()) {
             continue;
         }
@@ -636,14 +729,50 @@ void game::select_target_at_mouse() {
             best_distance = distance;
         }
     }
+    return best;
+}
 
-    if (best) {
+void game::issue_double_click_order() {
+    if (!player_ship_ || !active_scene_ || player_ship_->destroyed()) {
+        return;
+    }
+
+    const Ray ray = GetScreenToWorldRayEx(
+        GetMousePosition(), camera_.get_camera(), window_.width(), window_.height());
+
+    if (ship* hit = raycast_ship(ray, active_scene_->ships())) {
+        if (hit->relation() == ship_relation::hostile) {
+            set_target(hit);
+        }
+        player_ship_->order_approach(*hit);
+        return;
+    }
+
+    if (fabsf(ray.direction.y) < 1e-4f) {
+        return;
+    }
+    const float t = (player_ship_->position().y - ray.position.y)
+        / ray.direction.y;
+    if (t <= 0.0f) {
+        return;
+    }
+
+    player_ship_->order_fly_to(
+        Vector3Add(ray.position, Vector3Scale(ray.direction, t)));
+}
+
+void game::select_target_at_mouse() {
+    const Vector2 mouse = GetMousePosition();
+    const Ray ray = GetScreenToWorldRayEx(
+        mouse, camera_.get_camera(), window_.width(), window_.height());
+
+    if (ship* best = raycast_ship(ray, hostiles_)) {
         set_target(best);
         return;
     }
 
-    best = brackets_.pick(camera_, window_.width(), window_.height(),
-                          hostiles_, target_ship_, mouse);
+    ship* best = brackets_.pick(camera_, window_.width(), window_.height(),
+                                hostiles_, target_ship_, mouse);
     if (best) {
         set_target(best);
         return;
@@ -804,6 +933,7 @@ void game::render() {
     }
 
     anchor_menu_.draw();
+    ship_menu_.draw();
     cursor_.draw();
 }
 

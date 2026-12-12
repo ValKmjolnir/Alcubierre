@@ -17,6 +17,13 @@ constexpr float kDeathFlashSeconds = 0.12f;
 constexpr float kDeathBurstSeconds = 2.60f;
 constexpr float kDeathDebrisSeconds = 4.00f;
 
+constexpr float kNavMinSpeed = 0.01f;
+constexpr float kOrbitRangeScale = 2.5f;
+constexpr float kKeepRangeScale = 1.5f;
+constexpr float kFlyToStopScale = 0.25f;
+constexpr float kSlowRangeScale = 2.0f;
+constexpr float kAlignOvershootLengths = 10.0f;
+
 unsigned int next_debris_seed() {
     static unsigned int seed = 1;
     return seed++;
@@ -119,6 +126,199 @@ bool ship::align_yaw_to(float target_yaw_deg, float max_turn_deg_per_sec, float 
     return false;
 }
 
+void ship::order_fly_to(const Vector3& point) {
+    nav_ = {};
+    nav_.mode = nav_mode::fly_to;
+    nav_.point = point;
+}
+
+void ship::order_approach(const ship& target) {
+    nav_ = {};
+    nav_.mode = nav_mode::approach;
+    nav_.target = &target;
+}
+
+void ship::order_orbit(const ship& target) {
+    nav_ = {};
+    nav_.mode = nav_mode::orbit;
+    nav_.target = &target;
+    nav_.range = fmaxf(class_->length, target.ship_class().length)
+        * kOrbitRangeScale;
+}
+
+void ship::order_keep_at_range(const ship& target) {
+    nav_ = {};
+    nav_.mode = nav_mode::keep_range;
+    nav_.target = &target;
+    nav_.range = fmaxf(class_->length, target.ship_class().length)
+        * kKeepRangeScale;
+}
+
+void ship::order_align_to(const ship& target) {
+    const Vector3 to_target = Vector3Subtract(target.aim_point(), position_);
+    const float distance = Vector3Length(to_target);
+    if (distance < kNavMinSpeed) {
+        return;
+    }
+
+    const float overshoot = distance + class_->length * kAlignOvershootLengths;
+    order_fly_to(Vector3Add(
+        position_, Vector3Scale(to_target, overshoot / distance)));
+}
+
+void ship::order_stop() {
+    nav_ = {};
+}
+
+void ship::halt_navigation() {
+    nav_ = {};
+    velocity_ = {};
+}
+
+void ship::update_navigation(float dt) {
+    if (destroyed()) {
+        nav_ = {};
+        velocity_ = {};
+        return;
+    }
+
+    if (nav_.target && nav_.target->destroyed()) {
+        nav_ = {};
+    }
+
+    Vector3 desired {};
+    bool moving = false;
+
+    switch (nav_.mode) {
+    case nav_mode::idle:
+        break;
+
+    case nav_mode::fly_to: {
+        const Vector3 to_point = Vector3Subtract(nav_.point, position_);
+        const float distance = Vector3Length(to_point);
+        const float stop_distance = class_->length * kFlyToStopScale;
+        if (distance <= stop_distance) {
+            nav_ = {};
+            break;
+        }
+
+        const float slow = Clamp(
+            distance / (class_->length * kSlowRangeScale), 0.05f, 1.0f);
+        desired = Vector3Scale(
+            Vector3Scale(to_point, 1.0f / distance),
+            class_->max_speed * slow);
+        moving = true;
+        break;
+    }
+
+    case nav_mode::approach: {
+        if (!nav_.target) {
+            nav_ = {};
+            break;
+        }
+
+        const Vector3 to_target = Vector3Subtract(
+            nav_.target->aim_point(), position_);
+        const float distance = Vector3Length(to_target);
+        const float stop_distance = (class_->length
+            + nav_.target->ship_class().length) * 0.5f;
+        if (distance <= stop_distance) {
+            nav_ = {};
+            break;
+        }
+
+        const float slow = Clamp(
+            (distance - stop_distance) / (class_->length * kSlowRangeScale),
+            0.05f, 1.0f);
+        desired = Vector3Scale(
+            Vector3Scale(to_target, 1.0f / distance),
+            class_->max_speed * slow);
+        moving = true;
+        break;
+    }
+
+    case nav_mode::orbit: {
+        if (!nav_.target) {
+            nav_ = {};
+            break;
+        }
+
+        const Vector3 radial = Vector3Subtract(
+            position_, nav_.target->aim_point());
+        const float distance = Vector3Length(radial);
+        Vector3 direction { 1.0f, 0.0f, 0.0f };
+        if (distance > kNavMinSpeed) {
+            const Vector3 outward = Vector3Scale(radial, 1.0f / distance);
+            Vector3 tangent = Vector3CrossProduct(
+                Vector3 { 0.0f, 1.0f, 0.0f }, outward);
+            if (Vector3Length(tangent) < kNavMinSpeed) {
+                tangent = Vector3CrossProduct(
+                    outward, Vector3 { 0.0f, 0.0f, 1.0f });
+            }
+            tangent = Vector3Normalize(tangent);
+
+            const float correction = Clamp(
+                (nav_.range - distance) / (nav_.range * 0.5f), -1.5f, 1.5f);
+            direction = Vector3Normalize(Vector3Add(
+                tangent, Vector3Scale(outward, correction)));
+        }
+
+        desired = Vector3Scale(direction, class_->max_speed);
+        moving = true;
+        break;
+    }
+
+    case nav_mode::keep_range: {
+        if (!nav_.target) {
+            nav_ = {};
+            break;
+        }
+
+        const Vector3 radial = Vector3Subtract(
+            position_, nav_.target->aim_point());
+        const float distance = Vector3Length(radial);
+        const float error = distance - nav_.range;
+        if (fabsf(error) <= nav_.range * 0.05f) {
+            break;
+        }
+
+        Vector3 direction = distance > kNavMinSpeed
+            ? Vector3Scale(radial, 1.0f / distance)
+            : Vector3 { 1.0f, 0.0f, 0.0f };
+        if (error > 0.0f) {
+            direction = Vector3Negate(direction);
+        }
+
+        const float slow = Clamp(
+            fabsf(error) / (nav_.range * 0.5f), 0.15f, 1.0f);
+        desired = Vector3Scale(direction, class_->max_speed * slow);
+        moving = true;
+        break;
+    }
+    }
+
+    if (!moving) {
+        desired = {};
+    }
+
+    const Vector3 delta = Vector3Subtract(desired, velocity_);
+    const float step = class_->acceleration * dt;
+    const float delta_length = Vector3Length(delta);
+    if (delta_length <= step) {
+        velocity_ = desired;
+    } else {
+        velocity_ = Vector3Add(
+            velocity_, Vector3Scale(delta, step / delta_length));
+    }
+
+    if (Vector3Length(velocity_) > kNavMinSpeed) {
+        const float target_yaw = atan2f(-velocity_.x, -velocity_.z) * RAD2DEG;
+        align_yaw_to(target_yaw, class_->turn_rate_deg, dt);
+    }
+
+    set_position(Vector3Add(position_, Vector3Scale(velocity_, dt)));
+}
+
 Vector3 ship::aim_point() const {
     return Vector3Add(position_, Vector3 { 0.0f, class_->length * 0.03f, 0.0f });
 }
@@ -127,6 +327,8 @@ void ship::update(float dt) {
     if (hull_) {
         hull_->update(dt);
     }
+
+    update_navigation(dt);
 
     capacitor_ = fminf(capacitor_ + class_->capacitor_recharge * dt,
                        class_->capacitor);

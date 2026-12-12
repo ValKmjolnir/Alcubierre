@@ -24,6 +24,7 @@ std::vector<ship_class_def> build_catalog() {
                 { { 0.54f, -0.54f, -4.81f }, kForward, kDown, weapon_size::small, 180.0f, 0.0f, 70.0f },
             },
             400.0f, 12.0f,
+            36.0f, 40.0f, 60.0f,
         },
         {
             "titan_blockout", "Titan", ship_size::titan, 1000.0f,
@@ -45,6 +46,7 @@ std::vector<ship_class_def> build_catalog() {
                 { { 35.0f, 18.0f, 250.0f }, kForward, kUp, weapon_size::small, 180.0f, -10.0f, 75.0f },
             },
             6500.0f, 85.0f,
+            10.0f, 4.0f, 6.0f,
         },
     };
 }

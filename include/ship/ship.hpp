@@ -13,6 +13,22 @@
 
 class mesh_renderer;
 class weapon_mount;
+class ship;
+
+enum class nav_mode {
+    idle,
+    fly_to,
+    approach,
+    orbit,
+    keep_range
+};
+
+struct nav_command {
+    nav_mode mode = nav_mode::idle;
+    Vector3 point {};
+    const ship* target = nullptr;
+    float range = 0.0f;
+};
 
 // Runtime hull: a ship class definition, current durability and the weapons
 // actually fitted to its hardpoints.
@@ -40,6 +56,18 @@ public:
     void translate(const Vector3& delta) override;
     void set_yaw_deg(float yaw_deg);
     bool align_yaw_to(float target_yaw_deg, float max_turn_deg_per_sec, float dt);
+
+    void order_fly_to(const Vector3& point);
+    void order_approach(const ship& target);
+    void order_orbit(const ship& target);
+    void order_keep_at_range(const ship& target);
+    void order_align_to(const ship& target);
+    void order_stop();
+    void halt_navigation();
+
+    nav_mode navigation_mode() const { return nav_.mode; }
+    const nav_command& navigation() const { return nav_; }
+    Vector3 velocity() const { return velocity_; }
 
     void aim_at(const Vector3& world_point);
     void aim_at(ship& target);
@@ -94,6 +122,7 @@ private:
 
     int lock_index(const ship* target) const;
     void remove_dead_locks();
+    void update_navigation(float dt);
     void draw_hull(const camera_3d& cam, int window_height) const;
     void draw_death(const camera_3d& cam, int window_height) const;
 
@@ -101,6 +130,8 @@ private:
     const ship_class_def* class_;
     Vector3 position_;
     float yaw_deg_;
+    Vector3 velocity_ {};
+    nav_command nav_;
     ship_durability health_;
     std::unique_ptr<object> hull_;
     shield_bubble shield_;

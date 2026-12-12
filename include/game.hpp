@@ -11,6 +11,7 @@
 #include "rendering/warp_tunnel.hpp"
 #include "rendering/grid.hpp"
 #include "ui/anchor_menu.hpp"
+#include "ui/ship_menu.hpp"
 #include "ui/menu.hpp"
 #include "ui/debug_window.hpp"
 #include "ui/grid_toggle.hpp"
@@ -62,6 +63,7 @@ private:
     warp_status warp_status_;
     ship_brackets brackets_;
     anchor_menu anchor_menu_;
+    ship_menu ship_menu_;
     star_map map_;
     mouse_cursor cursor_;
     input_manager input_;
@@ -72,6 +74,7 @@ private:
     ship* player_ship_ = nullptr;
     std::vector<ship*> hostiles_;
     ship* target_ship_ = nullptr;
+    ship* menu_ship_ = nullptr;
     const warp_anchor* active_anchor_ = nullptr;
     float respawn_delay_ = -1.0f;
     warp_driver warp_;
@@ -86,6 +89,8 @@ private:
     bool pick_armed_ = false;
     bool grid_press_armed_ = false;
     bool list_press_armed_ = false;
+    double last_pick_time_ = -1.0;
+    Vector2 last_pick_position_ {};
 
 public:
     game();
@@ -106,6 +111,9 @@ private:
     void render();
     void update_target_lock();
     void handle_warp_jump();
+    ship* raycast_ship(const Ray& ray, const std::vector<ship*>& candidates) const;
+    void issue_double_click_order();
+    void close_ship_menu();
     void select_target_at_mouse();
     void set_target(ship* target);
     void clear_target();
