@@ -65,6 +65,22 @@ bool anchor_menu::visible() const {
     return visible_;
 }
 
+bool anchor_menu::on_escape() {
+    if (!visible_) {
+        return false;
+    }
+    close();
+    return true;
+}
+
+bool anchor_menu::on_right_click() {
+    if (!visible_) {
+        return false;
+    }
+    close();
+    return true;
+}
+
 anchor_action anchor_menu::update() {
     if (!visible_) {
         return anchor_action::none;

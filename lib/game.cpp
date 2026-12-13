@@ -16,6 +16,9 @@ namespace {
 
 constexpr bool kShowExitCorridor = true;
 constexpr float kPlayerRespawnSeconds = 2.5f;
+// A hitch must never let navigation, lock timers or weapon cycles integrate a
+// whole second in one step.
+constexpr float kMaxFrameTime = 1.0f / 30.0f;
 
 std::unique_ptr<game_scene> make_scene(scene_id id) {
     return std::make_unique<grid_scene>(
@@ -192,6 +195,15 @@ void game::setup_ui() {
         button_operation::SET_TRUE,
         "exit game",
         &game_config::set_should_exit);
+
+    // Bottom-to-top: ESC closes the map first, then the popups, then settings.
+    modals_.add(menu_);
+    modals_.add(debug_window_);
+    modals_.add(target_list_);
+    modals_.add(weapon_rack_);
+    modals_.add(ship_menu_);
+    modals_.add(anchor_menu_);
+    modals_.add(map_);
 }
 
 void game::setup_post_processing() {
@@ -211,25 +223,15 @@ void game::setup_post_processing() {
 // ============================================================================
 
 game::mouse_routing game::route_mouse() const {
-    const bool menu_open = menu_.get_show_menu();
-    const bool debug_owns = debug_window_.captures_mouse();
-    const bool anchor_open = anchor_menu_.visible();
-    const bool ship_open = ship_menu_.visible();
-    const bool list_owns = target_list_.captures_mouse();
-    const bool rack_owns = weapon_rack_.captures_mouse(
-        status_.bounds(), target_status_.bounds(), player_ship_);
+    const bool pointer_blocked = modals_.pointer_blocked();
     const bool warp_active = warp_.active();
-    const bool map_open = map_.visible();
 
     mouse_routing routing;
-    routing.menu_input = !debug_owns && !map_open;
-    routing.camera_orbit = !menu_open && !debug_owns && !anchor_open && !ship_open
-        && !list_owns && !rack_owns && !map_open;
-    routing.world_pick = !menu_open && !debug_owns && !anchor_open && !ship_open
-        && !list_owns && !rack_owns && !warp_active && !map_open;
+    routing.menu_input = !modals_.settings_input_blocked();
+    routing.camera_orbit = !pointer_blocked;
+    routing.world_pick = !pointer_blocked && !warp_active;
     routing.grid_button = routing.world_pick;
-    routing.anchor_menu = !menu_open && !debug_owns && !anchor_open && !ship_open
-        && !list_owns && !rack_owns && !warp_active && !map_open;
+    routing.anchor_menu = routing.world_pick;
     return routing;
 }
 
@@ -237,13 +239,7 @@ void game::handle_input(float dt) {
     auto& config = game_config::singleton();
 
     if (IsKeyPressed(KEY_ESCAPE)) {
-        if (map_.visible()) {
-            map_.close();
-        } else if (anchor_menu_.visible()) {
-            anchor_menu_.close();
-        } else if (ship_menu_.visible()) {
-            close_ship_menu();
-        } else {
+        if (!modals_.escape()) {
             menu_.set_show_menu(!menu_.get_show_menu());
         }
     }
@@ -285,6 +281,8 @@ void game::handle_input(float dt) {
     target_list_.set_visible(config.get_enable_target_list());
 
     input_.hide_mouse();
+    weapon_rack_.set_layout(status_.bounds(), target_status_.bounds(),
+                            player_ship_);
 
     if (map_.visible()) {
         map_.update_input(window_.width(), window_.height());
@@ -312,13 +310,9 @@ void game::handle_input(float dt) {
     } else {
         const mouse_routing routing = route_mouse();
 
-        if (IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
+        if (IsMouseButtonPressed(MOUSE_RIGHT_BUTTON) && !modals_.right_click()) {
             const Vector2 mouse = GetMousePosition();
-            if (anchor_menu_.visible()) {
-                anchor_menu_.close();
-            } else if (ship_menu_.visible()) {
-                close_ship_menu();
-            } else if (routing.anchor_menu && active_scene_) {
+            if (routing.anchor_menu && active_scene_) {
                 active_anchor_ = nullptr;
                 const Ray ray = GetScreenToWorldRayEx(
                     mouse, camera_.get_camera(), window_.width(),
@@ -953,7 +947,7 @@ void game::run() {
     while (!game_config::singleton().get_should_exit() && !WindowShouldClose()) {
         window_.begin_drawing();
 
-        float dt = GetFrameTime();
+        const float dt = fminf(GetFrameTime(), kMaxFrameTime);
         handle_input(dt);
         update(dt);
         render();

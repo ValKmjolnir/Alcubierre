@@ -54,6 +54,7 @@ set(SOURCES
     lib/ui/widget/slider.cpp
     lib/ui/widget/textbox.cpp
     lib/ui/ui_window.cpp
+    lib/ui/modal_stack.cpp
     lib/ui/debug_window.cpp
     lib/ui/grid_toggle.cpp
     lib/ui/location_tag.cpp

@@ -6,18 +6,21 @@
 #include <vector>
 
 #include "scenes/map_marker.hpp"
+#include "ui/modal_stack.hpp"
 
 // Full-screen two-level star map. Wheel zoom is continuous: the local grid
 // detail fades out as the schematic system view fades in. The map is read-only
 // and freezes the simulation while it is open.
-class star_map {
+class star_map: public modal_layer {
 public:
     star_map();
 
     void open(const std::vector<map_marker>& markers, const Vector3& focus,
               const char* system_name, const char* site_name);
     void close();
-    bool visible() const { return visible_; }
+    bool visible() const override { return visible_; }
+    bool blocks_settings_input() const override { return visible_; }
+    bool on_escape() override;
 
     void update_input(int width, int height);
     void draw(int width, int height) const;

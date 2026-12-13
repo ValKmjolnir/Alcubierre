@@ -1,10 +1,11 @@
 #pragma once
 
+#include "ui/modal_stack.hpp"
 #include "ui/ui_window.hpp"
 
 class game_window;
 
-class menu {
+class menu: public modal_layer {
 private:
     game_window& window;
     ui_window panel;
@@ -59,4 +60,7 @@ public:
     void draw(bool accept_input = true);
     void set_show_menu(bool flag);
     bool get_show_menu() const { return show_menu_; }
+
+    bool visible() const override { return show_menu_; }
+    bool on_escape() override;
 };

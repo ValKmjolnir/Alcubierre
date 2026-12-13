@@ -180,19 +180,24 @@ void draw_tooltip(const weapon_mount& mount, const Rectangle& tile, Color accent
 }
 
 bool weapon_rack::contains(const Rectangle& status_bounds, const Rectangle& avoid,
-                           const ship* player, int x, int y) const {
-    if (!player) {
-        return false;
-    }
+                           int x, int y) const {
     return in_grid(status_bounds, choose_metrics(status_bounds, avoid),
                    Vector2 { float(x), float(y) });
 }
 
-bool weapon_rack::captures_mouse(const Rectangle& status_bounds,
-                                 const Rectangle& avoid,
-                                 const ship* player) const {
+void weapon_rack::set_layout(const Rectangle& status_bounds,
+                             const Rectangle& avoid, const ship* player) {
+    layout_status_ = status_bounds;
+    layout_avoid_ = avoid;
+    layout_player_ = player;
+}
+
+bool weapon_rack::captures_pointer() const {
+    if (!layout_player_) {
+        return false;
+    }
     const Vector2 mouse = GetMousePosition();
-    return contains(status_bounds, avoid, player, int(mouse.x), int(mouse.y));
+    return contains(layout_status_, layout_avoid_, int(mouse.x), int(mouse.y));
 }
 
 void weapon_rack::update(ship& player, const Rectangle& status_bounds,

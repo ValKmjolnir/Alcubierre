@@ -99,3 +99,11 @@ void menu::set_show_menu(bool flag) {
         panel.cancel_input();
     }
 }
+
+bool menu::on_escape() {
+    if (!show_menu_) {
+        return false;
+    }
+    set_show_menu(false);
+    return true;
+}

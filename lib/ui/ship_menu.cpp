@@ -70,6 +70,22 @@ bool ship_menu::visible() const {
     return visible_;
 }
 
+bool ship_menu::on_escape() {
+    if (!visible_) {
+        return false;
+    }
+    close();
+    return true;
+}
+
+bool ship_menu::on_right_click() {
+    if (!visible_) {
+        return false;
+    }
+    close();
+    return true;
+}
+
 ship_action ship_menu::update() {
     if (!visible_) {
         return ship_action::none;

@@ -140,6 +140,14 @@ void star_map::close() {
     press_marker_ = -1;
 }
 
+bool star_map::on_escape() {
+    if (!visible_) {
+        return false;
+    }
+    close();
+    return true;
+}
+
 bool star_map::system_view() const {
     return scale_ < kSystemThreshold;
 }

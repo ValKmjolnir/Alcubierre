@@ -17,6 +17,7 @@
 #include "ui/debug_window.hpp"
 #include "ui/grid_toggle.hpp"
 #include "ui/location_tag.hpp"
+#include "ui/modal_stack.hpp"
 #include "ui/mouse_cursor.hpp"
 #include "ui/ship_brackets.hpp"
 #include "ui/ship_status.hpp"
@@ -69,6 +70,7 @@ private:
     star_map map_;
     mouse_cursor cursor_;
     input_manager input_;
+    modal_stack modals_;
     ambient_light ambient_;
 
     bool started_ = false;
