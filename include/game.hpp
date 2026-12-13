@@ -11,6 +11,7 @@
 #include "rendering/warp_tunnel.hpp"
 #include "rendering/grid.hpp"
 #include "ui/anchor_menu.hpp"
+#include "ui/combat_broadcast.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/menu.hpp"
 #include "ui/debug_window.hpp"
@@ -56,6 +57,7 @@ private:
     ship_status status_;
     grid_toggle grid_button_;
     location_tag location_tag_;
+    combat_broadcast broadcast_;
     target_marker marker_;
     target_status target_status_;
     target_list target_list_;

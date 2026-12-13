@@ -176,6 +176,14 @@ float weapon_mount::effective_repair() const {
     return def_->repair_amount * (overloaded_ ? kOverloadDamageScale : 1.0f);
 }
 
+void weapon_mount::report_hit(const combat_damage_roll& roll) const {
+    if (!owner_ || !target_ship_) {
+        return;
+    }
+    combat_feed::singleton().report(
+        combat_hit { owner_, target_ship_, def_, roll.damage, roll.quality });
+}
+
 Vector3 weapon_mount::muzzle_position(int barrel) const {
     const Vector3 center = barrel_offsets_[barrel];
     const Vector3 local = Vector3Add(center, Vector3 { 0.0f, 0.0f, -def_->barrel_length * 0.5f });
@@ -317,13 +325,15 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                     }
                     Vector3 shield_point;
                     const bool has_muzzle = !barrel_offsets_.empty();
+                    const combat_damage_roll roll = roll_combat_damage(effective_damage());
                     if (has_muzzle
                         && target_ship_->shield_impact(
                             muzzle_position(0), target_, shield_point)) {
-                        target_ship_->take_damage(effective_damage(), shield_point);
+                        target_ship_->take_damage(roll.damage, shield_point);
                     } else {
-                        target_ship_->take_damage(effective_damage());
+                        target_ship_->take_damage(roll.damage);
                     }
+                    report_hit(roll);
                     beam_damage_timer_ += effective_cooldown();
                     cycled = true;
                 }
@@ -345,7 +355,9 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
 
             Vector3 shield_point;
             if (target_ship_->shield_impact(previous, shot->position(), shield_point)) {
-                target_ship_->take_damage(effective_damage(), shield_point);
+                const combat_damage_roll roll = roll_combat_damage(effective_damage());
+                target_ship_->take_damage(roll.damage, shield_point);
+                report_hit(roll);
                 shot->set_active(false);
                 impact_point_ = shield_point;
                 impact_time_ = 0.0f;
@@ -353,7 +365,9 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             }
 
             if (target_ship_->blocks_line(previous, shot->position())) {
-                target_ship_->take_damage(effective_damage(), previous);
+                const combat_damage_roll roll = roll_combat_damage(effective_damage());
+                target_ship_->take_damage(roll.damage, previous);
+                report_hit(roll);
                 shot->set_active(false);
                 impact_point_ = previous;
                 impact_time_ = 0.0f;

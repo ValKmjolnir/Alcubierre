@@ -2,11 +2,13 @@
 #include <raymath.h>
 
 #include <cmath>
+#include <ctime>
 
 #include "game.hpp"
 #include "utils/game_config.hpp"
 #include "utils/units.hpp"
 #include "scenes/grid_scene.hpp"
+#include "combat/combat_feed.hpp"
 #include "combat/warp_timing.hpp"
 #include "ship/ship.hpp"
 
@@ -44,6 +46,7 @@ game::game()
     , input_()
 {
     game_config::singleton().set_max_fps(80);
+    SetRandomSeed(static_cast<unsigned int>(time(nullptr)));
 
     Image icon = LoadImage("assets/logo/icon.png");
     SetWindowIcon(icon);
@@ -94,6 +97,8 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
 
     player_ship_ = active_scene_->player();
     hostiles_ = active_scene_->hostiles();
+    combat_feed::singleton().clear();
+    combat_feed::singleton().set_player(player_ship_);
     active_anchor_ = nullptr;
     respawn_delay_ = -1.0f;
     clear_target();
@@ -641,6 +646,7 @@ void game::update(float dt) {
     camera_.update(dt, route_mouse().camera_orbit);
     lighting_system::instance().set_view_position(camera_.position());
     active_scene_->update(dt);
+    combat_feed::singleton().update(dt);
 
     auto& warp = window_.get_warp_renderer();
     warp.set_view_direction(camera_.forward());
@@ -878,6 +884,8 @@ void game::render() {
                        active_scene_->site_name());
 
     if (!warp_active) {
+        broadcast_.draw(window_.width(), window_.height(),
+                        combat_feed::singleton());
         brackets_.draw(camera_, window_.width(), window_.height(),
                        active_scene_->ships(), target_ship_, player_ship_);
 

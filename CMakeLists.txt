@@ -37,6 +37,7 @@ set(SOURCES
     lib/object/gate_object.cpp
     lib/object/asteroid_field.cpp
     lib/combat/weapon_def.cpp
+    lib/combat/combat_feed.cpp
     lib/combat/weapon_mount.cpp
     lib/combat/target_lock.cpp
     lib/combat/warp_driver.cpp
@@ -56,6 +57,7 @@ set(SOURCES
     lib/ui/debug_window.cpp
     lib/ui/grid_toggle.cpp
     lib/ui/location_tag.cpp
+    lib/ui/combat_broadcast.cpp
     lib/ui/lock_badge.cpp
     lib/ui/mouse_cursor.cpp
     lib/ui/ship_brackets.cpp

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "camera.hpp"
+#include "combat/combat_feed.hpp"
 #include "combat/weapon_def.hpp"
 #include "ship/ship_class.hpp"
 
@@ -54,6 +55,7 @@ private:
     float effective_damage() const;
     float effective_cooldown() const;
     float effective_repair() const;
+    void report_hit(const combat_damage_roll& roll) const;
 
     const weapon_def* def_;
     const hardpoint_def* slot_;
