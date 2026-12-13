@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "object/model_object.hpp"
 #include "rendering/mesh_renderer.hpp"
 
 namespace {
@@ -39,7 +40,8 @@ const station_meshes& cached_station_meshes() {
 }
 
 station_object::station_object(mesh_renderer& renderer, const Vector3& position,
-                               float yaw_deg)
+                               float yaw_deg, const char* model_path,
+                               float model_length)
     : renderer_(&renderer)
     , position_(position)
     , yaw_deg_(yaw_deg)
@@ -47,25 +49,41 @@ station_object::station_object(mesh_renderer& renderer, const Vector3& position,
     , core_(&cached_station_meshes().core)
     , arm_x_(&cached_station_meshes().arm_x)
     , arm_z_(&cached_station_meshes().arm_z)
-    , module_(&cached_station_meshes().module) {}
+    , module_(&cached_station_meshes().module) {
+    if (model_path && model_length > 0.0f) {
+        model_ = std::make_unique<model_object>(
+            renderer, model_path, model_length, position, yaw_deg);
+    }
+}
 
 station_object::~station_object() = default;
 
 void station_object::translate(const Vector3& delta) {
     position_ = Vector3Add(position_, delta);
+    if (model_ && model_->loaded()) {
+        model_->translate(delta);
+    }
 }
 
 void station_object::set_preview_scale(float scale) {
     preview_scale_ = Clamp(scale, 0.0f, 1.0f);
+    if (model_) {
+        model_->set_preview_scale(scale);
+    }
 }
 
 void station_object::draw(const camera_3d& camera, int window_height) const {
-    (void)camera;
-    (void)window_height;
-
     if (preview_scale_ <= 0.001f) {
         return;
     }
+
+    if (model_ && model_->loaded()) {
+        model_->draw(camera, window_height);
+        return;
+    }
+
+    (void)camera;
+    (void)window_height;
 
     Matrix base = MatrixScale(preview_scale_, preview_scale_, preview_scale_);
     base = MatrixMultiply(base, MatrixRotateY(yaw_deg_ * DEG2RAD));
@@ -92,6 +110,10 @@ void station_object::draw(const camera_3d& camera, int window_height) const {
 }
 
 bool station_object::blocks_line(const Vector3& from, const Vector3& to) const {
+    if (model_ && model_->loaded()) {
+        return model_->blocks_line(from, to);
+    }
+
     const Vector3 delta = Vector3Subtract(to, from);
     const float length = Vector3Length(delta);
     if (length < 1e-5f) {

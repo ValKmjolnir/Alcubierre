@@ -66,7 +66,9 @@ void grid_scene::build(mesh_renderer& renderer) {
             break;
         }
         case grid_object_kind::station:
-            objects_.add<station_object>(renderer, spec.position, spec.yaw_deg);
+            objects_.add<station_object>(
+                renderer, spec.position, spec.yaw_deg, spec.model,
+                spec.model_length);
             break;
         case grid_object_kind::gate:
             objects_.add<gate_object>(renderer, spec.position, spec.yaw_deg);

@@ -4,7 +4,7 @@
 
 class ship;
 
-// EVE-style module rack to the right of the hull status bar: a fixed 3x4 grid
+// Module rack to the right of the hull status bar: a fixed 3x4 grid
 // of square tiles. Left click toggles online/offline, right click toggles
 // overload. Tiles carry a heat strip (bottom) and a damage strip (top right).
 // The grid shrinks its tiles when the window is too narrow to fit them between

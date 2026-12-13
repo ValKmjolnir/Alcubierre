@@ -3,15 +3,19 @@
 #include <raylib.h>
 #include <raymath.h>
 
+#include <memory>
+
 #include "object/object.hpp"
 
 class mesh_renderer;
 class camera_3d;
+class model_object;
 
 class station_object: public object {
 public:
     station_object(mesh_renderer& renderer, const Vector3& position,
-                   float yaw_deg = 0.0f);
+                   float yaw_deg = 0.0f, const char* model_path = nullptr,
+                   float model_length = 0.0f);
     ~station_object() override;
 
     station_object(const station_object&) = delete;
@@ -27,6 +31,8 @@ private:
     Vector3 position_;
     float yaw_deg_;
     float preview_scale_ = 1.0f;
+
+    std::unique_ptr<model_object> model_;
 
     const Mesh* ring_;
     const Mesh* core_;

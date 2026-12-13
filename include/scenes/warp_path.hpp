@@ -15,4 +15,4 @@ constexpr float kWarpSystemDistanceLy = 4.2f;
 constexpr float kWarpSystemDistance = kWarpSystemDistanceLy * kWarpUnitsPerLy;
 constexpr float kWarpCorridorDistance = 20000.0f;
 constexpr float kWarpArrivalDistance = 1200.0f;
-constexpr float kWarpStationYawDeg = 20.0f;
+constexpr float kWarpStationYawDeg = 150.0f;

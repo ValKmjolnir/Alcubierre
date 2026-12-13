@@ -2,7 +2,7 @@
 
 class combat_feed;
 
-// EVE-style combat message stack: centred along the top edge, oldest at the
+// Combat message stack: centred along the top edge, oldest at the
 // top and newest at the bottom, fading out before removal.
 class combat_broadcast {
 public:

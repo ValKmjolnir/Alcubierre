@@ -2,7 +2,7 @@
 
 #include <raylib.h>
 
-// EVE-style jump indicator: a centred "WARP DRIVE ACTIVE" line above the HUD
+// Jump indicator: a centred "WARP DRIVE ACTIVE" line above the HUD
 // area with a thin progress bar for the current spool.
 class warp_status {
 public:

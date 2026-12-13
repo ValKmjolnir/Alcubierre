@@ -20,7 +20,7 @@ struct combat_damage_roll {
     hit_quality quality = hit_quality::normal;
 };
 
-// EVE-style damage roll: 0.5x-1.5x for most shots, with a 1% chance of a 3x
+// Damage roll: 0.5x-1.5x for most shots, with a 1% chance of a 3x
 // wrecking blow. The returned damage already includes the multiplier.
 combat_damage_roll roll_combat_damage(float base_damage);
 
