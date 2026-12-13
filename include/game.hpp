@@ -81,6 +81,7 @@ private:
     ship* menu_ship_ = nullptr;
     const warp_anchor* active_anchor_ = nullptr;
     float respawn_delay_ = -1.0f;
+    double simulation_accumulator_ = 0.0;
     warp_driver warp_;
     Vector3 star_turn_from_ {};
     Vector3 star_turn_to_ {};
@@ -112,6 +113,8 @@ private:
 
     void handle_input(float dt);
     void update(float dt);
+    void simulate(float dt);
+    void present(float dt);
     void render();
     void update_target_lock();
     void handle_warp_jump();

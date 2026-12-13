@@ -19,6 +19,10 @@ constexpr float kPlayerRespawnSeconds = 2.5f;
 // A hitch must never let navigation, lock timers or weapon cycles integrate a
 // whole second in one step.
 constexpr float kMaxFrameTime = 1.0f / 30.0f;
+// Gameplay runs on a fixed step so those timers do not drift with the render
+// frame rate; rendering and UI stay on the frame clock.
+constexpr float kSimulationStep = 1.0f / 60.0f;
+constexpr int kMaxSimulationSteps = 2;
 
 std::unique_ptr<game_scene> make_scene(scene_id id) {
     return std::make_unique<grid_scene>(
@@ -89,6 +93,7 @@ void game::enter_scene(std::unique_ptr<game_scene> next) {
 
 void game::adopt_scene(std::unique_ptr<game_scene> next) {
     warp_.reset();
+    simulation_accumulator_ = 0.0;
     star_turn_active_ = false;
     star_turn_from_ = {};
     star_turn_to_ = {};
@@ -525,9 +530,26 @@ void game::update(float dt) {
     }
 
     if (map_.visible()) {
+        simulation_accumulator_ = 0.0;
         return;
     }
 
+    simulation_accumulator_ += dt;
+    int steps = 0;
+    while (simulation_accumulator_ >= kSimulationStep
+           && steps < kMaxSimulationSteps) {
+        simulate(kSimulationStep);
+        simulation_accumulator_ -= kSimulationStep;
+        steps++;
+    }
+    if (steps == kMaxSimulationSteps) {
+        simulation_accumulator_ = 0.0;
+    }
+
+    present(dt);
+}
+
+void game::simulate(float dt) {
     if (player_ship_ && player_ship_->destroyed()) {
         close_ship_menu();
         if (respawn_delay_ < 0.0f) {
@@ -596,13 +618,16 @@ void game::update(float dt) {
         }
     }
 
+    update_target_lock();
+    active_scene_->update(dt);
+}
+
+void game::present(float dt) {
     if (player_ship_) {
         camera_.set_target(player_ship_->position());
         status_.update(dt, player_ship_->health(), player_ship_->max_health(),
                        player_ship_->capacitor(), player_ship_->capacitor_max());
     }
-
-    update_target_lock();
 
     if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()
         && !ship_menu_.visible()) {
@@ -638,7 +663,6 @@ void game::update(float dt) {
 
     camera_.update(dt, route_mouse().camera_orbit);
     lighting_system::instance().set_view_position(camera_.position());
-    active_scene_->update(dt);
     combat_feed::singleton().update(dt);
 
     auto& warp = window_.get_warp_renderer();
