@@ -507,9 +507,8 @@ void game::handle_input(float dt) {
 
 void game::update(float dt) {
     auto& config = game_config::singleton();
-    auto& frame_graph = window_.get_frame_graph();
-    frame_graph.set_enable("bloom", config.get_enable_bloom());
-    frame_graph.set_enable("fxaa", config.get_enable_fxaa());
+    window_.set_bloom_enabled(config.get_enable_bloom());
+    window_.set_fxaa_enabled(config.get_enable_fxaa());
 
     if (!started_) {
         if (player_ship_) {
@@ -794,7 +793,7 @@ void game::render() {
     using clock = std::chrono::high_resolution_clock;
 
     bool show_hud = game_config::singleton().get_enable_debug_hud();
-    window_.get_frame_graph().set_timing_enabled(show_hud);
+    window_.set_pass_timings_enabled(show_hud);
 
     if (map_.visible()) {
         map_.draw(window_.width(), window_.height());
@@ -928,7 +927,7 @@ void game::render() {
         Vector3 vel = window_.get_warp_renderer().get_velocity();
         float beta = Vector3Length(vel);
 
-        auto timings = window_.get_frame_graph().get_pass_timings();
+        auto timings = window_.pass_timings();
         timings["scene"] = scene_ms;
         debug_window_.update(beta, camera_.forward(), timings);
         debug_window_.draw();

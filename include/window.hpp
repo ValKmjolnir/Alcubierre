@@ -11,6 +11,8 @@
 #include "rendering/mesh_renderer.hpp"
 
 #include <memory>
+#include <string>
+#include <unordered_map>
 
 class game_window: public mesh_renderer {
 private:
@@ -47,6 +49,9 @@ private:
     bool cube_mesh_ready_ = false;
 
     frame_graph frame_graph_;
+    warp_renderer* warp_pass_ = nullptr;
+    bloom* bloom_pass_ = nullptr;
+    fxaa_renderer* fxaa_pass_ = nullptr;
 
     void init_frame_graph();
     void unload_frame_graph();
@@ -86,7 +91,11 @@ public:
 
     void apply();
 
-    frame_graph& get_frame_graph() { return frame_graph_; }
+    void set_bloom_enabled(bool enabled);
+    void set_fxaa_enabled(bool enabled);
+    void set_pass_timings_enabled(bool enabled);
+    const std::unordered_map<std::string, double>& pass_timings() const;
+
     warp_renderer& get_warp_renderer();
     bloom& get_bloom_renderer();
 

@@ -31,9 +31,9 @@ game_window::~game_window() {
 
 void game_window::init_frame_graph() {
     frame_graph_.add_pass<downsample_renderer>("downsample");
-    frame_graph_.add_pass<warp_renderer>("warp");
-    frame_graph_.add_pass<bloom>("bloom");
-    frame_graph_.add_pass<fxaa_renderer>("fxaa");
+    warp_pass_ = &frame_graph_.add_pass<warp_renderer>("warp");
+    bloom_pass_ = &frame_graph_.add_pass<bloom>("bloom");
+    fxaa_pass_ = &frame_graph_.add_pass<fxaa_renderer>("fxaa");
 
     frame_graph_.load();
 }
@@ -252,9 +252,25 @@ void game_window::unload_lit_shader() {
 }
 
 warp_renderer& game_window::get_warp_renderer() {
-    return frame_graph_.get_pass<warp_renderer>("warp");
+    return *warp_pass_;
 }
 
 bloom& game_window::get_bloom_renderer() {
-    return frame_graph_.get_pass<bloom>("bloom");
+    return *bloom_pass_;
+}
+
+void game_window::set_bloom_enabled(bool enabled) {
+    bloom_pass_->set_enabled(enabled);
+}
+
+void game_window::set_fxaa_enabled(bool enabled) {
+    fxaa_pass_->set_enabled(enabled);
+}
+
+void game_window::set_pass_timings_enabled(bool enabled) {
+    frame_graph_.set_timing_enabled(enabled);
+}
+
+const std::unordered_map<std::string, double>& game_window::pass_timings() const {
+    return frame_graph_.get_pass_timings();
 }
