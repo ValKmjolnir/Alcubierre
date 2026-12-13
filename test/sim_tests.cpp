@@ -1,0 +1,198 @@
+#include <raylib.h>
+#include <raymath.h>
+
+#include "test_check.hpp"
+
+#include "combat/combat_feed.hpp"
+#include "combat/target_lock.hpp"
+#include "combat/weapon_def.hpp"
+#include "combat/weapon_mount.hpp"
+#include "object/effect_visuals.hpp"
+#include "rendering/mesh_renderer.hpp"
+#include "ship/ship.hpp"
+#include "ship/ship_class.hpp"
+#include "utils/shader_manager.hpp"
+
+namespace {
+
+constexpr float kStep = 1.0f / 60.0f;
+
+struct null_renderer: mesh_renderer {
+    void draw_lit_mesh(const Mesh&, const Matrix&, const lit_surface&) override {}
+};
+
+void run_steps(ship& unit, int steps) {
+    for (int i = 0; i < steps; i++) {
+        unit.update(kStep);
+    }
+}
+
+void test_target_lock() {
+    target_lock lock;
+    lock.reset();
+    lock.update(0.4f);
+    check_near(lock.progress(), 0.5f, 0.01f,
+               "target_lock reports half progress at 0.4 s");
+    check(!lock.locked(), "target_lock is not locked before 0.8 s");
+
+    lock.update(0.39f);
+    check(!lock.locked(), "target_lock still open at 0.79 s");
+    lock.update(0.02f);
+    check(lock.locked(), "target_lock completes at 0.8 s");
+    check(lock.progress() == 1.0f, "locked target reports full progress");
+}
+
+void test_navigation(const ship_class_def& cls, null_renderer& renderer) {
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        const Vector3 goal { 100.0f, 0.0f, 0.0f };
+        unit.order_fly_to(goal);
+        run_steps(unit, 600);
+        const float distance = Vector3Distance(unit.position(), goal);
+        check(distance < 5.0f, "fly_to stops on the target point");
+        check(Vector3Length(unit.velocity()) < 0.5f, "fly_to settles at rest");
+    }
+
+    {
+        ship target(renderer, cls, { 100.0f, 0.0f, 0.0f }, 0.0f);
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        unit.order_approach(target);
+        for (int i = 0; i < 600; i++) {
+            unit.update(kStep);
+            target.update(kStep);
+        }
+        const float distance = Vector3Distance(unit.position(), target.aim_point());
+        check(distance > 13.0f && distance < 18.0f,
+              "approach settles at the hull-sum stop distance");
+    }
+
+    {
+        ship target(renderer, cls, { 100.0f, 0.0f, 0.0f }, 0.0f);
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        unit.order_orbit(target);
+        for (int i = 0; i < 900; i++) {
+            unit.update(kStep);
+            target.update(kStep);
+        }
+        const float distance = Vector3Distance(unit.position(), target.aim_point());
+        check(distance > 28.0f && distance < 50.0f,
+              "orbit settles near the 2.5x hull-length radius");
+    }
+
+    {
+        ship target(renderer, cls, { 100.0f, 0.0f, 0.0f }, 0.0f);
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        unit.order_keep_at_range(target);
+        for (int i = 0; i < 600; i++) {
+            unit.update(kStep);
+            target.update(kStep);
+        }
+        const float distance = Vector3Distance(unit.position(), target.aim_point());
+        check(distance > 21.0f && distance < 24.0f,
+              "keep_range holds the 1.5x hull-length radius");
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        unit.order_fly_to({ 100.0f, 0.0f, 0.0f });
+        run_steps(unit, 180);
+        unit.order_stop();
+        run_steps(unit, 120);
+        check(Vector3Length(unit.velocity()) < 0.1f,
+              "order_stop brings the ship to rest");
+    }
+}
+
+void test_capacitor(const ship_class_def& cls, null_renderer& renderer) {
+    ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    const float full = unit.capacitor_max();
+    check(unit.consume_capacitor(100.0f), "capacitor accepts an affordable draw");
+    check_near(unit.capacitor(), full - 100.0f, 0.01f,
+               "capacitor is reduced by the drawn amount");
+    check(!unit.consume_capacitor(full), "capacitor rejects an unaffordable draw");
+    check_near(unit.capacitor(), full - 100.0f, 0.01f,
+               "rejected draw leaves the capacitor unchanged");
+
+    run_steps(unit, 600);
+    check_near(unit.capacitor(), full, 0.01f,
+               "capacitor recharges to its maximum");
+}
+
+void test_weapon_cycle(const ship_class_def& cls, null_renderer& renderer) {
+    ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    ship target(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+
+    const weapon_def* laser = find_weapon("pulse_laser_s");
+    check(laser != nullptr, "pulse laser is in the weapon catalog");
+    if (!laser) {
+        return;
+    }
+    check(owner.install_weapon(0, *laser), "pulse laser fits the first hardpoint");
+
+    weapon_mount* mount = owner.mount_at(0);
+    check(mount != nullptr, "mounted weapon is reachable");
+    if (!mount) {
+        return;
+    }
+    mount->toggle_overload();
+
+    owner.aim_at(target);
+    const float max_shield = target.max_health().shield;
+    for (int i = 0; i < 480; i++) {
+        owner.update(kStep);
+        target.update(kStep);
+    }
+
+    check(owner.is_locked(&target), "outbound lock completes in flight");
+    check(mount->cycling(), "mount reports an active cycle while engaged");
+    check(target.health().shield < max_shield, "beam fire damages the target");
+    check(mount->heat() > 0.02f, "overload accumulates heat per cycle");
+}
+
+void test_damage_roll() {
+    SetRandomSeed(12345);
+    bool all_in_range = true;
+    bool saw_wrecking = false;
+    bool saw_normal = false;
+    for (int i = 0; i < 5000; i++) {
+        const combat_damage_roll roll = roll_combat_damage(100.0f);
+        if (roll.damage < 49.9f || roll.damage > 300.1f) {
+            all_in_range = false;
+        }
+        if (roll.damage > 160.0f) {
+            saw_wrecking = true;
+        }
+        if (roll.damage <= 150.0f) {
+            saw_normal = true;
+        }
+    }
+    check(all_in_range, "damage rolls stay inside 0.5x..3x");
+    check(saw_normal, "damage rolls produce ordinary hits");
+    check(saw_wrecking, "damage rolls occasionally produce wrecking blows");
+}
+
+}
+
+int main() {
+    SetTraceLogLevel(LOG_WARNING);
+    SetConfigFlags(FLAG_WINDOW_HIDDEN);
+    InitWindow(320, 180, "alcubierre tests");
+
+    null_renderer renderer;
+    const ship_class_def* cls = find_ship_class("corvette_glb");
+    check(cls != nullptr, "corvette class is in the catalog");
+
+    test_target_lock();
+    test_damage_roll();
+    if (cls) {
+        test_navigation(*cls, renderer);
+        test_capacitor(*cls, renderer);
+        test_weapon_cycle(*cls, renderer);
+    }
+
+    effect_visuals::unload();
+    shader_manager::instance().unload_all();
+    CloseWindow();
+
+    return test_summary();
+}

@@ -132,6 +132,28 @@ elseif (APPLE)
     )
 endif()
 
+# Simulation checks run in a hidden window; build them explicitly with
+# `cmake --build <dir> --target alcubierre_tests` and run from the build dir.
+set(TEST_SOURCES ${SOURCES})
+list(REMOVE_ITEM TEST_SOURCES lib/main.cpp)
+add_library(alcubierre_test_support STATIC EXCLUDE_FROM_ALL test/test_check.cpp)
+add_executable(alcubierre_tests EXCLUDE_FROM_ALL
+    test/sim_tests.cpp
+    ${TEST_SOURCES}
+)
+target_link_libraries(alcubierre_tests alcubierre_test_support)
+target_link_directories(alcubierre_tests PRIVATE ${RAYLIB_LIB_DIR})
+if (WIN32)
+    target_link_libraries(alcubierre_tests raylib winmm)
+elseif (LINUX)
+    target_link_libraries(alcubierre_tests raylib)
+elseif (APPLE)
+    target_link_libraries(alcubierre_tests raylib)
+endif()
+
+enable_testing()
+add_test(NAME simulation COMMAND alcubierre_tests)
+
 # Copy shaders to build directory
 file(COPY ${CMAKE_SOURCE_DIR}/shaders DESTINATION ${CMAKE_BINARY_DIR})
 file(COPY ${CMAKE_SOURCE_DIR}/assets DESTINATION ${CMAKE_BINARY_DIR})
