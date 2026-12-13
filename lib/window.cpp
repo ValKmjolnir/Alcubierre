@@ -4,6 +4,7 @@
 
 #include "window.hpp"
 #include "lighting_system.hpp"
+#include "object/effect_visuals.hpp"
 #include "utils/material_manager.hpp"
 #include "utils/shader_manager.hpp"
 #include "utils/draw_texture.hpp"
@@ -21,6 +22,7 @@ game_window::game_window(int width, int height, const char* title):
 game_window::~game_window() {
     unload();
 
+    effect_visuals::unload();
     shader_manager::instance().unload_all();
 
     rlDisableBackfaceCulling();

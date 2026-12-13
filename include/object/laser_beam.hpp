@@ -5,6 +5,8 @@
 
 #include "object/object.hpp"
 
+struct beam_visual;
+
 class laser_beam: public object {
 private:
     Vector3 start_;
@@ -20,14 +22,7 @@ private:
     bool pulse_enabled_;
     float pulse_speed_;
     float pulse_scale_;
-
-    // Shader members
-    Shader shader_;
-    bool shader_loaded_;
-    int loc_mvp;
-    int loc_color;
-    int loc_intensity;
-    int loc_pulse;
+    const beam_visual* visual_ = nullptr;
 
 public:
     laser_beam();
@@ -76,11 +71,6 @@ public:
     float pulse_speed() const;
     float pulse_scale() const { return pulse_scale_; }
     void trigger_flash();
-
-    // Shader
-    void load_shader(const char* vs_path, const char* fs_path);
-    void unload_shader();
-    bool is_shader_loaded() const;
 
     // Update and draw
     void update(float dt) override;

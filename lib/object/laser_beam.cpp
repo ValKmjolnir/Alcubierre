@@ -3,8 +3,8 @@
 #include <rlgl.h>
 #include <cmath>
 
+#include "object/effect_visuals.hpp"
 #include "object/laser_beam.hpp"
-#include "utils/shader_manager.hpp"
 
 laser_beam::laser_beam()
     : object()
@@ -21,13 +21,8 @@ laser_beam::laser_beam()
     , pulse_enabled_(false)
     , pulse_speed_(10.0f)
     , pulse_scale_(0.0f)
-    , shader_{ 0 }
-    , shader_loaded_(false)
-    , loc_mvp(-1)
-    , loc_color(-1)
-    , loc_intensity(-1)
-    , loc_pulse(-1)
 {
+    visual_ = &effect_visuals::beam();
 }
 
 laser_beam::laser_beam(const Vector3& start, const Vector3& end, int r, int g, int b, int alpha)
@@ -45,18 +40,11 @@ laser_beam::laser_beam(const Vector3& start, const Vector3& end, int r, int g, i
     , pulse_enabled_(false)
     , pulse_speed_(10.0f)
     , pulse_scale_(0.0f)
-    , shader_{ 0 }
-    , shader_loaded_(false)
-    , loc_mvp(-1)
-    , loc_color(-1)
-    , loc_intensity(-1)
-    , loc_pulse(-1)
 {
+    visual_ = &effect_visuals::beam();
 }
 
-laser_beam::~laser_beam() {
-    unload_shader();
-}
+laser_beam::~laser_beam() = default;
 
 bool laser_beam::is_active() const {
     return active_;
@@ -90,37 +78,6 @@ void laser_beam::set_pulse_speed(float speed) {
     pulse_speed_ = speed;
 }
 
-void laser_beam::load_shader(const char* vs_path, const char* fs_path) {
-    if (shader_loaded_) {
-        unload_shader();
-    }
-
-    auto load_res = shader_manager::instance().load(vs_path, fs_path);
-    shader_ = load_res.shader;
-    shader_loaded_ = load_res.success;
-    if (!shader_loaded_) {
-        TraceLog(LOG_FATAL, "laser_beam: Failed to load shader");
-        return;
-    }
-
-    // Get uniform locations
-    loc_mvp = GetShaderLocation(shader_, "mvp");
-    loc_color = GetShaderLocation(shader_, "color");
-    loc_intensity = GetShaderLocation(shader_, "intensity");
-    loc_pulse = GetShaderLocation(shader_, "pulse");
-}
-
-void laser_beam::unload_shader() {
-    if (shader_loaded_) {
-        shader_ = { 0 };
-        shader_loaded_ = false;
-    }
-}
-
-bool laser_beam::is_shader_loaded() const {
-    return shader_loaded_;
-}
-
 void laser_beam::trigger_flash() {
     if (pulse_enabled_ && pulse_speed_ > 0.0f) {
         pulse_scale_ = 1.0f;
@@ -144,16 +101,7 @@ void laser_beam::update(float dt) {
 }
 
 void laser_beam::draw(const camera_3d& /*cam*/, int /*window_height*/) const {
-    if (!active_ || !firing_) return;
-
-    // Lazy load shader on first draw
-    if (!shader_loaded_) {
-        laser_beam* mutable_this = const_cast<laser_beam*>(this);
-        mutable_this->load_shader("laser_beam.vs", "laser_beam.fs");
-    }
-    if (!shader_loaded_) {
-        TraceLog(LOG_FATAL, "laser_beam: Failed to load shader");
-    }
+    if (!active_ || !firing_ || !visual_ || !visual_->ready) return;
 
     const float base_alpha = color_alpha_ / 255.0f;
     if (base_alpha <= 0.0f || pulse_scale_ <= 0.001f) {
@@ -169,11 +117,14 @@ void laser_beam::draw(const camera_3d& /*cam*/, int /*window_height*/) const {
 
     rlDisableDepthMask();
     BeginBlendMode(BLEND_ADDITIVE);
-    BeginShaderMode(shader_);
+    BeginShaderMode(visual_->shader);
 
-    SetShaderValue(shader_, loc_color, color_vec4, SHADER_UNIFORM_VEC4);
-    SetShaderValue(shader_, loc_intensity, &intensity_, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(shader_, loc_pulse, &pulse_scale_, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(visual_->shader, visual_->loc_color, color_vec4,
+                   SHADER_UNIFORM_VEC4);
+    SetShaderValue(visual_->shader, visual_->loc_intensity, &intensity_,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(visual_->shader, visual_->loc_pulse, &pulse_scale_,
+                   SHADER_UNIFORM_FLOAT);
 
     const float radius = width_ * 0.75f;
     const Color color = {

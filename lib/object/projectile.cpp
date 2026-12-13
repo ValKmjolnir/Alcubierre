@@ -3,45 +3,8 @@
 #include <rlgl.h>
 #include <cmath>
 
+#include "object/effect_visuals.hpp"
 #include "object/projectile.hpp"
-#include "utils/material_manager.hpp"
-#include "utils/shader_manager.hpp"
-
-namespace {
-
-Mesh make_glow_quad() {
-    Mesh mesh = { 0 };
-    mesh.vertexCount = 4;
-    mesh.triangleCount = 2;
-    mesh.vertices = static_cast<float*>(MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
-    mesh.normals = static_cast<float*>(MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
-    mesh.texcoords = static_cast<float*>(MemAlloc(mesh.vertexCount * 2 * sizeof(float)));
-    mesh.indices = static_cast<unsigned short*>(MemAlloc(6 * sizeof(unsigned short)));
-
-    const float pos[4][3] = { { -1.0f, -1.0f, 0.0f }, { 1.0f, -1.0f, 0.0f },
-                              { 1.0f, 1.0f, 0.0f }, { -1.0f, 1.0f, 0.0f } };
-    const float uv[4][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
-    const unsigned short idx[6] = { 0, 1, 2, 0, 2, 3 };
-
-    for (int i = 0; i < 4; i++) {
-        mesh.vertices[i * 3 + 0] = pos[i][0];
-        mesh.vertices[i * 3 + 1] = pos[i][1];
-        mesh.vertices[i * 3 + 2] = pos[i][2];
-        mesh.normals[i * 3 + 0] = 0.0f;
-        mesh.normals[i * 3 + 1] = 0.0f;
-        mesh.normals[i * 3 + 2] = 1.0f;
-        mesh.texcoords[i * 2 + 0] = uv[i][0];
-        mesh.texcoords[i * 2 + 1] = uv[i][1];
-    }
-    for (int i = 0; i < 6; i++) {
-        mesh.indices[i] = idx[i];
-    }
-
-    UploadMesh(&mesh, false);
-    return mesh;
-}
-
-} // namespace
 
 projectile::projectile()
     : object()
@@ -63,6 +26,7 @@ projectile::projectile()
     , trail_color_b_(0)
     , trail_color_alpha_(200)
 {
+    visual_ = &effect_visuals::projectile();
 }
 
 projectile::projectile(const Vector3& position, const Vector3& velocity, int r, int g, int b, int alpha)
@@ -85,11 +49,10 @@ projectile::projectile(const Vector3& position, const Vector3& velocity, int r, 
     , trail_color_b_(0)
     , trail_color_alpha_(200)
 {
+    visual_ = &effect_visuals::projectile();
 }
 
-projectile::~projectile() {
-    unload_shader();
-}
+projectile::~projectile() = default;
 
 Vector3 projectile::position() const {
     return position_;
@@ -193,53 +156,6 @@ void projectile::set_trail_length(float length) {
     trail_length_ = length;
 }
 
-void projectile::load_shader(const char* vs_path, const char* fs_path) {
-    if (shader_loaded_) {
-        unload_shader();
-    }
-
-    auto load_res = shader_manager::instance().load(vs_path, fs_path);
-    shader_ = load_res.shader;
-    shader_loaded_ = load_res.success;
-    if (!shader_loaded_) {
-        TraceLog(LOG_FATAL, "projectile: Failed to load shader");
-        return;
-    }
-
-    // Get uniform locations
-    loc_mvp = GetShaderLocation(shader_, "mvp");
-    loc_color = GetShaderLocation(shader_, "color");
-    loc_intensity = GetShaderLocation(shader_, "intensity");
-    loc_core_frac = GetShaderLocation(shader_, "coreFrac");
-    loc_streak_axis = GetShaderLocation(shader_, "streakAxis");
-    loc_side_axis = GetShaderLocation(shader_, "sideAxis");
-    loc_half_length = GetShaderLocation(shader_, "halfLength");
-    loc_half_width = GetShaderLocation(shader_, "halfWidth");
-    loc_position = GetShaderLocation(shader_, "projPosition");
-    loc_age = GetShaderLocation(shader_, "projAge");
-    loc_lifetime = GetShaderLocation(shader_, "projLifetime");
-
-    glow_mesh_ = make_glow_quad();
-    glow_material_ = LoadMaterialDefault();
-    glow_material_.shader = shader_;
-    glow_ready_ = true;
-}
-
-void projectile::unload_shader() {
-    if (glow_ready_) {
-        safe_unload_material(glow_material_);
-        UnloadMesh(glow_mesh_);
-        glow_ready_ = false;
-    }
-    if (shader_loaded_) {
-        shader_loaded_ = false;
-    }
-}
-
-bool projectile::is_shader_loaded() const {
-    return shader_loaded_;
-}
-
 int projectile::calculate_age_alpha() const {
     if (age_ >= lifetime_) {
         return 0;
@@ -279,16 +195,7 @@ void projectile::set_auto_respawn(const Vector3& point) {
 }
 
 void projectile::draw(const camera_3d& cam, int window_height) const {
-    if (!active_) return;
-
-    // Lazy load shader on first draw
-    if (!shader_loaded_) {
-        projectile* mutable_this = const_cast<projectile*>(this);
-        mutable_this->load_shader("projectile.vs", "projectile.fs");
-    }
-    if (!shader_loaded_) {
-        TraceLog(LOG_FATAL, "projectile: Failed to load shader");
-    }
+    if (!active_ || !visual_ || !visual_->ready) return;
 
     const int base_alpha = calculate_age_alpha();
     if (base_alpha <= 0) return;
@@ -310,9 +217,6 @@ void projectile::draw(const camera_3d& cam, int window_height) const {
 
     // Additive streak, bright enough to clear the bloom luma threshold
     const float core_radius = fmaxf(fmaxf(radius_ * 0.9f, 0.11f), min_core);
-    if (!glow_ready_) {
-        return;
-    }
 
     rlDisableDepthMask();
     BeginBlendMode(BLEND_ADDITIVE);
@@ -323,9 +227,11 @@ void projectile::draw(const camera_3d& cam, int window_height) const {
         color_b_ / 255.0f,
         base_alpha / 255.0f
     };
-    SetShaderValue(shader_, loc_color, color_vec4, SHADER_UNIFORM_VEC4);
+    SetShaderValue(visual_->shader, visual_->loc_color, color_vec4,
+                   SHADER_UNIFORM_VEC4);
 
-    SetShaderValue(shader_, loc_intensity, &intensity_, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(visual_->shader, visual_->loc_intensity, &intensity_,
+                   SHADER_UNIFORM_FLOAT);
 
     // Stretch the billboard along the travel direction as seen on screen, so a
     // shot crossing the view reads as a tracer and a head-on shot stays a dot.
@@ -359,19 +265,27 @@ void projectile::draw(const camera_3d& cam, int window_height) const {
 
     float streak_vec3[3] = { streak_axis.x, streak_axis.y, streak_axis.z };
     float side_vec3[3] = { side_axis.x, side_axis.y, side_axis.z };
-    SetShaderValue(shader_, loc_streak_axis, streak_vec3, SHADER_UNIFORM_VEC3);
-    SetShaderValue(shader_, loc_side_axis, side_vec3, SHADER_UNIFORM_VEC3);
-    SetShaderValue(shader_, loc_half_length, &half_length, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(shader_, loc_half_width, &half_width, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(shader_, loc_core_frac, &core_frac, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(visual_->shader, visual_->loc_streak_axis, streak_vec3,
+                   SHADER_UNIFORM_VEC3);
+    SetShaderValue(visual_->shader, visual_->loc_side_axis, side_vec3,
+                   SHADER_UNIFORM_VEC3);
+    SetShaderValue(visual_->shader, visual_->loc_half_length, &half_length,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(visual_->shader, visual_->loc_half_width, &half_width,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(visual_->shader, visual_->loc_core_frac, &core_frac,
+                   SHADER_UNIFORM_FLOAT);
 
     float position_vec3[3] = { position_.x, position_.y, position_.z };
-    SetShaderValue(shader_, loc_position, position_vec3, SHADER_UNIFORM_VEC3);
+    SetShaderValue(visual_->shader, visual_->loc_position, position_vec3,
+                   SHADER_UNIFORM_VEC3);
 
-    SetShaderValue(shader_, loc_age, &age_, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(shader_, loc_lifetime, &lifetime_, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(visual_->shader, visual_->loc_age, &age_,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(visual_->shader, visual_->loc_lifetime, &lifetime_,
+                   SHADER_UNIFORM_FLOAT);
 
-    DrawMesh(glow_mesh_, glow_material_, MatrixIdentity());
+    DrawMesh(visual_->mesh, visual_->material, MatrixIdentity());
 
     EndBlendMode();
     rlEnableDepthMask();

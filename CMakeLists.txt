@@ -28,6 +28,7 @@ set(SOURCES
     lib/scenes/scene_rebase.cpp
     lib/object/laser_beam.cpp
     lib/object/projectile.cpp
+    lib/object/effect_visuals.cpp
     lib/object/star.cpp
     lib/object/black_hole.cpp
     lib/object/planet.cpp

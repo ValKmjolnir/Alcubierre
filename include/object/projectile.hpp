@@ -5,6 +5,8 @@
 
 #include "object/object.hpp"
 
+struct projectile_visual;
+
 class projectile: public object {
 public:
     projectile();
@@ -50,11 +52,6 @@ public:
     // Auto-respawn
     void set_auto_respawn(const Vector3& point);
 
-    // Shader
-    void load_shader(const char* vs_path, const char* fs_path);
-    void unload_shader();
-    bool is_shader_loaded() const;
-
     // Update and draw
     void update(float dt) override;
     void draw(const camera_3d& cam, int window_height) const override;
@@ -82,23 +79,7 @@ private:
     bool auto_respawn_ = false;
     Vector3 respawn_point_;
 
-    // Shader members
-    Shader shader_;
-    bool shader_loaded_ = false;
-    Mesh glow_mesh_ {};
-    Material glow_material_ {};
-    bool glow_ready_ = false;
-    int loc_mvp = -1;
-    int loc_color = -1;
-    int loc_intensity = -1;
-    int loc_core_frac = -1;
-    int loc_streak_axis = -1;
-    int loc_side_axis = -1;
-    int loc_half_length = -1;
-    int loc_half_width = -1;
-    int loc_position = -1;
-    int loc_age = -1;
-    int loc_lifetime = -1;
+    const projectile_visual* visual_ = nullptr;
 
     int calculate_age_alpha() const;
     void draw_trail(const camera_3d& cam, int window_height) const;
