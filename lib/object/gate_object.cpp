@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "object/model_object.hpp"
 #include "rendering/mesh_renderer.hpp"
 
 namespace {
@@ -10,11 +11,11 @@ constexpr float kRingRadius = 170.0f;
 constexpr float kRingThickness = 16.0f;
 constexpr float kInnerRingRadius = 120.0f;
 constexpr float kInnerRingThickness = 7.0f;
-constexpr float kPortalRadius = 146.0f;
+constexpr float kPortalRadius = 130.0f;
 constexpr float kPylonWidth = 30.0f;
 constexpr float kPylonLength = 74.0f;
 constexpr int kPylonCount = 4;
-constexpr float kBoundingRadius = 202.0f;
+constexpr float kBoundingRadius = 228.0f;
 constexpr float kTiltDegrees = 0.0f;
 
 const Color kRingColor { 150, 162, 180, 255 };
@@ -106,55 +107,71 @@ const gate_meshes& cached_gate_meshes() {
 }
 
 gate_object::gate_object(mesh_renderer& renderer, const Vector3& position,
-                         float yaw_deg)
+                         float yaw_deg, const char* model_path,
+                         float model_length)
     : renderer_(&renderer)
     , position_(position)
     , yaw_deg_(yaw_deg)
     , ring_(&cached_gate_meshes().ring)
     , inner_ring_(&cached_gate_meshes().inner_ring)
-    , pylon_(&cached_gate_meshes().pylon) {}
+    , pylon_(&cached_gate_meshes().pylon) {
+    if (model_path && model_length > 0.0f) {
+        model_ = std::make_unique<model_object>(
+            renderer, model_path, model_length, position, yaw_deg);
+    }
+}
 
 gate_object::~gate_object() = default;
 
 void gate_object::translate(const Vector3& delta) {
     position_ = Vector3Add(position_, delta);
+    if (model_ && model_->loaded()) {
+        model_->translate(delta);
+    }
 }
 
 void gate_object::set_preview_scale(float scale) {
     preview_scale_ = Clamp(scale, 0.0f, 1.0f);
+    if (model_) {
+        model_->set_preview_scale(scale);
+    }
 }
 
 void gate_object::draw(const camera_3d& camera, int window_height) const {
-    (void)camera;
-    (void)window_height;
-
     if (preview_scale_ <= 0.001f) {
         return;
     }
 
-    Matrix base = MatrixScale(preview_scale_, preview_scale_, preview_scale_);
-    base = MatrixMultiply(base, MatrixRotateY(yaw_deg_ * DEG2RAD));
-    base = MatrixMultiply(base, MatrixRotateX(kTiltDegrees * DEG2RAD));
-    base = MatrixMultiply(
-        base, MatrixTranslate(position_.x, position_.y, position_.z));
+    if (model_ && model_->loaded()) {
+        model_->draw(camera, window_height);
+    } else {
+        (void)camera;
+        (void)window_height;
 
-    const lit_surface ring_surface { kRingColor, 0.30f, 14.0f, {} };
-    const lit_surface inner_surface { kInnerRingColor, 0.20f, 10.0f, {} };
-    const lit_surface pylon_surface { kPylonColor, 0.22f, 10.0f, {} };
+        Matrix base = MatrixScale(preview_scale_, preview_scale_, preview_scale_);
+        base = MatrixMultiply(base, MatrixRotateY(yaw_deg_ * DEG2RAD));
+        base = MatrixMultiply(base, MatrixRotateX(kTiltDegrees * DEG2RAD));
+        base = MatrixMultiply(
+            base, MatrixTranslate(position_.x, position_.y, position_.z));
 
-    renderer_->draw_lit_mesh(*ring_, base, ring_surface);
-    renderer_->draw_lit_mesh(*inner_ring_, base, inner_surface);
+        const lit_surface ring_surface { kRingColor, 0.30f, 14.0f, {} };
+        const lit_surface inner_surface { kInnerRingColor, 0.20f, 10.0f, {} };
+        const lit_surface pylon_surface { kPylonColor, 0.22f, 10.0f, {} };
 
-    const Matrix radial_roll = MatrixRotateZ(90.0f * DEG2RAD);
-    for (int i = 0; i < kPylonCount; i++) {
-        const float angle = i * 2.0f * PI / kPylonCount;
-        Matrix local = MatrixMultiply(
-            radial_roll,
-            MatrixTranslate(
-                kRingRadius + kPylonLength * 0.35f, 0.0f, 0.0f));
-        local = MatrixMultiply(local, MatrixRotateZ(angle));
-        renderer_->draw_lit_mesh(
-            *pylon_, MatrixMultiply(local, base), pylon_surface);
+        renderer_->draw_lit_mesh(*ring_, base, ring_surface);
+        renderer_->draw_lit_mesh(*inner_ring_, base, inner_surface);
+
+        const Matrix radial_roll = MatrixRotateZ(90.0f * DEG2RAD);
+        for (int i = 0; i < kPylonCount; i++) {
+            const float angle = i * 2.0f * PI / kPylonCount;
+            Matrix local = MatrixMultiply(
+                radial_roll,
+                MatrixTranslate(
+                    kRingRadius + kPylonLength * 0.35f, 0.0f, 0.0f));
+            local = MatrixMultiply(local, MatrixRotateZ(angle));
+            renderer_->draw_lit_mesh(
+                *pylon_, MatrixMultiply(local, base), pylon_surface);
+        }
     }
 
     const Vector3 normal {
@@ -170,6 +187,10 @@ void gate_object::draw(const camera_3d& camera, int window_height) const {
 }
 
 bool gate_object::blocks_line(const Vector3& from, const Vector3& to) const {
+    if (model_ && model_->loaded()) {
+        return model_->blocks_line(from, to);
+    }
+
     const Vector3 delta = Vector3Subtract(to, from);
     const float length = Vector3Length(delta);
     if (length < 1e-5f) {

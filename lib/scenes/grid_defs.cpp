@@ -277,6 +277,8 @@ grid_def make_gate() {
     gate.kind = grid_object_kind::gate;
     gate.position = kGatePosition;
     gate.yaw_deg = 0.0f;
+    gate.model = "assets/models/gate.glb";
+    gate.model_length = 452.0f;
     def.objects.push_back(gate);
 
     def.anchors.push_back(site_anchor(scene_id::gate, scene_id::fleet, "FLEET"));
@@ -342,6 +344,8 @@ grid_def make_cygnus_gate() {
     gate.kind = grid_object_kind::gate;
     gate.position = kBlackHoleReturnGate;
     gate.yaw_deg = 180.0f;
+    gate.model = "assets/models/gate.glb";
+    gate.model_length = 452.0f;
     def.objects.push_back(gate);
 
     grid_anchor_spec kepler;

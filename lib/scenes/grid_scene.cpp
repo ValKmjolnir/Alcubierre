@@ -71,7 +71,9 @@ void grid_scene::build(mesh_renderer& renderer) {
                 spec.model_length);
             break;
         case grid_object_kind::gate:
-            objects_.add<gate_object>(renderer, spec.position, spec.yaw_deg);
+            objects_.add<gate_object>(
+                renderer, spec.position, spec.yaw_deg, spec.model,
+                spec.model_length);
             break;
         case grid_object_kind::asteroid_field:
             objects_.add<asteroid_field>(renderer, spec.seed);

@@ -41,7 +41,7 @@ struct grid_object_spec {
     // asteroid field
     unsigned int seed = 0;
 
-    // station
+    // station / gate
     const char* model = nullptr;
     float model_length = 0.0f;
 };

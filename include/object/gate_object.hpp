@@ -3,14 +3,18 @@
 #include <raylib.h>
 #include <raymath.h>
 
+#include <memory>
+
 #include "object/object.hpp"
 
 class mesh_renderer;
+class model_object;
 
 class gate_object: public object {
 public:
     gate_object(mesh_renderer& renderer, const Vector3& position,
-                float yaw_deg = 0.0f);
+                float yaw_deg = 0.0f, const char* model_path = nullptr,
+                float model_length = 0.0f);
     ~gate_object() override;
 
     gate_object(const gate_object&) = delete;
@@ -26,6 +30,8 @@ private:
     Vector3 position_;
     float yaw_deg_;
     float preview_scale_ = 1.0f;
+
+    std::unique_ptr<model_object> model_;
 
     const Mesh* ring_;
     const Mesh* inner_ring_;
