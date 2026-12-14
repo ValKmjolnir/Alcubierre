@@ -1,9 +1,12 @@
 #include "object/gate_object.hpp"
 
+#include <rlgl.h>
+
 #include <cmath>
 
 #include "object/model_object.hpp"
 #include "rendering/mesh_renderer.hpp"
+#include "utils/shader_manager.hpp"
 
 namespace {
 
@@ -22,12 +25,96 @@ const Color kRingColor { 150, 162, 180, 255 };
 const Color kInnerRingColor { 60, 170, 205, 255 };
 const Color kPylonColor { 104, 114, 132, 255 };
 const Color kPortalColor { 30, 150, 215, 24 };
+constexpr float kPortalIntensity = 0.55f;
 
 struct gate_meshes {
     Mesh ring;
     Mesh inner_ring;
     Mesh pylon;
 };
+
+struct gate_portal_visual {
+    Shader shader {};
+    Mesh mesh {};
+    Material material {};
+    bool ready = false;
+    int loc_time = -1;
+    int loc_color = -1;
+    int loc_intensity = -1;
+};
+
+Mesh make_portal_disc_mesh() {
+    const int segments = 64;
+    Mesh mesh { 0 };
+    mesh.vertexCount = segments + 1;
+    mesh.triangleCount = segments;
+    mesh.vertices = static_cast<float*>(
+        MemAlloc(sizeof(float) * 3 * mesh.vertexCount));
+    mesh.normals = static_cast<float*>(
+        MemAlloc(sizeof(float) * 3 * mesh.vertexCount));
+    mesh.texcoords = static_cast<float*>(
+        MemAlloc(sizeof(float) * 2 * mesh.vertexCount));
+    mesh.indices = static_cast<unsigned short*>(
+        MemAlloc(sizeof(unsigned short) * 3 * mesh.triangleCount));
+
+    mesh.vertices[0] = 0.0f;
+    mesh.vertices[1] = 0.0f;
+    mesh.vertices[2] = 0.0f;
+    mesh.normals[0] = 0.0f;
+    mesh.normals[1] = 0.0f;
+    mesh.normals[2] = 1.0f;
+    mesh.texcoords[0] = 0.5f;
+    mesh.texcoords[1] = 0.5f;
+
+    for (int i = 0; i < segments; i++) {
+        const float angle = 2.0f * PI * i / segments;
+        const float c = cosf(angle);
+        const float s = sinf(angle);
+        const int v = i + 1;
+        mesh.vertices[v * 3 + 0] = c;
+        mesh.vertices[v * 3 + 1] = s;
+        mesh.vertices[v * 3 + 2] = 0.0f;
+        mesh.normals[v * 3 + 0] = 0.0f;
+        mesh.normals[v * 3 + 1] = 0.0f;
+        mesh.normals[v * 3 + 2] = 1.0f;
+        mesh.texcoords[v * 2 + 0] = 0.5f + 0.5f * c;
+        mesh.texcoords[v * 2 + 1] = 0.5f + 0.5f * s;
+    }
+
+    int index = 0;
+    for (int i = 0; i < segments; i++) {
+        const unsigned short a = static_cast<unsigned short>(i + 1);
+        const unsigned short b =
+            static_cast<unsigned short>((i + 1) % segments + 1);
+        mesh.indices[index++] = 0;
+        mesh.indices[index++] = a;
+        mesh.indices[index++] = b;
+    }
+
+    UploadMesh(&mesh, false);
+    return mesh;
+}
+
+const gate_portal_visual& cached_portal_visual() {
+    static const gate_portal_visual visual = [] {
+        gate_portal_visual v;
+        const load_result res = shader_manager::instance().load(
+            "gate_portal.vs", "gate_portal.fs");
+        v.shader = res.shader;
+        v.ready = res.success;
+        if (!v.ready) {
+            return v;
+        }
+        v.mesh = make_portal_disc_mesh();
+        v.material = LoadMaterialDefault();
+        v.material.shader = v.shader;
+        v.loc_time = GetShaderLocation(v.shader, "portalTime");
+        v.loc_color = GetShaderLocation(v.shader, "portalColor");
+        v.loc_intensity = GetShaderLocation(v.shader, "portalIntensity");
+        return v;
+    }();
+    return visual;
+}
 
 // GenMeshTorus in this raylib build ignores its first argument and always
 // makes the tube half the ring radius, so build the ring with real control.
@@ -178,9 +265,41 @@ void gate_object::draw(const camera_3d& camera, int window_height) const {
         sinf(yaw_deg_ * DEG2RAD), 0.0f, cosf(yaw_deg_ * DEG2RAD)
     };
     const float radius = kPortalRadius * preview_scale_;
+    const gate_portal_visual& portal = cached_portal_visual();
+
+    if (portal.ready) {
+        const float time = static_cast<float>(GetTime());
+        const float color[3] = {
+            kPortalColor.r / 255.0f,
+            kPortalColor.g / 255.0f,
+            kPortalColor.b / 255.0f,
+        };
+        const float intensity = kPortalIntensity;
+        SetShaderValue(portal.shader, portal.loc_time, &time,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(portal.shader, portal.loc_color, color,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(portal.shader, portal.loc_intensity, &intensity,
+                       SHADER_UNIFORM_FLOAT);
+
+        Matrix transform = MatrixScale(radius, radius, radius);
+        transform = MatrixMultiply(
+            transform, MatrixRotateY(yaw_deg_ * DEG2RAD));
+        transform = MatrixMultiply(
+            transform, MatrixTranslate(position_.x, position_.y, position_.z));
+
+        rlDisableBackfaceCulling();
+        rlDisableDepthMask();
+        BeginBlendMode(BLEND_ADDITIVE);
+        DrawMesh(portal.mesh, portal.material, transform);
+        EndBlendMode();
+        rlEnableDepthMask();
+        rlEnableBackfaceCulling();
+        return;
+    }
+
     const Vector3 a = Vector3Subtract(position_, Vector3Scale(normal, 1.0f));
     const Vector3 b = Vector3Add(position_, Vector3Scale(normal, 1.0f));
-
     BeginBlendMode(BLEND_ADDITIVE);
     DrawCylinderEx(a, b, radius, radius, 48, kPortalColor);
     EndBlendMode();
