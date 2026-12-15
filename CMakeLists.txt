@@ -92,6 +92,7 @@ set(SOURCES
     lib/utils/game_config.cpp
     lib/utils/screen_projection.cpp
     lib/utils/input_manager.cpp
+    lib/utils/log.cpp
     lib/utils/material_manager.cpp
     lib/utils/shader_manager.cpp
     lib/scenes/scene.cpp

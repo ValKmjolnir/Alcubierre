@@ -78,7 +78,7 @@ bool warp_driver::start_alignment(const ship& player, const Vector3& anchor,
     destination_ = destination;
     align_target_yaw_ = atan2f(-direction.x, -direction.z) * RAD2DEG;
     aligning_ = true;
-    TraceLog(LOG_INFO, "anchor: aligning to %.1f deg", align_target_yaw_);
+    TraceLog(LOG_DEBUG, "anchor: aligning to %.1f deg", align_target_yaw_);
     return true;
 }
 
@@ -109,13 +109,13 @@ warp_driver::event warp_driver::update(float dt, ship& player,
         }
 
         aligning_ = false;
-        TraceLog(LOG_INFO, "anchor: alignment complete");
+        TraceLog(LOG_DEBUG, "anchor: alignment complete");
 
         if (!warp_after_alignment_) {
             return event::none;
         }
         warp_after_alignment_ = false;
-        TraceLog(LOG_INFO, "anchor: warp after alignment");
+        TraceLog(LOG_DEBUG, "anchor: warp after alignment");
         return begin_warp(player, warp) ? event::started : event::none;
     }
 
