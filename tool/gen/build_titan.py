@@ -1,4 +1,20 @@
-"""Angular titan builder: fortress spear with citadel, hangars and radiator banks.
+"""Faceted titan builder: 10 km low-profile fortress flagship.
+
+Design statement -- colossal, layered, flush.  One continuous faceted core
+hull carries a low armoured bow crown that hugs the deck, a broad stepped
+deck citadel only a few units above the armour deck, oversized flank bastions
+with stacked hangar bays, stacked aft radiator banks and an eight-bell
+octagonal stern cluster, so the silhouette stays low and streamlined like a
+capital cruiser at 10 km scale while keeping detail density beyond every
+escort hull.  Functional story: three centreline pads carry capital sockets,
+two ventral sponsons carry large downward sockets, four flank pads carry
+small sockets, the flank hangar bands open into dark recessed mouths with
+bright lips, ribs and orange light strips, and the radiator comb sheds heat
+above the stern bells.  Forbidden: plain cuboids, smooth cylinders or rings,
+vertical masts, towers or humps on the spine, modelled weapon barrels,
+detached floating hull sections.  Visual events: orange bow visors, flank
+seam strips, hangar light strips, citadel slits, radiator accent rails and
+eight orange-rimmed octagonal bells.
 
     blender.exe --background --factory-startup --python <repo>/tool/gen/build_titan.py
 """
@@ -21,9 +37,11 @@ import kit
 import station_modules_v2 as sm
 import titan_modules as tm
 
-OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "titan_ref", "v1"))
-GLB = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models", "titan_py.glb"))
+OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "titan_ref", "v3"))
+GLB = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models",
+                                    "titan.glb"))
 VIEWS = ("iso", "front", "side", "top")
+ENGINE_LENGTH = 1000.0
 
 
 def build():
@@ -35,7 +53,8 @@ def build():
         tris = sum(max(0, len(face) - 2)
                    for part in module_parts for face in part.faces)
         module_stats.append((name, len(module_parts), tris))
-        print("module %-10s parts=%-3d raw_tris=%d" % (name, len(module_parts), tris))
+        print("module %-10s parts=%-3d raw_tris=%d" % (
+            name, len(module_parts), tris))
         parts.extend(module_parts)
     print("total parts=%d" % len(parts))
 
@@ -47,7 +66,7 @@ def build():
         groups[key] = groups.get(key, 0) + 1
     for (a, b), count in sorted(groups.items(), key=lambda kv: -kv[1]):
         print("  coplanar_group %-30s / %-30s pairs=%d" % (a, b, count))
-    for a, b, area in misses[:16]:
+    for a, b, area in misses[:24]:
         print("  coplanar %s / %s area=%.4f" % (a, b, area))
 
     palette = tm.make_materials()
@@ -96,7 +115,7 @@ def render_previews():
     cam_data.clip_start = maxdim * 0.01
     cam_data.clip_end = maxdim * 12.0
     directions = {
-        "iso": Vector((0.78, 0.46, 0.42)),
+        "iso": Vector((0.55, 0.95, 0.42)),
         "front": Vector((0.0, 1.0, 0.0)),
         "side": Vector((1.0, 0.0, 0.0)),
         "top": Vector((0.0, 0.0, 1.0)),
@@ -111,16 +130,18 @@ def render_previews():
         d = directions[name].normalized()
         cam.location = center + d * maxdim * 2.6
         cam.rotation_mode = 'QUATERNION'
-        cam.rotation_quaternion = (center - cam.location).normalized().to_track_quat('-Z', 'Y')
+        cam.rotation_quaternion = (
+            center - cam.location).normalized().to_track_quat('-Z', 'Y')
         cam_data.ortho_scale = spans[name]
         scene.render.filepath = os.path.join(OUT_DIR, name + ".png")
         bpy.ops.render.render(write_still=True)
 
     cam_data.type = 'PERSP'
     cam_data.angle_y = math.radians(40.0)
-    d = Vector((0.82, 0.48, 0.32)).normalized()
-    cam.location = center + d * maxdim * 1.50
-    cam.rotation_quaternion = (center - cam.location).normalized().to_track_quat('-Z', 'Y')
+    d = Vector((0.55, 1.00, 0.34)).normalized()
+    cam.location = center + d * maxdim * 1.55
+    cam.rotation_quaternion = (
+        center - cam.location).normalized().to_track_quat('-Z', 'Y')
     scene.render.filepath = os.path.join(OUT_DIR, "ingame.png")
     bpy.ops.render.render(write_still=True)
 
@@ -136,7 +157,8 @@ def render_previews():
     cam_data.ortho_scale = maxdim * 1.05
     d = directions["iso"].normalized()
     cam.location = center + d * maxdim * 2.6
-    cam.rotation_quaternion = (center - cam.location).normalized().to_track_quat('-Z', 'Y')
+    cam.rotation_quaternion = (
+        center - cam.location).normalized().to_track_quat('-Z', 'Y')
     scene.render.filepath = os.path.join(OUT_DIR, "thumb_120.png")
     bpy.ops.render.render(write_still=True)
 
@@ -150,68 +172,150 @@ def glb_report(path):
     names = sorted({n.get("name", "") for n in doc.get("nodes", [])})
     mats = sorted({m.get("name", "") for m in doc.get("materials", [])})
     sha = hashlib.sha256(raw).hexdigest()
+    lo = [1e30, 1e30, 1e30]
+    hi = [-1e30, -1e30, -1e30]
+    for mesh in doc.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            acc = doc["accessors"][prim["attributes"]["POSITION"]]
+            for i in range(3):
+                lo[i] = min(lo[i], acc["min"][i])
+                hi[i] = max(hi[i], acc["max"][i])
     return {"bytes": len(raw), "sha256": sha, "nodes": names,
             "materials": mats, "magic": magic.decode("ascii"),
-            "version": version}
+            "version": version, "gltf_min": tuple(lo),
+            "gltf_max": tuple(hi)}
 
 
-def hardpoints(lo, hi):
-    """Convert Blender mount points to engine-local hull coordinates."""
-    size = hi - lo
-    center_g = ((lo.x + hi.x) * 0.5, (lo.z + hi.z) * 0.5, -(lo.y + hi.y) * 0.5)
-    scale = 1000.0 / max(size.x, size.y, size.z)
+def engine_hardpoints(gltf_min, gltf_max):
+    """Convert Blender-frame mount points to engine hull-local coordinates."""
+    size = [gltf_max[i] - gltf_min[i] for i in range(3)]
+    center_g = [(gltf_min[i] + gltf_max[i]) * 0.5 for i in range(3)]
+    scale = ENGINE_LENGTH / max(size)
     rows = []
-    for i, (x, y, z, up, size_class) in enumerate(tm.MOUNTS):
-        p_g = (x, z, -y)
-        local = ((p_g[0] - center_g[0]) * scale,
-                 (p_g[1] - center_g[1]) * scale,
-                 (p_g[2] - center_g[2]) * scale)
-        r_out, r_in = tm.SOCKET_RADII[size_class]
-        rows.append((i, local, up, size_class, r_out * scale))
-    return rows, scale
+    for i, (x, y, z, up, cls) in enumerate(tm.MOUNTS):
+        pg = (x, z, -y)
+        local = ((pg[0] - center_g[0]) * scale,
+                 (pg[1] - center_g[1]) * scale,
+                 (pg[2] - center_g[2]) * scale)
+        r_out = tm.SOCKET_SPEC[cls][0]
+        rows.append((i, local, up, cls, r_out * scale, (x, y, z)))
+    return rows, scale, center_g, size
 
 
-def report(parts_count, misses, module_stats, info, lo, hi, glb_info, mounts):
+def cpp_hardpoints(rows):
+    lines = []
+    for i, local, up, cls, r_out, bc in rows:
+        dir_name = "kUp" if up > 0 else "kDown"
+        if cls == "capital":
+            ang = "180.0f, -10.0f, 80.0f"
+        elif cls == "small":
+            ang = "180.0f, -10.0f, 75.0f"
+        else:
+            ang = "180.0f, 0.0f, 70.0f"
+        lines.append("                { { %.2ff, %.2ff, %.2ff }, kForward, "
+                     "%s, weapon_size::%s, %s }," % (
+                         local[0], local[1], local[2], dir_name, cls, ang))
+    return lines
+
+
+def report(parts_count, misses, module_stats, info, lo, hi, glb_info,
+           hp_rows, hp_scale, center_g, size_g):
     size = hi - lo
-    lines = ["# titan_v1 -- fortress spear / citadel, hangars and radiator banks\n",
-             "## Build\n", "```bash",
-             "/mnt/d/software/Blender/blender.exe --background --factory-startup \\",
-             "  --python 'D:\\code\\Alcubierre\\tool\\gen\\build_titan.py'", "```\n",
-             "## Counts\n", "| item | value |", "|---|---|",
-             "| parts | %d |" % parts_count]
+    lines = [
+        "# titan_v3 -- 10 km low-profile fortress flagship / flush crown, "
+        "deck citadel, bastions\n",
+        "## Build\n", "```bash",
+        "/mnt/d/software/Blender/blender.exe --background --factory-startup \\",
+        "  --python 'D:\\code\\Alcubierre\\tool\\gen\\build_titan.py'",
+        "```\n",
+        "## Counts\n", "| item | value |", "|---|---|",
+        "| parts | %d |" % parts_count]
     for name, part_count, tris in module_stats:
-        lines.append("| module %s (raw) | %d parts / %d tris |" % (name, part_count, tris))
-    lines += ["| meshes / materials | %d / %d |" % (info["meshes"], len(info["materials"])),
-              "| vertices / triangles | %d / %d |" % (info["verts"], info["tris"]),
-              "| bbox (X x Y x Z) | %.2f x %.2f x %.2f |" % (size.x, size.y, size.z),
-              "| bbox min / max | (%.2f, %.2f, %.2f) / (%.2f, %.2f, %.2f) |" % (
-                  lo.x, lo.y, lo.z, hi.x, hi.y, hi.z),
-              "| coplanar pairs | %d |" % len(misses),
-              "| glb | `assets/models/titan_py.glb` (%d bytes) |" % glb_info["bytes"],
-              "| glb sha256 | `%s` |" % glb_info["sha256"],
-              "| glb nodes | %s |" % ", ".join(glb_info["nodes"]),
-              "| glb materials | %s |" % ", ".join(glb_info["materials"]), "",
-              "## Modules\n",
-              "- hull: continuous stepped 8-point hull with four over-scaled armour belts, keel housing and blade, two stepped bow armour tiers with orange prow bars, and four axial antenna rods at bow and stern.",
-              "- citadel: broad three-tier fortress stack on the midship deck with shoulder panels, orange side slits and a forward visor bar; its base platform carries the centre capital socket.",
-              "- flank: bright mid flank armour plates with orange seams, recessed hangar doors with lips, ribs and orange light strips, plus four-vane radiator banks with rails on each aft flank.",
-              "- engines: stern block carrying one central octagonal bell in a bright sleeve and four corner bells, each with an orange lip ring and bright core.",
-              "- hardpoints: three raised capital pads, two ventral sponsons, four shoulder pads and nine empty octagonal ring-and-cap sockets (no weapons).",
-              "", "## Hardpoints (engine local)\n",
-              "| idx | engine_local (x, y, z) | facing | size | socket r |",
-              "|---|---|---|---|---|"]
-    for i, local, up, size_class, r_out in mounts:
-        facing = "up {0,1,0}" if up > 0 else "down {0,-1,0}"
-        lines.append("| %d | { %.2ff, %.2ff, %.2ff } | %s | %s | %.1f |"
-                     % (i, local[0], local[1], local[2], facing, size_class, r_out))
-    lines += ["", "Cross product is authored with forward = {0,0,-1} for all sockets.", "",
+        lines.append("| module %s (raw) | %d parts / %d tris |" % (
+            name, part_count, tris))
+    lines += [
+        "| meshes / materials | %d / %d |" % (
+            info["meshes"], len(info["materials"])),
+        "| vertices / triangles | %d / %d |" % (info["verts"], info["tris"]),
+        "| bbox (X x Y x Z) | %.2f x %.2f x %.2f |" % (size.x, size.y, size.z),
+        "| bbox min / max | (%.2f, %.2f, %.2f) / (%.2f, %.2f, %.2f) |" % (
+            lo.x, lo.y, lo.z, hi.x, hi.y, hi.z),
+        "| glTF bbox size (x, y, z) | %.2f x %.2f x %.2f |" % (
+            size_g[0], size_g[1], size_g[2]),
+        "| glTF bbox centre / scale | (%.3f, %.3f, %.3f) / %.6f |" % (
+            center_g[0], center_g[1], center_g[2], hp_scale),
+        "| coplanar pairs | %d |" % len(misses),
+        "| glb | `assets/models/titan.glb` (%d bytes) |"
+        % glb_info["bytes"],
+        "| glb sha256 | `%s` |" % glb_info["sha256"],
+        "| glb nodes | %s |" % ", ".join(glb_info["nodes"]),
+        "| glb materials | %s |" % ", ".join(glb_info["materials"]),
+        "| glb magic / version | %s / %d |" % (
+            glb_info["magic"], glb_info["version"]),
+        "",
+        "## Modules\n",
+        "- hull: fifteen-station faceted core hull (bow +496, stern -452), "
+        "ventral keel housing and blade to z -56, twelve-station continuous "
+        "low flat-top deck tier (top max z 45.8), five over-scaled "
+        "alternating armour belts and two layered bow flank armour plates with "
+        "orange slits per side.",
+        "- prow: low wide armoured bow crown hugging the deck (top z 20 at the "
+        "front ramp rising to z 39.5 at the tail, no raised head), broad "
+        "saddle ridge to z 40, layered flank cheek plates with orange slits, "
+        "two upper brow plates with orange bars, an orange front visor on the "
+        "crown, a second orange visor on the ridge, a dark under-ram and two "
+        "axial bow antenna rods.",
+        "- deck: continuous low edge strakes along both deck shoulders, a low "
+        "fore saddle with orange bar (z 44.8), a low mid deck step with orange "
+        "bar (z 47.3), an aft deck hatch with orange strip, two orange cross "
+        "seams and two long aft orange seams.",
+        "- citadel: flush four-tier wide deck citadel (base half-width 39 top "
+        "z 48, light tier half-width 29 top z 49.6, panel tier half-width 20 "
+        "top z 50.4, cap half-width 12 top z 50.9) with port/starboard "
+        "shoulder blocks, orange shoulder and tier slits, flank roof rails "
+        "with orange bars, twin orange front visors, a rear step terrace, two "
+        "flat sensor plates to z 52 and an octagonal roof dish.",
+        "- bastions: oversized flank bastion bodies and widened upper armour "
+        "tiers (top z 32, half-width 12.5) per side with bow and stern armour "
+        "wedges and orange slits, long dark recessed hangar mouths with bright "
+        "lips, four vertical ribs, six orange light strips per side, shoulder "
+        "orange seams, outer light strakes with orange accents, widened low "
+        "flank deckhouses (top z 33.6) and belly skirts with orange slits.",
+        "- radiators: aft radiator banks per side with a dark root housing, "
+        "bright upper housing, four stacked light/panel vanes, three bright "
+        "posts, a top clamp bar and an orange accent rail (top z 29.8).",
+        "- engines: flared low stern engine block (top z 34.5) with bright "
+        "dorsal cap and orange cross bar (top z 35), two low side shoulder "
+        "plates, dark belly blade, eight eight-segment octagonal bells (throat "
+        "9.4, lip 12.2) with orange rims, bright lip collars, dark plugs and "
+        "bright cores, plus two axial stern antenna rods.",
+        "- hardpoints: three low centreline capital pads with orange guide "
+        "bars (tops z 42.6 / 46.4 / 44.8), two ventral large sponsons, four "
+        "flank small pads (tops z 34.2 / 33.8) and nine empty double-collar "
+        "octagonal sockets with recessed dark caps (no weapons).",
+        "",
+        "## Hardpoints (engine hull-local, scale %.6f)\n" % hp_scale,
+        "Model is authored at 1000 m; model_target_length = 1000.0 "
+        "(scale 1.0 means 1 model unit = 1 engine world unit).\n"
+        "glTF bbox centre = (%.3f, %.3f, %.3f); forward = {0,0,-1} for "
+        "every socket.\n"
+        % (center_g[0], center_g[1], center_g[2]),
+        "| # | blender mount (x, y, z) | engine local (x, y, z) | "
+        "facing | size | socket r_out |",
+        "|---|---|---|---|---|---|"]
+    for i, local, up, cls, r_out, bc in hp_rows:
+        lines.append(
+            "| %d | (%.2f, %.2f, %.2f) | (%.3f, %.3f, %.3f) | %s | %s | "
+            "%.1f |" % (i, bc[0], bc[1], bc[2], local[0], local[1],
+                        local[2], "up" if up > 0 else "down", cls, r_out))
+    lines += ["", "```cpp"] + cpp_hardpoints(hp_rows) + ["```", "",
               "## Preview\n"]
     for name in VIEWS + ("ingame", "thumb_120"):
         lines.append("- `%s.png`" % name)
     lines.append("")
     if misses:
-        lines.append("## Coplanar pairs (first 16)\n")
-        for a, b, area in misses[:16]:
+        lines.append("## Coplanar pairs (first 24)\n")
+        for a, b, area in misses[:24]:
             lines.append("- `%s` / `%s` area %.4f" % (a, b, area))
         lines.append("")
     open(os.path.join(OUT_DIR, "NOTES.md"), "w").write("\n".join(lines))
@@ -225,22 +329,30 @@ def main():
     glb_info = glb_report(GLB)
     info = sm.counts()
     lo, hi = sm.bounds()
-    mounts, scale = hardpoints(lo, hi)
-    report(parts_count, misses, module_stats, info, lo, hi, glb_info, mounts)
+    hp_rows, hp_scale, center_g, size_g = engine_hardpoints(
+        glb_info["gltf_min"], glb_info["gltf_max"])
+    report(parts_count, misses, module_stats, info, lo, hi, glb_info,
+           hp_rows, hp_scale, center_g, size_g)
     render_previews()
     size = hi - lo
     print("final meshes=%d verts=%d tris=%d materials=%s" % (
-        info["meshes"], info["verts"], info["tris"], ",".join(info["materials"])))
+        info["meshes"], info["verts"], info["tris"],
+        ",".join(info["materials"])))
     print("bbox=%.2f x %.2f x %.2f" % (size.x, size.y, size.z))
     print("glb bytes=%d sha256=%s" % (glb_info["bytes"], glb_info["sha256"]))
     print("glb nodes=%s materials=%s" % (",".join(glb_info["nodes"]),
                                          ",".join(glb_info["materials"])))
     print("coplanar=%d glb=%s" % (len(misses), GLB))
-    print("hardpoint scale=%.6f" % scale)
-    for i, local, up, size_class, r_out in mounts:
-        print("  hp %d: { %.2ff, %.2ff, %.2ff }  %s  %s  r=%.1f"
-              % (i, local[0], local[1], local[2],
-                 "up" if up > 0 else "down", size_class, r_out))
+    print("glTF bbox min=%s max=%s" % (glb_info["gltf_min"],
+                                       glb_info["gltf_max"]))
+    print("hardpoints (engine hull-local, scale=%.6f):" % hp_scale)
+    for i, local, up, cls, r_out, _ in hp_rows:
+        print("  %d %-8s (%.3f, %.3f, %.3f) %s r=%.1f" % (
+            i, cls, local[0], local[1], local[2],
+            "up" if up > 0 else "down", r_out))
+    print("cpp hardpoints:")
+    for line in cpp_hardpoints(hp_rows):
+        print(line)
 
 
 main()
