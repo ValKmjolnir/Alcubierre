@@ -138,12 +138,18 @@ void grid_scene::build(mesh_renderer& renderer) {
 }
 
 ship* grid_scene::nearest_opponent(const ship& seeker) const {
+    if (seeker.relation() == ship_relation::neutral) {
+        return nullptr;
+    }
     const bool seeker_hostile = seeker.relation() == ship_relation::hostile;
     ship* best = nullptr;
     float best_distance = 0.0f;
 
     auto consider = [&](ship* candidate) {
         if (!candidate || candidate == &seeker || candidate->destroyed()) {
+            return;
+        }
+        if (candidate->relation() == ship_relation::neutral) {
             return;
         }
         const bool candidate_hostile = candidate->relation() == ship_relation::hostile;

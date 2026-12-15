@@ -209,6 +209,29 @@ grid_def make_fleet() {
         def.ships.push_back(unit);
     }
 
+    struct display_spec {
+        const char* ship_class;
+        Vector3 position;
+        float yaw;
+    };
+    const display_spec display_fleet[] = {
+        { "destroyer",    { -150.0f, 0.0f, -140.0f }, 78.0f },
+        { "cruiser",      { -240.0f, 0.0f, -215.0f }, 82.0f },
+        { "battlecruiser", { -360.0f, 0.0f, -330.0f }, 85.0f },
+        { "battleship",   { -480.0f, 0.0f, -470.0f }, 88.0f },
+        { "carrier",      { -560.0f, 0.0f, -720.0f }, 92.0f },
+        { "dreadnought",  { -660.0f, 0.0f, -1050.0f }, 92.0f },
+        { "supercarrier", { -780.0f, 0.0f, -1480.0f }, 92.0f },
+    };
+    for (const display_spec& row : display_fleet) {
+        grid_ship_spec unit;
+        unit.ship_class = row.ship_class;
+        unit.position = row.position;
+        unit.yaw_deg = row.yaw;
+        unit.relation = ship_relation::neutral;
+        def.ships.push_back(unit);
+    }
+
     return def;
 }
 

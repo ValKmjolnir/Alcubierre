@@ -7,6 +7,10 @@
   third-party license; it is built to the project's own blockout spec.
 - `titan_py.glb` — the 10 km titan hull used by the scene. Generated from
   `tool/gen/build_titan.py` (run it with Blender), likewise project-authored.
+- `destroyer.glb` / `cruiser.glb` / `battlecruiser.glb` / `battleship.glb` /
+  `carrier.glb` / `dreadnought.glb` / `supercarrier.glb` — the intermediate
+  ship classes (300 m to 6 km), generated from `tool/gen/build_<class>.py`
+  with `tool/gen/<class>_modules.py`, project-authored.
 - `station.glb` — the project-authored angular dumbbell station
   (10,886 tris, four flat materials), generated from
   `tool/gen/build_station.py` with `tool/gen/station_modules_v3.py` and

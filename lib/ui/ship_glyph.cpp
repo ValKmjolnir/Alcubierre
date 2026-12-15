@@ -27,6 +27,16 @@ void draw_ship_glyph(Vector2 center, ship_size size, float scale, Color color) {
         fill_polygon(center, points, 3, scale, color);
         break;
     }
+    case ship_size::destroyer: {
+        const Vector2 points[] = {
+            { 0.0f, -5.2f },
+            { -3.2f, 3.8f },
+            { 0.0f, 1.6f },
+            { 3.2f, 3.8f },
+        };
+        fill_polygon(center, points, 4, scale, color);
+        break;
+    }
     case ship_size::cruiser: {
         const Vector2 points[] = {
             { 0.0f, -5.0f },
@@ -35,6 +45,18 @@ void draw_ship_glyph(Vector2 center, ship_size size, float scale, Color color) {
             { 3.5f, 0.0f },
         };
         fill_polygon(center, points, 4, scale, color);
+        break;
+    }
+    case ship_size::battlecruiser: {
+        const Vector2 points[] = {
+            { 0.0f, -5.4f },
+            { -4.0f, 0.6f },
+            { -2.4f, 3.8f },
+            { 0.0f, 2.4f },
+            { 2.4f, 3.8f },
+            { 4.0f, 0.6f },
+        };
+        fill_polygon(center, points, 6, scale, color);
         break;
     }
     case ship_size::battleship: {
@@ -47,6 +69,38 @@ void draw_ship_glyph(Vector2 center, ship_size size, float scale, Color color) {
             { -3.5f, -3.0f },
         };
         fill_polygon(center, points, 6, scale, color);
+        break;
+    }
+    case ship_size::carrier: {
+        const Vector2 points[] = {
+            { -4.8f, -2.8f },
+            { -4.0f, 3.0f },
+            { 4.0f, 3.0f },
+            { 4.8f, -2.8f },
+        };
+        fill_polygon(center, points, 4, scale, color);
+        break;
+    }
+    case ship_size::dreadnought: {
+        const Vector2 points[] = {
+            { 0.0f, -5.4f },
+            { -4.2f, -0.8f },
+            { -3.0f, 3.8f },
+            { 3.0f, 3.8f },
+            { 4.2f, -0.8f },
+        };
+        fill_polygon(center, points, 5, scale, color);
+        break;
+    }
+    case ship_size::supercarrier: {
+        const Vector2 points[] = {
+            { 0.0f, -4.8f },
+            { -5.2f, 0.0f },
+            { -4.0f, 3.6f },
+            { 4.0f, 3.6f },
+            { 5.2f, 0.0f },
+        };
+        fill_polygon(center, points, 5, scale, color);
         break;
     }
     case ship_size::titan: {

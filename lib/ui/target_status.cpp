@@ -35,10 +35,16 @@ const Color kAccent { 0x00, 0xdd, 0xff, 255 };
 const char* size_label(ship_size size) {
     switch (size) {
     case ship_size::frigate: return "FRIGATE";
+    case ship_size::destroyer: return "DESTROYER";
     case ship_size::cruiser: return "CRUISER";
+    case ship_size::battlecruiser: return "BATTLECRUISER";
     case ship_size::battleship: return "BATTLESHIP";
-    default: return "TITAN";
+    case ship_size::carrier: return "CARRIER";
+    case ship_size::dreadnought: return "DREADNOUGHT";
+    case ship_size::supercarrier: return "SUPERCARRIER";
+    case ship_size::titan: return "TITAN";
     }
+    return "TITAN";
 }
 
 void format_distance(char* out, size_t size, float km) {

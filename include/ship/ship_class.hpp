@@ -8,8 +8,13 @@
 
 enum class ship_size {
     frigate,
+    destroyer,
     cruiser,
+    battlecruiser,
     battleship,
+    carrier,
+    dreadnought,
+    supercarrier,
     titan
 };
 
