@@ -13,8 +13,11 @@
   `carrier.glb` / `dreadnought.glb` / `supercarrier.glb` — the intermediate
   ship classes (300 m to 6 km), generated from `tool/gen/build_<class>.py`
   with `tool/gen/<class>_modules.py`, project-authored.
-- `station.glb` — the project-authored angular dumbbell station
-  (10,886 tris, four flat materials), generated from
-  `tool/gen/build_station.py` with `tool/gen/station_modules_v3.py` and
-  `tool/gen/kit.py`. No third-party mesh is included; local reference meshes
-  are gitignored under `tool/out/station_ref/`.
+- `station.glb` — the project-authored twin-hull station: habitat-ring hub and
+  heavy bastion side by side on one mid-axis, bridged by a transverse link
+  platform, with forward and aft docking harbours (65,416 tris, four flat
+  materials), generated from `tool/gen/build_station.py` with
+  `tool/gen/station_modules_v4.py`, `tool/gen/station_modules_v4a.py`,
+  `tool/gen/station_modules_v4_link.py` and `tool/gen/kit.py`. No third-party
+  mesh is included; local reference meshes are gitignored under
+  `tool/out/station_ref/`.
