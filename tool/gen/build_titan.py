@@ -1,393 +1,246 @@
-"""Generate the 10 km titan and export it as .glb.
+"""Angular titan builder: fortress spear with citadel, hangars and radiator banks.
 
-Run on the Windows host.  Blender needs an absolute path to the script; replace
-<repo> with the checkout location:
-
-    blender.exe --background --python <repo>/tool/gen/build_titan.py
-    blender.exe --background --python <repo>/tool/gen/build_titan.py -- --preview
-
-Axes: geometry is authored in Blender's own frame -- nose along +Y, up along
-+Z -- because the glTF exporter rewrites (x, y, z) as (x, z, -y).
-
-Design language (phase 1, blockout only): a titan is not a scaled corvette.
-It is a chain of districts -- arsenal, hangar, engine -- hung on one spine,
-with the whole identity carried by a single macro form.  Here that form is the
-twin claw: two 3 km prongs opening off the bow, braced by exposed trusses, with
-the doomsday throat recessed at the root of the fork.  The gap between the
-claws is the largest single feature on the hull and it is negative space,
-which is what separates a 10 km ship from a 150 m one.
-
-Length is exactly 1000 units so model_object(target_length=1000) scales by 1.0
-and the hardpoint coordinates printed at the end map 1:1 into the engine.
+    blender.exe --background --factory-startup --python <repo>/tool/gen/build_titan.py
 """
 
+import hashlib
+import json
 import math
 import os
+import struct
 import sys
-
-import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import detail_budget
+import bpy
+from mathutils import Vector
+
 import kit
-import preview
+import station_modules_v2 as sm
+import titan_modules as tm
 
-OUTPUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models", "titan_py.glb"))
-PREVIEW_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "build", "titan_preview"))
-
-# Matches the titan entry in lib/scenes/grid_defs.cpp.
-TITAN_POSITION = (110.0, 40.0, -1500.0)
-TITAN_YAW_DEG = 105.0
-
-# Deep base hull with light plating bolted over it and bronze trim: a single
-# light grey reads as one machined object, which is what the Ragnarok is not.
-BASE = (0.22, 0.21, 0.20)
-PLATE = (0.62, 0.60, 0.56)
-BRONZE = (0.46, 0.30, 0.18)
-DARK = (0.13, 0.13, 0.14)
-THROAT = (0.52, 0.28, 0.17)
-
-
-def build_claw(nodes, sections, tag, hull_mat, panel_mat, dark_mat):
-    """One claw, welded from straight chords with bolted collars at every kink.
-
-    A smooth taper along a curved path reads as an organic horn; Minmatar work
-    is straight plate and exposed bracket, so the kinks stay visible.
-    """
-    for i in range(len(nodes) - 1):
-        kit.add_mesh("claw_%s_%d" % (tag, i),
-                     *kit.strut(nodes[i], nodes[i + 1], sections[i], sections[i + 1],
-                                kit.section_spar),
-                     hull_mat, bevel=1.0)
-
-    for i in range(1, len(nodes) - 1):
-        d0 = kit.vec_norm(kit.vec_sub(nodes[i], nodes[i - 1]))
-        d1 = kit.vec_norm(kit.vec_sub(nodes[i + 1], nodes[i]))
-        d = kit.vec_norm((d0[0] + d1[0], d0[1] + d1[1], d0[2] + d1[2]))
-        s = sections[i]
-        big = (s[0] * 1.18, s[1] * 1.18, s[2] * 1.18)
-        kit.add_mesh("claw_%s_joint_%d" % (tag, i),
-                     *kit.strut(kit.vec_along(nodes[i], d, -9.0),
-                                kit.vec_along(nodes[i], d, 9.0),
-                                big, big, kit.section_spar),
-                     dark_mat)
-
-    for i in range(len(nodes) - 1):
-        for k, t in enumerate((0.30, 0.66)):
-            s = kit.section_lerp(sections[i], sections[i + 1], t)
-            band = (s[0] * 1.08, s[1] * 1.06, s[2] * 1.06)
-            kit.add_mesh("claw_%s_band_%d%d" % (tag, i, k),
-                         *kit.strut(kit.vec_lerp(nodes[i], nodes[i + 1], t - 0.05),
-                                    kit.vec_lerp(nodes[i], nodes[i + 1], t + 0.05),
-                                    band, band, kit.section_spar),
-                         panel_mat)
-
-
-# Three districts with real gaps between them; the spine beams run through the
-# gaps so the hull reads as a chain of volumes instead of one long body.
-# One continuous hull: the Ragnarok neck narrows but never breaks into separate
-# volumes.  Beam is ~1/11 of length, which is what kills the fat-tube read.
-HULL_PROFILE = [
-    (300.0, 30.0, 24.0, 21.0),
-    (240.0, 36.0, 29.0, 25.0),
-    (180.0, 41.0, 33.0, 28.0),
-    (120.0, 45.0, 36.0, 31.0),
-    (60.0, 43.0, 34.0, 29.0),
-    (0.0, 30.0, 26.0, 22.0),
-    (-60.0, 38.0, 32.0, 27.0),
-    (-120.0, 45.0, 38.0, 31.0),
-    (-190.0, 47.0, 40.0, 33.0),
-    (-260.0, 44.0, 37.0, 31.0),
-    (-320.0, 38.0, 32.0, 27.0),
-    (-380.0, 24.0, 22.0, 18.0),
-    (-440.0, 14.0, 13.0, 11.0),
-    (-500.0, 4.0, 4.0, 4.0),
-]
-
-
-def _hull_at(y):
-    for i in range(len(HULL_PROFILE) - 1):
-        y0, hw0, top0, bot0 = HULL_PROFILE[i]
-        y1, hw1, top1, bot1 = HULL_PROFILE[i + 1]
-        if y1 <= y <= y0:
-            t = (y - y1) / (y0 - y1)
-            return (hw1 + (hw0 - hw1) * t,
-                    top1 + (top0 - top1) * t,
-                    bot1 + (bot0 - bot1) * t)
-    return HULL_PROFILE[0][1:]
-
-# (x, y, z, up, socket radius)
-MOUNTS = [
-    (0.0, 300.0, 4.0, 1.0, 20.0),
-    (0.0, 200.0, 35.0, 1.0, 15.0),
-    (0.0, -180.0, 41.0, 1.0, 15.0),
-    (-26.0, -90.0, -34.0, -1.0, 10.0),
-    (26.0, -230.0, -33.0, -1.0, 10.0),
-    (-33.0, 160.0, 20.0, 1.0, 6.0),
-    (33.0, 160.0, 20.0, 1.0, 6.0),
-    (-35.0, -250.0, 24.0, 1.0, 6.0),
-    (35.0, -250.0, 24.0, 1.0, 6.0),
-]
-
-
-def _hangar(panel_mat, dark_mat, side, y0, y1, z0, z1, ribs, x_out):
-    """Recessed bay read: dark door plane, lips above and below, rib bars."""
-    tag = "r" if side > 0 else "l"
-    zc = (z0 + z1) * 0.5
-    zh = (z1 - z0) * 0.5
-    kit.add_mesh("hangar_%s_door" % tag,
-                 *kit.pod(side * (x_out + 0.5), zc, y0, y1, 1.6, zh, zh, 0.98),
-                 dark_mat)
-    for k, cz in ((0, z1 + 4.0), (1, z0 - 4.0)):
-        kit.add_mesh("hangar_%s_lip_%d" % (tag, k),
-                     *kit.slab(side * (x_out - 1.0), cz, y0 - 6.0, y1 + 6.0, 6.0, 5.0, 0.96),
-                     panel_mat)
-    step = (y1 - y0) / float(ribs + 1)
-    for i in range(ribs):
-        y = y0 + step * (i + 1)
-        kit.add_mesh("hangar_%s_rib_%d" % (tag, i),
-                     *kit.pod(side * (x_out + 2.0), zc, y - 2.5, y + 2.5,
-                              2.5, zh * 0.92, zh * 0.92, 0.9),
-                     panel_mat)
-    z = z0 + (z1 - z0) * 0.5
-    kit.add_mesh("hangar_%s_bar" % tag,
-                 *kit.pod(side * (x_out + 4.0), z, y0 + 8.0, y1 - 8.0,
-                          2.2, 3.0, 3.0, 0.9),
-                 panel_mat)
-
-
-def build_hull(base_mat, plate_mat, bronze_mat, dark_mat, throat_mat):
-    rings = [(y, kit.section_spar(hw, top, bottom)) for y, hw, top, bottom in HULL_PROFILE]
-    kit.add_mesh("hull", *kit.loft(rings), base_mat, bevel=1.0)
-
-    # --- Split spear: two long blades closing on a point.
-    for side, tag in ((-1.0, "l"), (1.0, "r")):
-        kit.add_mesh("spear_%s" % tag,
-                     *kit.strut((side * 15.0, 300.0, 4.0), (side * 6.0, 500.0, 2.0),
-                                (9.0, 11.0, 9.0), (3.0, 5.0, 4.0), kit.section_spar),
-                     plate_mat, bevel=0.6)
-        for k, t in enumerate((0.34, 0.66)):
-            p0 = kit.vec_lerp((side * 15.0, 300.0, 4.0), (side * 6.0, 500.0, 2.0), t - 0.02)
-            p1 = kit.vec_lerp((side * 15.0, 300.0, 4.0), (side * 6.0, 500.0, 2.0), t + 0.02)
-            sec = kit.section_lerp((9.0, 11.0, 9.0), (3.0, 5.0, 4.0), t)
-            band = (sec[0] * 1.5, sec[1] * 1.12, sec[2] * 1.12)
-            kit.add_mesh("spear_%s_band_%d" % (tag, k),
-                         *kit.strut(p0, p1, band, band, kit.section_spar), bronze_mat)
-    for i, y in enumerate((356.0, 416.0, 466.0)):
-        kit.add_mesh("spear_brace_%d" % i,
-                     *kit.beam([(-13.0, y, 4.0), (13.0, y, 3.0)],
-                               3.0, 4.0, 3.0, (1.0, 1.0)), dark_mat)
-
-    # --- Antenna arrays: long thin booms lying along the hull axis, bow and
-    # stern.  They are rod thin -- at 24 km a 3 u rod is barely a pixel.
-    for i, (x, y0, y1, z, r) in enumerate((
-            (-24.0, 250.0, 430.0, 12.0, 1.5), (24.0, 250.0, 430.0, 12.0, 1.5),
-            (-38.0, 236.0, 372.0, -2.0, 1.0), (38.0, 236.0, 372.0, -2.0, 1.0))):
-        kit.add_mesh("antenna_bow_%d" % i,
-                     *kit.strut((x, y0, z), (x, y1, z),
-                                (r, r, r), (r * 0.5, r * 0.5, r * 0.5), kit.section_spar),
-                     plate_mat, bevel=0.1)
-        kit.add_mesh("antenna_bow_%d_root" % i,
-                     *kit.beam([(x, y0 + 6.0, z), (x * 0.55, y0 - 22.0, z * 0.6)],
-                               1.6, 1.6, 1.6, (1.0, 1.0)), dark_mat)
-        kit.add_mesh("antenna_bow_%d_pad" % i,
-                     *kit.pod(x, z, y0 - 10.0, y0 + 10.0, 4.5, 4.5, 4.5, 0.8),
-                     base_mat, bevel=0.2)
-    for i, (x, y0, y1, z, r) in enumerate((
-            (-18.0, -300.0, -476.0, 12.0, 1.4), (18.0, -300.0, -476.0, 12.0, 1.4),
-            (-30.0, -290.0, -428.0, 0.0, 1.0), (30.0, -290.0, -428.0, 0.0, 1.0))):
-        kit.add_mesh("antenna_stern_%d" % i,
-                     *kit.strut((x, y0, z), (x, y1, z),
-                                (r, r, r), (r * 0.5, r * 0.5, r * 0.5), kit.section_spar),
-                     plate_mat, bevel=0.1)
-        kit.add_mesh("antenna_stern_%d_root" % i,
-                     *kit.beam([(x, y0 - 6.0, z), (x * 0.6, y0 + 22.0, z * 0.6)],
-                               1.6, 1.6, 1.6, (1.0, 1.0)), dark_mat)
-        kit.add_mesh("antenna_stern_%d_pad" % i,
-                     *kit.pod(x, z, y0 - 10.0, y0 + 10.0, 4.0, 4.0, 4.0, 0.8),
-                     base_mat, bevel=0.2)
-
-    # --- Deck plating: two long shallow runs, flush with the hull top.
-    kit.add_mesh("deck_fore", *kit.pod(0.0, 26.0, 90.0, 270.0, 30.0, 7.0, 5.0, 0.9),
-                 plate_mat, bevel=0.5)
-    kit.add_mesh("deck_aft", *kit.pod(0.0, 30.0, -290.0, -90.0, 30.0, 8.0, 5.0, 0.9),
-                 plate_mat, bevel=0.5)
-    kit.add_mesh("deck_step", *kit.pod(0.0, 44.0, -250.0, -130.0, 17.0, 6.0, 4.0, 0.9),
-                 base_mat, bevel=0.4)
-
-    # --- Longitudinal armour strips: long bright seams along the flanks and
-    # the belly, the cheapest detail that still reads at 24 km.
-    for side, tag in ((-1.0, "l"), (1.0, "r")):
-        for i, (ya, yb, zc) in enumerate(((250.0, 70.0, 8.0), (-60.0, -180.0, 4.0),
-                                         (-190.0, -310.0, 4.0))):
-            xa = side * (_hull_at(ya)[0] + 1.5)
-            xb = side * (_hull_at(yb)[0] + 1.5)
-            sec = (2.2, 12.0, 12.0)
-            kit.add_mesh("strip_%s_%d" % (tag, i),
-                         *kit.strut((xa, ya, zc), (xb, yb, zc), sec, sec, kit.section_spar),
-                         plate_mat, bevel=0.2)
-    kit.add_mesh("keel_strip", *kit.strut((0.0, 200.0, -31.0), (0.0, -300.0, -31.0),
-                                          (3.0, 5.0, 5.0), (3.0, 5.0, 5.0), kit.section_spar),
-                 plate_mat, bevel=0.2)
-
-    # --- Emitter recessed between the spear roots.
-    kit.add_mesh("throat_ring", *kit.annulus(0.0, 4.0, 290.0, 310.0, 21.0, 13.0), bronze_mat)
-    kit.add_mesh("throat_core", *kit.bell(0.0, 4.0, 296.0, 302.0, 13.0, 11.0), throat_mat)
-
-    # --- Flank hangars, unequal.
-    _hangar(plate_mat, dark_mat, side=1, y0=-100.0, y1=-200.0,
-            z0=-16.0, z1=16.0, ribs=3, x_out=45.0)
-    _hangar(plate_mat, dark_mat, side=-1, y0=-70.0, y1=-150.0,
-            z0=-20.0, z1=10.0, ribs=2, x_out=45.0)
-
-    # --- Main bells on the aft block, collared in bronze.
-    for i, x in enumerate((-17.0, 17.0)):
-        for j, z in enumerate((11.0, -12.0)):
-            kit.add_mesh("nozzle_%d%d" % (i, j),
-                         *kit.bell(x, z, -318.0, -350.0, 9.5, 12.5), dark_mat)
-            kit.add_mesh("nozzle_%d%d_core" % (i, j),
-                         *kit.bell(x, z, -346.0, -351.0, 9.5, 9.5), throat_mat)
-            kit.add_mesh("nozzle_%d%d_collar" % (i, j),
-                         *kit.bell(x, z, -324.0, -312.0, 13.5, 12.5), bronze_mat)
-
-    # --- Empty hardpoint sockets.
-    for i, (x, y, z, up, radius) in enumerate(MOUNTS):
-        kit.add_mesh("mount_%d_ring" % i,
-                     *kit.disc(x, y, z, z + up * 2.5, radius, segments=20), plate_mat)
-        kit.add_mesh("mount_%d_cap" % i,
-                     *kit.disc(x, y, z + up * 2.5, z + up * 4.0, radius * 0.62, segments=20),
-                     dark_mat)
+OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "titan_ref", "v1"))
+GLB = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models", "titan_py.glb"))
+VIEWS = ("iso", "front", "side", "top")
 
 
 def build():
     kit.reset_scene()
+    modules = tm.all_modules()
+    parts = []
+    module_stats = []
+    for name, module_parts in modules:
+        tris = sum(max(0, len(face) - 2)
+                   for part in module_parts for face in part.faces)
+        module_stats.append((name, len(module_parts), tris))
+        print("module %-10s parts=%-3d raw_tris=%d" % (name, len(module_parts), tris))
+        parts.extend(module_parts)
+    print("total parts=%d" % len(parts))
 
-    base_mat = kit.material("base", BASE, roughness=0.72)
-    plate_mat = kit.material("plate", PLATE, roughness=0.62)
-    bronze_mat = kit.material("bronze", BRONZE, roughness=0.50)
-    dark_mat = kit.material("dark", DARK, roughness=0.80)
-    throat_mat = kit.material("throat", THROAT, roughness=0.45)
+    misses = sm.check_coplanar(parts)
+    print("coplanar_pairs=%d" % len(misses))
+    groups = {}
+    for a, b, area in misses:
+        key = tuple(sorted((a, b)))
+        groups[key] = groups.get(key, 0) + 1
+    for (a, b), count in sorted(groups.items(), key=lambda kv: -kv[1]):
+        print("  coplanar_group %-30s / %-30s pairs=%d" % (a, b, count))
+    for a, b, area in misses[:16]:
+        print("  coplanar %s / %s area=%.4f" % (a, b, area))
 
-    build_hull(base_mat, plate_mat, bronze_mat, dark_mat, throat_mat)
+    palette = tm.make_materials()
+    for key, mat in palette.items():
+        rgb = tm.TITAN_PALETTE[key][0]
+        mat.diffuse_color = (rgb[0], rgb[1], rgb[2], 1.0)
+        mat.roughness = tm.TITAN_PALETTE[key][1]
+    sm.add_parts(parts, palette)
+    return len(parts), misses, module_stats
 
-    kit.export_glb(OUTPUT)
 
-    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
-    verts = sum(len(o.data.vertices) for o in meshes)
-    faces = sum(len(o.data.polygons) for o in meshes)
-    print("objects=%d verts=%d faces=%d" % (len(meshes), verts, faces))
-
-    xs, ys, zs = [], [], []
-    for o in meshes:
-        for v in o.data.vertices:
-            xs.append(v.co.x)
-            ys.append(v.co.y)
-            zs.append(v.co.z)
-    cx = (min(xs) + max(xs)) * 0.5
-    cy = (min(ys) + max(ys)) * 0.5
-    cz = (min(zs) + max(zs)) * 0.5
-    length = max(ys) - min(ys)
-    print("bbox x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f  longest %.1f"
-          % (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs), length))
-
-    # Default camera: the 1000 u hull measures about 620 px.
-    detail_budget.DetailBudget(length, 620.0).audit()
-
-    scale = 1000.0 / length
-    print("hardpoints (engine frame: centred, scaled to target_length=1000):")
-    for i, (x, y, z, up, radius) in enumerate(MOUNTS):
-        lx = (x - cx) * scale
-        ly = (z - cz) * scale
-        lz = (-(y - cy)) * scale
-        print("  %d: { %.2ff, %.2ff, %.2ff }  %s  r=%.1f"
-              % (i, lx, ly, lz, "up" if up > 0 else "down", radius * scale))
+def setup_workbench(scene):
+    scene.render.engine = 'BLENDER_WORKBENCH'
+    scene.render.resolution_x = 800
+    scene.render.resolution_y = 800
+    scene.render.resolution_percentage = 100
+    scene.render.film_transparent = False
+    scene.render.image_settings.file_format = 'PNG'
+    scene.view_settings.view_transform = 'Standard'
+    scene.view_settings.exposure = 0.9
+    shading = scene.display.shading
+    shading.light = 'STUDIO'
+    shading.color_type = 'MATERIAL'
+    shading.show_shadows = True
+    shading.show_cavity = True
+    shading.cavity_type = 'BOTH'
+    shading.background_type = 'VIEWPORT'
+    shading.background_color = (0.012, 0.016, 0.024)
+    scene.display.render_aa = '8'
 
 
 def render_previews():
-    os.makedirs(PREVIEW_DIR, exist_ok=True)
+    os.makedirs(OUT_DIR, exist_ok=True)
     scene = bpy.context.scene
-    scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
-    scene.cycles.samples = 24
-    scene.cycles.use_denoising = True
-    scene.render.resolution_x = 900
-    scene.render.resolution_y = 506
-    scene.render.film_transparent = False
+    setup_workbench(scene)
+    lo, hi = sm.bounds()
+    size = hi - lo
+    center = (lo + hi) * 0.5
+    maxdim = max(size.x, size.y, size.z)
 
-    world = bpy.data.worlds.new("preview_world")
-    world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs[0].default_value = (0.02, 0.025, 0.04, 1.0)
-    world.node_tree.nodes["Background"].inputs[1].default_value = 1.0
-    scene.world = world
-
-    sun_data = bpy.data.lights.new("key", type="SUN")
-    sun_data.energy = 4.0
-    sun_data.angle = math.radians(8.0)
-    sun = bpy.data.objects.new("key", sun_data)
-    sun.rotation_euler = (math.radians(55.0), 0.0, math.radians(-35.0))
-    bpy.context.collection.objects.link(sun)
-
-    fill_data = bpy.data.lights.new("fill", type="SUN")
-    fill_data.energy = 1.1
-    fill_data.color = (0.55, 0.65, 0.9)
-    fill = bpy.data.objects.new("fill", fill_data)
-    fill.rotation_euler = (math.radians(115.0), 0.0, math.radians(150.0))
-    bpy.context.collection.objects.link(fill)
-
-    cam_data = bpy.data.cameras.new("cam")
-    cam_data.angle = math.radians(38.0)
-    cam_data.clip_start = 5.0
-    cam_data.clip_end = 20000.0
-    cam = bpy.data.objects.new("cam", cam_data)
-    bpy.context.collection.objects.link(cam)
+    cam_data = bpy.data.cameras.new("PreviewCam")
+    cam = bpy.data.objects.new("PreviewCam", cam_data)
+    bpy.context.scene.collection.objects.link(cam)
     scene.camera = cam
-
-    views = [
-        ("three_quarter", (-1480.0, 500.0, 390.0), (0.0, 60.0, 0.0), 38.0, 900, 506),
-        ("top", (-900.0, 300.0, 1150.0), (0.0, 60.0, 0.0), 38.0, 900, 506),
-        ("bow", (380.0, 1560.0, 260.0), (0.0, 60.0, 0.0), 38.0, 900, 506),
-        ("claw", (-380.0, 700.0, 180.0), (-20.0, 380.0, 15.0), 40.0, 900, 506),
-        ("side", (-1800.0, 60.0, 45.0), (0.0, 60.0, 0.0), 34.0, 900, 506),
-        ("ingame", (-2380.0, 760.0, 150.0), (0.0, 60.0, 0.0), 45.0, 1600, 800),
-    ]
-    for name, eye, aim, fov, res_x, res_y in views:
-        cam.location = eye
-        cam_data.angle = math.radians(fov)
-        scene.render.resolution_x = res_x
-        scene.render.resolution_y = res_y
-        direction = _vec2(aim, cam.location)
-        cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
-        scene.render.filepath = os.path.join(PREVIEW_DIR, "titan_%s.png" % name)
+    cam_data.type = 'ORTHO'
+    cam_data.clip_start = maxdim * 0.01
+    cam_data.clip_end = maxdim * 12.0
+    directions = {
+        "iso": Vector((0.78, 0.46, 0.42)),
+        "front": Vector((0.0, 1.0, 0.0)),
+        "side": Vector((1.0, 0.0, 0.0)),
+        "top": Vector((0.0, 0.0, 1.0)),
+    }
+    spans = {
+        "iso": maxdim * 1.06,
+        "front": max(size.x, size.z) * 1.12,
+        "side": max(size.y, size.z) * 1.12,
+        "top": max(size.x, size.y) * 1.12,
+    }
+    for name in VIEWS:
+        d = directions[name].normalized()
+        cam.location = center + d * maxdim * 2.6
+        cam.rotation_mode = 'QUATERNION'
+        cam.rotation_quaternion = (center - cam.location).normalized().to_track_quat('-Z', 'Y')
+        cam_data.ortho_scale = spans[name]
+        scene.render.filepath = os.path.join(OUT_DIR, name + ".png")
         bpy.ops.render.render(write_still=True)
-        print("rendered %s" % scene.render.filepath)
+
+    cam_data.type = 'PERSP'
+    cam_data.angle_y = math.radians(40.0)
+    d = Vector((0.82, 0.48, 0.32)).normalized()
+    cam.location = center + d * maxdim * 1.50
+    cam.rotation_quaternion = (center - cam.location).normalized().to_track_quat('-Z', 'Y')
+    scene.render.filepath = os.path.join(OUT_DIR, "ingame.png")
+    bpy.ops.render.render(write_still=True)
+
+    shading = scene.display.shading
+    shading.color_type = 'SINGLE'
+    shading.single_color = (0.86, 0.90, 0.98)
+    shading.light = 'FLAT'
+    shading.show_shadows = False
+    shading.show_cavity = False
+    scene.render.resolution_x = 120
+    scene.render.resolution_y = 120
+    cam_data.type = 'ORTHO'
+    cam_data.ortho_scale = maxdim * 1.05
+    d = directions["iso"].normalized()
+    cam.location = center + d * maxdim * 2.6
+    cam.rotation_quaternion = (center - cam.location).normalized().to_track_quat('-Z', 'Y')
+    scene.render.filepath = os.path.join(OUT_DIR, "thumb_120.png")
+    bpy.ops.render.render(write_still=True)
 
 
-def _vec(x, y, z):
-    from mathutils import Vector
+def glb_report(path):
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    magic, version, total = struct.unpack_from("<4sII", raw, 0)
+    chunk_len, chunk_type = struct.unpack_from("<I4s", raw, 12)
+    doc = json.loads(raw[20:20 + chunk_len].decode("utf-8"))
+    names = sorted({n.get("name", "") for n in doc.get("nodes", [])})
+    mats = sorted({m.get("name", "") for m in doc.get("materials", [])})
+    sha = hashlib.sha256(raw).hexdigest()
+    return {"bytes": len(raw), "sha256": sha, "nodes": names,
+            "materials": mats, "magic": magic.decode("ascii"),
+            "version": version}
 
-    return Vector((x, y, z))
+
+def hardpoints(lo, hi):
+    """Convert Blender mount points to engine-local hull coordinates."""
+    size = hi - lo
+    center_g = ((lo.x + hi.x) * 0.5, (lo.z + hi.z) * 0.5, -(lo.y + hi.y) * 0.5)
+    scale = 1000.0 / max(size.x, size.y, size.z)
+    rows = []
+    for i, (x, y, z, up, size_class) in enumerate(tm.MOUNTS):
+        p_g = (x, z, -y)
+        local = ((p_g[0] - center_g[0]) * scale,
+                 (p_g[1] - center_g[1]) * scale,
+                 (p_g[2] - center_g[2]) * scale)
+        r_out, r_in = tm.SOCKET_RADII[size_class]
+        rows.append((i, local, up, size_class, r_out * scale))
+    return rows, scale
 
 
-def _vec2(a, b):
-    from mathutils import Vector
+def report(parts_count, misses, module_stats, info, lo, hi, glb_info, mounts):
+    size = hi - lo
+    lines = ["# titan_v1 -- fortress spear / citadel, hangars and radiator banks\n",
+             "## Build\n", "```bash",
+             "/mnt/d/software/Blender/blender.exe --background --factory-startup \\",
+             "  --python 'D:\\code\\Alcubierre\\tool\\gen\\build_titan.py'", "```\n",
+             "## Counts\n", "| item | value |", "|---|---|",
+             "| parts | %d |" % parts_count]
+    for name, part_count, tris in module_stats:
+        lines.append("| module %s (raw) | %d parts / %d tris |" % (name, part_count, tris))
+    lines += ["| meshes / materials | %d / %d |" % (info["meshes"], len(info["materials"])),
+              "| vertices / triangles | %d / %d |" % (info["verts"], info["tris"]),
+              "| bbox (X x Y x Z) | %.2f x %.2f x %.2f |" % (size.x, size.y, size.z),
+              "| bbox min / max | (%.2f, %.2f, %.2f) / (%.2f, %.2f, %.2f) |" % (
+                  lo.x, lo.y, lo.z, hi.x, hi.y, hi.z),
+              "| coplanar pairs | %d |" % len(misses),
+              "| glb | `assets/models/titan_py.glb` (%d bytes) |" % glb_info["bytes"],
+              "| glb sha256 | `%s` |" % glb_info["sha256"],
+              "| glb nodes | %s |" % ", ".join(glb_info["nodes"]),
+              "| glb materials | %s |" % ", ".join(glb_info["materials"]), "",
+              "## Modules\n",
+              "- hull: continuous stepped 8-point hull with four over-scaled armour belts, keel housing and blade, two stepped bow armour tiers with orange prow bars, and four axial antenna rods at bow and stern.",
+              "- citadel: broad three-tier fortress stack on the midship deck with shoulder panels, orange side slits and a forward visor bar; its base platform carries the centre capital socket.",
+              "- flank: bright mid flank armour plates with orange seams, recessed hangar doors with lips, ribs and orange light strips, plus four-vane radiator banks with rails on each aft flank.",
+              "- engines: stern block carrying one central octagonal bell in a bright sleeve and four corner bells, each with an orange lip ring and bright core.",
+              "- hardpoints: three raised capital pads, two ventral sponsons, four shoulder pads and nine empty octagonal ring-and-cap sockets (no weapons).",
+              "", "## Hardpoints (engine local)\n",
+              "| idx | engine_local (x, y, z) | facing | size | socket r |",
+              "|---|---|---|---|---|"]
+    for i, local, up, size_class, r_out in mounts:
+        facing = "up {0,1,0}" if up > 0 else "down {0,-1,0}"
+        lines.append("| %d | { %.2ff, %.2ff, %.2ff } | %s | %s | %.1f |"
+                     % (i, local[0], local[1], local[2], facing, size_class, r_out))
+    lines += ["", "Cross product is authored with forward = {0,0,-1} for all sockets.", "",
+              "## Preview\n"]
+    for name in VIEWS + ("ingame", "thumb_120"):
+        lines.append("- `%s.png`" % name)
+    lines.append("")
+    if misses:
+        lines.append("## Coplanar pairs (first 16)\n")
+        for a, b, area in misses[:16]:
+            lines.append("- `%s` / `%s` area %.4f" % (a, b, area))
+        lines.append("")
+    open(os.path.join(OUT_DIR, "NOTES.md"), "w").write("\n".join(lines))
 
-    return Vector(a) - Vector(b)
 
-
-build()
-if "--preview" in sys.argv:
+def main():
+    parts_count, misses, module_stats = build()
+    sm.merge_by_material()
+    os.makedirs(OUT_DIR, exist_ok=True)
+    kit.export_glb(GLB)
+    glb_info = glb_report(GLB)
+    info = sm.counts()
+    lo, hi = sm.bounds()
+    mounts, scale = hardpoints(lo, hi)
+    report(parts_count, misses, module_stats, info, lo, hi, glb_info, mounts)
     render_previews()
-    preview.render(
-        PREVIEW_DIR,
-        "titan",
-        position=TITAN_POSITION,
-        yaw_deg=TITAN_YAW_DEG,
-        eye=(8.0, 10.0, 38.0),
-        target=TITAN_POSITION,
-        fovy_deg=45.0,
-        width=1600,
-        height=800,
-    )
+    size = hi - lo
+    print("final meshes=%d verts=%d tris=%d materials=%s" % (
+        info["meshes"], info["verts"], info["tris"], ",".join(info["materials"])))
+    print("bbox=%.2f x %.2f x %.2f" % (size.x, size.y, size.z))
+    print("glb bytes=%d sha256=%s" % (glb_info["bytes"], glb_info["sha256"]))
+    print("glb nodes=%s materials=%s" % (",".join(glb_info["nodes"]),
+                                         ",".join(glb_info["materials"])))
+    print("coplanar=%d glb=%s" % (len(misses), GLB))
+    print("hardpoint scale=%.6f" % scale)
+    for i, local, up, size_class, r_out in mounts:
+        print("  hp %d: { %.2ff, %.2ff, %.2ff }  %s  %s  r=%.1f"
+              % (i, local[0], local[1], local[2],
+                 "up" if up > 0 else "down", size_class, r_out))
+
+
+main()
