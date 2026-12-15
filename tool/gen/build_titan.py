@@ -1,20 +1,22 @@
-"""Faceted titan builder: 10 km low-profile fortress flagship.
+"""Faceted titan builder: 10 km lean wedge fortress flagship.
 
-Design statement -- colossal, layered, flush.  One continuous faceted core
-hull carries a low armoured bow crown that hugs the deck, a broad stepped
-deck citadel only a few units above the armour deck, oversized flank bastions
-with stacked hangar bays, stacked aft radiator banks and an eight-bell
-octagonal stern cluster, so the silhouette stays low and streamlined like a
-capital cruiser at 10 km scale while keeping detail density beyond every
-escort hull.  Functional story: three centreline pads carry capital sockets,
-two ventral sponsons carry large downward sockets, four flank pads carry
-small sockets, the flank hangar bands open into dark recessed mouths with
-bright lips, ribs and orange light strips, and the radiator comb sheds heat
-above the stern bells.  Forbidden: plain cuboids, smooth cylinders or rings,
-vertical masts, towers or humps on the spine, modelled weapon barrels,
-detached floating hull sections.  Visual events: orange bow visors, flank
-seam strips, hangar light strips, citadel slits, radiator accent rails and
-eight orange-rimmed octagonal bells.
+Design statement -- colossal, lean, sharply wedge-shaped.  One continuous
+faceted core hull carries a low armoured bow crown that hugs the wedge deck,
+a broad stepped deck citadel peaking slightly aft of midship, flank bastions
+that narrow toward bow and stern, a shallow nearly flat ventral keel, stacked
+aft radiator banks and an eight-bell octagonal stern cluster, so the side
+silhouette is a slender triangle like a capital cruiser (bow end under half
+the peak height) and the plan view is a long tapering wedge while keeping
+detail density beyond every escort hull.
+Functional story: three centreline pads carry capital sockets, two shallow
+ventral sponsons carry large downward sockets, four flank pads carry small
+sockets, the flank hangar bands open into dark recessed mouths with bright
+lips, ribs and orange light strips, and the radiator comb sheds heat above
+the stern bells.  Forbidden: plain cuboids, smooth cylinders or rings,
+vertical masts, towers or humps on the spine, whale-belly bulges, modelled
+weapon barrels, detached floating hull sections.  Visual events: orange bow
+visors, flank seam strips, hangar light strips, citadel slits, radiator
+accent rails and eight orange-rimmed octagonal bells.
 
     blender.exe --background --factory-startup --python <repo>/tool/gen/build_titan.py
 """
@@ -37,7 +39,7 @@ import kit
 import station_modules_v2 as sm
 import titan_modules as tm
 
-OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "titan_ref", "v3"))
+OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "titan_ref", "v5"))
 GLB = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models",
                                     "titan.glb"))
 VIEWS = ("iso", "front", "side", "top")
@@ -222,8 +224,8 @@ def report(parts_count, misses, module_stats, info, lo, hi, glb_info,
            hp_rows, hp_scale, center_g, size_g):
     size = hi - lo
     lines = [
-        "# titan_v3 -- 10 km low-profile fortress flagship / flush crown, "
-        "deck citadel, bastions\n",
+        "# titan_v5 -- 10 km sharp wedge fortress flagship / steep bow taper, "
+        "shallow keel\n",
         "## Build\n", "```bash",
         "/mnt/d/software/Blender/blender.exe --background --factory-startup \\",
         "  --python 'D:\\code\\Alcubierre\\tool\\gen\\build_titan.py'",
@@ -254,45 +256,52 @@ def report(parts_count, misses, module_stats, info, lo, hi, glb_info,
             glb_info["magic"], glb_info["version"]),
         "",
         "## Modules\n",
-        "- hull: fifteen-station faceted core hull (bow +496, stern -452), "
-        "ventral keel housing and blade to z -56, twelve-station continuous "
-        "low flat-top deck tier (top max z 45.8), five over-scaled "
-        "alternating armour belts and two layered bow flank armour plates with "
-        "orange slits per side.",
-        "- prow: low wide armoured bow crown hugging the deck (top z 20 at the "
-        "front ramp rising to z 39.5 at the tail, no raised head), broad "
-        "saddle ridge to z 40, layered flank cheek plates with orange slits, "
-        "two upper brow plates with orange bars, an orange front visor on the "
-        "crown, a second orange visor on the ridge, a dark under-ram and two "
-        "axial bow antenna rods.",
-        "- deck: continuous low edge strakes along both deck shoulders, a low "
-        "fore saddle with orange bar (z 44.8), a low mid deck step with orange "
-        "bar (z 47.3), an aft deck hatch with orange strip, two orange cross "
-        "seams and two long aft orange seams.",
-        "- citadel: flush four-tier wide deck citadel (base half-width 39 top "
-        "z 48, light tier half-width 29 top z 49.6, panel tier half-width 20 "
-        "top z 50.4, cap half-width 12 top z 50.9) with port/starboard "
-        "shoulder blocks, orange shoulder and tier slits, flank roof rails "
-        "with orange bars, twin orange front visors, a rear step terrace, two "
-        "flat sensor plates to z 52 and an octagonal roof dish.",
-        "- bastions: oversized flank bastion bodies and widened upper armour "
-        "tiers (top z 32, half-width 12.5) per side with bow and stern armour "
-        "wedges and orange slits, long dark recessed hangar mouths with bright "
-        "lips, four vertical ribs, six orange light strips per side, shoulder "
-        "orange seams, outer light strakes with orange accents, widened low "
-        "flank deckhouses (top z 33.6) and belly skirts with orange slits.",
+        "- hull: fifteen-station sharp wedge core hull tapering from bow hw 4 "
+        "to mid-aft hw 43 and stern hw 28 (top falls from z 29 at mid-aft to "
+        "z 4 at the tip), shallow ventral keel housing and blade to z -33 "
+        "(nearly flat belly line), twelve-station steeply tapered flat-top "
+        "deck tier descending from top z 36.5 aft of midship to z 7.5 at the "
+        "bow, five over-scaled alternating armour belts and two tapered bow "
+        "flank armour plates with orange slits per side.",
+        "- prow: low narrow armoured bow crown following the wedge hull (top "
+        "z 7 at the tip rising to z 19.5 at the tail, far below the mid-aft "
+        "peak), narrow saddle ridge to z 19.6, tapered flank cheek armor with "
+        "orange slits, two brow plates with orange bars, an orange front "
+        "visor on the crown, a second orange visor on the ridge, a shallow "
+        "under-ram and two axial bow antenna rods.",
+        "- deck: continuous edge strakes following the tapered deck shoulders, "
+        "a low fore saddle with orange bar (z 20.4), a low mid deck step with "
+        "orange bar (z 26.4), an aft deck hatch with orange strip (z 33.0), "
+        "two orange cross seams and two long aft orange seams.",
+        "- citadel: sloped four-tier deck citadel peaking aft of midship "
+        "(base half-width 39 top z 30.5->43.5, light tier half-width 29 top "
+        "z 33.8->44.6, panel tier half-width 20 top z 40.2->45.6, cap "
+        "half-width 12 top z 44.8->46.3) with port/starboard shoulder blocks, "
+        "orange shoulder and tier slits, flank roof rails with orange bars, "
+        "twin orange front visors, a rear step terrace, two flat sensor plates "
+        "to z 46.8 and an octagonal roof dish.",
+        "- bastions: flank bastion bodies tapered in plan view (outer width "
+        "from 40 at the bow shoulder to 67 at mid-aft and 44 at the stern) "
+        "with matching wedge-tapered upper armour tiers (top z 21 at the bow "
+        "shoulder rising to z 32 at mid-aft), bow and stern armour wedges with "
+        "orange slits, dark recessed hangar mouths with bright lips, four "
+        "vertical ribs, six orange light strips per side, shoulder orange "
+        "seams, tapered outer light strakes with orange accents, low flank "
+        "deckhouses (top z 33.6) and tapered belly skirts with orange slits.",
         "- radiators: aft radiator banks per side with a dark root housing, "
         "bright upper housing, four stacked light/panel vanes, three bright "
         "posts, a top clamp bar and an orange accent rail (top z 29.8).",
-        "- engines: flared low stern engine block (top z 34.5) with bright "
-        "dorsal cap and orange cross bar (top z 35), two low side shoulder "
-        "plates, dark belly blade, eight eight-segment octagonal bells (throat "
-        "9.4, lip 12.2) with orange rims, bright lip collars, dark plugs and "
-        "bright cores, plus two axial stern antenna rods.",
+        "- engines: low flared stern engine block (top z 30.5) with bright "
+        "dorsal cap and orange cross bar (top z 31), two low side shoulder "
+        "plates, shallow dark belly (bottom z -30.5), eight eight-segment "
+        "octagonal bells (throat 9.4, lip 12.2) with orange rims, bright lip "
+        "collars, dark plugs and bright cores, plus two axial stern antenna "
+        "rods.",
         "- hardpoints: three low centreline capital pads with orange guide "
-        "bars (tops z 42.6 / 46.4 / 44.8), two ventral large sponsons, four "
-        "flank small pads (tops z 34.2 / 33.8) and nine empty double-collar "
-        "octagonal sockets with recessed dark caps (no weapons).",
+        "bars following the wedge deck (tops z 16.2 / 23.0 / 39.0), two "
+        "shallow ventral large sponsons (bottom z -29.5), four flank small "
+        "pads (tops z 33.6 / 33.8) and nine empty double-collar octagonal "
+        "sockets with recessed dark caps (no weapons).",
         "",
         "## Hardpoints (engine hull-local, scale %.6f)\n" % hp_scale,
         "Model is authored at 1000 m; model_target_length = 1000.0 "

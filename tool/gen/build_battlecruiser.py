@@ -9,6 +9,7 @@ import math
 import os
 import struct
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -21,7 +22,7 @@ import battlecruiser_modules as bm
 import kit
 import station_modules_v2 as sm
 
-OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "battlecruiser_ref", "v1"))
+OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "battlecruiser_ref", "v5"))
 GLB = os.path.normpath(os.path.join(
     HERE, "..", "..", "assets", "models", "battlecruiser.glb"))
 VIEWS = ("iso", "front", "side", "top")
@@ -147,6 +148,124 @@ def render_previews():
     bpy.ops.render.render(write_still=True)
 
 
+def _read_png(path):
+    raw = open(path, "rb").read()
+    pos = 8
+    idat = b""
+    w = h = ctype = None
+    while pos < len(raw):
+        ln, typ = struct.unpack(">I4s", raw[pos:pos + 8])
+        data = raw[pos + 8:pos + 8 + ln]
+        pos += 12 + ln
+        if typ == b"IHDR":
+            w, h, _, ctype = struct.unpack(">IIBB", data[:10])
+        elif typ == b"IDAT":
+            idat += data
+        elif typ == b"IEND":
+            break
+    ch = {2: 3, 6: 4}[ctype]
+    dec = zlib.decompress(idat)
+    stride = w * ch
+    rows = []
+    prev = bytearray(stride)
+    p = 0
+    for _ in range(h):
+        ft = dec[p]
+        p += 1
+        line = bytearray(dec[p:p + stride])
+        p += stride
+        if ft == 1:
+            for i in range(ch, stride):
+                line[i] = (line[i] + line[i - ch]) & 255
+        elif ft == 2:
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 255
+        elif ft == 3:
+            for i in range(stride):
+                a = line[i - ch] if i >= ch else 0
+                line[i] = (line[i] + ((a + prev[i]) >> 1)) & 255
+        elif ft == 4:
+            for i in range(stride):
+                a = line[i - ch] if i >= ch else 0
+                b = prev[i]
+                c = prev[i - ch] if i >= ch else 0
+                pa = abs(b - c)
+                pb = abs(a - c)
+                pc = abs(a + b - 2 * c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                line[i] = (line[i] + pr) & 255
+        rows.append(line)
+        prev = line
+    return w, h, ch, rows
+
+
+def _mask_metrics(flags, w, h):
+    xs = []
+    ys = []
+    for y in range(h):
+        row = flags[y]
+        for x in range(w):
+            if row[x]:
+                xs.append(x)
+                ys.append(y)
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    midy = (y0 + y1) * 0.5
+    span = max(1, x1 - x0)
+    up = down = 0
+    upsum = 0.0
+    for y in range(y0, y1 + 1):
+        row = flags[y]
+        for x in range(x0, x1 + 1):
+            if not row[x]:
+                continue
+            if y < midy:
+                up += 1
+                upsum += (x - x0) / span
+            else:
+                down += 1
+    return up / float(down), upsum / up, (x0, x1, y0, y1)
+
+
+def silhouette_metrics(path):
+    w, h, ch, rows = _read_png(path)
+    bg = rows[2][2 * ch:2 * ch + 3]
+
+    def luma(r, g, b):
+        return 0.299 * r + 0.587 * g + 0.114 * b
+
+    bgl = luma(bg[0], bg[1], bg[2])
+    full = [[False] * w for _ in range(h)]
+    lit = [[False] * w for _ in range(h)]
+    for y in range(h):
+        row = rows[y]
+        for x in range(w):
+            r, g, b = row[x * ch], row[x * ch + 1], row[x * ch + 2]
+            if ((r - bg[0]) ** 2 + (g - bg[1]) ** 2
+                    + (b - bg[2]) ** 2) ** 0.5 > 6.0:
+                full[y][x] = True
+                if abs(luma(r, g, b) - bgl) > 10.0:
+                    lit[y][x] = True
+    return {
+        "geometric": _mask_metrics(full, w, h),
+        "luma": _mask_metrics(lit, w, h),
+    }
+
+
+def append_silhouette_metrics():
+    path = os.path.join(OUT_DIR, "side.png")
+    metrics = silhouette_metrics(path)
+    lines = ["", "## Silhouette (side.png, vertical bbox midline)", "",
+             "| mask | upper / lower area ratio | upper area centre x (0 stern, 1 bow) |",
+             "|---|---|---|"]
+    for name, (ratio, cx, bbox) in metrics.items():
+        lines.append("| %s | %.2f | %.3f |" % (name, ratio, cx))
+    lines.append("")
+    with open(os.path.join(OUT_DIR, "NOTES.md"), "a") as fh:
+        fh.write("\n".join(lines))
+    print("silhouette: " + " ".join(
+        "%s=%.2f/%.3f" % (k, v[0], v[1]) for k, v in metrics.items()))
+
+
 def glb_report(path):
     with open(path, "rb") as fh:
         raw = fh.read()
@@ -191,7 +310,7 @@ def cpp_hardpoints(rows):
 def report(parts_count, misses, module_stats, info, lo, hi, glb_info,
            hp_rows, hp_scale, center_g):
     size = hi - lo
-    lines = ["# battlecruiser_v1 -- 700 m dagger hull / swept wing pods / seven bells\n",
+    lines = ["# battlecruiser_v5 -- 700 m slim dagger hull / hard straight flat belly / low stepped citadel / swept wing pods / seven bells\n",
              "## Build\n", "```bash",
              "/mnt/d/software/Blender/blender.exe --background --factory-startup \\",
              "  --python 'D:\\code\\Alcubierre\\tool\\gen\\build_battlecruiser.py'",
@@ -217,14 +336,16 @@ def report(parts_count, misses, module_stats, info, lo, hi, glb_info,
             glb_info["magic"], glb_info["version"]),
         "",
         "## Modules\n",
-        "- hull: thirteen-station faceted dagger hull (bow +348, stern -326), ventral keel blade, wide thick forward gun deck with raised light plate, lower stepped aft deck with light reactor cap.",
-        "- bow: raised armoured prow crown with dark top channel, orange visor band across the crown slope, layered light cheek plates with orange flank strips.",
-        "- wings: two swept-back outboard wing pods per side layers light armour plates, orange outer bands, mid-pod swept sensor blades, tip pods with orange beacons; widest beam at the aft third.",
-        "- flank: layered light flank plates with orange strips between the bow cheeks and the wing roots.",
+        "- hull: thirteen-station slim faceted dagger hull (bow +348, stern -326) on a hard straight flat belly (no keel blade; dead-flat bottom z -26.5 from stern -326 to y +172, then one straight hard chin cut to the bow tip at -2.0 over y +172..+348), one low flush dorsal deck (top +34.8 at y -118, aft deck rib +37.0 at y -235) tapering to the bow; hull top peak +28.5 at y -128, overall height 68.0 m, beam 135.5 m.",
+        "- bow: low armoured prow crown with dark top channel, orange visor band across the crown slope, layered light cheek plates with orange flank strips.",
+        "- wings: two swept-back outboard wing pods per side with layered light upper and lower armour plates, orange outer bands, mid-pod swept sensor blades, tip pods with orange beacons; beam pulled in to 135.5 m for a crisper plan outline.",
+        "- flank: layered light upper flank plates with orange strips between the bow cheeks and the wing roots, plus a lower light flank strake running forward along the belly flank.",
         "- radiators: stern banks of five stacked alternating light/dark vanes per side clamped by a dark root rail, a light outer rail and front/back end rails, with a restrained orange strip along the outer rail.",
-        "- engines: dark engine cuff with light reactor cap and seven eight-segment octagonal bells (one large centre, two mid side, two upper and two lower small bells) with light lips, orange rims and recessed dark plugs.",
-        "- seams: two long orange light strips along the gun deck shoulder seams.",
-        "- sockets: two large dorsal, four medium dorsal, two medium ventral and four small dorsal empty hardpoint collars (raised octagonal light rings with recessed dark caps).",
+        "- citadel: low four-tier stepped command stack flush on the rear-mid deck (hull base y +48..-192, light tier, dark panel tier, light cap; cap top z=39.2) with dark brow, orange visor, side sponsons with orange slits, tier-1 orange slits, a pair of low axial roof sensor blades (top z=40.0), a low octagonal sensor dish (top z=39.8) and two light deck hatches at the citadel nose.",
+        "- deck_detail: dark forward centre channel with an orange slit, two light fore hatches, light plates beside the large fore socket, light shoulder armour bays with dark caps and orange slits flanking the citadel, light hatches on the light tier flanks, two light aft hatches by the large aft socket and a dark aft centre channel.",
+        "- engines: dark engine cuff with raised light reactor cap and seven eight-segment octagonal bells (one large centre, two mid side, two upper and two lower small bells) with light lips, orange rims and recessed dark plugs.",
+        "- seams: two long orange light strips along the dorsal deck top shoulder seams.",
+        "- sockets: battery of two large dorsal (fore and aft of the citadel), four medium dorsal forward, two shallow medium ventral (ring lip 1.5 m proud of the flat belly) and four small dorsal empty hardpoint collars (raised octagonal light rings with recessed dark caps).",
         "",
         "## Hardpoints (engine hull-local, scale %.5f)\n" % hp_scale,
         "glTF centre = (%.3f, %.3f, %.3f); forward = {0,0,-1} for every socket\n"
@@ -260,6 +381,7 @@ def main():
     report(parts_count, misses, module_stats, info, lo, hi, glb_info,
            hp_rows, hp_scale, center_g)
     render_previews()
+    append_silhouette_metrics()
     size = hi - lo
     print("final meshes=%d verts=%d tris=%d materials=%s" % (
         info["meshes"], info["verts"], info["tris"], ",".join(info["materials"])))

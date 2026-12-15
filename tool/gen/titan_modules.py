@@ -1,12 +1,13 @@
-"""Faceted titan module vocabulary: 10 km low-profile fortress flagship hull.
+"""Faceted titan module vocabulary: 10 km lean wedge fortress flagship hull.
 
-Design statement -- colossal, layered, flush.  One continuous faceted core
-hull carries a low armoured bow crown that hugs the deck, a broad stepped
-deck citadel only a few units above the armour deck, two oversized flank
-bastion pods with stacked hangar bays, stacked aft radiator banks and an
-eight-bell octagonal stern cluster, so the silhouette stays low and
-streamlined like a capital cruiser while still dwarfing every escort hull.
-Functional
+Design statement -- colossal, lean, wedge-shaped.  One continuous faceted
+core hull carries a low armoured bow crown that hugs the wedge deck, a broad
+stepped deck citadel peaking slightly aft of midship, two tapered flank
+bastion pods with stacked hangar bays that narrow toward bow and stern, a
+shallow nearly flat ventral keel, stacked aft radiator banks and an eight-bell
+octagonal stern cluster, so the side silhouette is a slender triangle like a
+capital cruiser and the plan view is a long tapering wedge while still
+dwarfing every escort hull.  Functional
 story: three centreline pads carry capital sockets, two ventral sponsons
 carry large downward sockets, four flank-deck pads carry small sockets, the
 bow crown frames the forward targeting visor, the flank bastions house
@@ -40,135 +41,140 @@ TITAN_PALETTE = dict(sm.STATION_PALETTE)
 
 # Main core hull: (y, half_w, top, bottom), section8 around z=0.
 HULL_MAIN = [
-    (496.0, 5.0, 6.0, 4.0),
-    (484.0, 12.0, 12.0, 7.0),
-    (464.0, 20.0, 18.0, 11.0),
-    (434.0, 29.0, 24.0, 15.0),
-    (392.0, 35.0, 29.0, 19.0),
-    (332.0, 40.0, 33.0, 22.0),
-    (252.0, 43.0, 36.0, 24.0),
-    (148.0, 45.0, 38.0, 25.0),
-    (38.0, 46.0, 39.0, 26.0),
-    (-82.0, 46.0, 39.0, 26.0),
-    (-192.0, 45.0, 38.0, 25.0),
-    (-292.0, 42.0, 36.0, 23.0),
-    (-362.0, 38.0, 33.0, 21.0),
-    (-418.0, 34.0, 30.0, 19.0),
-    (-452.0, 32.0, 27.0, 18.0),
+    (496.0, 4.0, 4.0, 4.0),
+    (484.0, 9.0, 5.5, 6.0),
+    (464.0, 15.0, 7.0, 8.0),
+    (434.0, 22.0, 9.0, 11.0),
+    (392.0, 28.0, 11.5, 14.0),
+    (332.0, 33.0, 13.8, 16.0),
+    (252.0, 37.0, 16.8, 19.0),
+    (148.0, 40.0, 20.0, 21.0),
+    (38.0, 42.0, 25.0, 22.0),
+    (-82.0, 43.0, 28.0, 22.0),
+    (-192.0, 42.0, 29.0, 21.0),
+    (-292.0, 39.0, 29.0, 19.0),
+    (-362.0, 35.0, 27.0, 17.0),
+    (-418.0, 31.0, 24.5, 16.0),
+    (-452.0, 28.0, 22.5, 15.0),
 ]
 
 # Ventral keel housing and blade: (y, cx, half_w, z_top, z_bot).
 KEEL = [
-    (300.0, 0.0, 12.0, -14.0, -32.0),
-    (150.0, 0.0, 16.0, -18.0, -40.0),
-    (0.0, 0.0, 18.0, -20.0, -44.0),
-    (-150.0, 0.0, 18.0, -19.0, -43.0),
-    (-300.0, 0.0, 15.0, -17.0, -39.0),
-    (-408.0, 0.0, 11.0, -15.0, -32.0),
+    (300.0, 0.0, 11.0, -13.0, -20.0),
+    (150.0, 0.0, 15.0, -17.0, -29.0),
+    (0.0, 0.0, 17.0, -19.0, -30.5),
+    (-150.0, 0.0, 17.0, -18.0, -30.5),
+    (-300.0, 0.0, 14.0, -16.0, -28.0),
+    (-408.0, 0.0, 10.0, -14.0, -24.0),
 ]
 KEEL_BLADE = [
-    (220.0, 0.0, 6.0, -26.0, -42.0),
-    (60.0, 0.0, 9.0, -32.0, -52.0),
-    (-80.0, 0.0, 10.0, -33.0, -56.0),
-    (-220.0, 0.0, 9.0, -31.0, -52.0),
-    (-360.0, 0.0, 6.0, -27.0, -44.0),
+    (220.0, 0.0, 5.0, -24.0, -29.0),
+    (100.0, 0.0, 7.0, -26.0, -31.5),
+    (-40.0, 0.0, 8.0, -27.0, -33.0),
+    (-170.0, 0.0, 8.0, -26.5, -33.0),
+    (-280.0, 0.0, 6.0, -24.0, -31.0),
 ]
 
-# Continuous raised deck tier: (y, cx, half_w, z_top, z_bot), deck section.
+# Strongly tapered wedge deck tier: (y, cx, half_w, z_top, z_bot).
 DECK_RINGS = [
-    (462.0, 0.0, 18.0, 29.5, 15.0),
-    (432.0, 0.0, 28.0, 32.5, 16.0),
-    (392.0, 0.0, 33.0, 35.5, 17.0),
-    (330.0, 0.0, 37.0, 39.5, 18.0),
-    (250.0, 0.0, 39.0, 42.5, 18.0),
-    (150.0, 0.0, 40.0, 44.5, 18.0),
-    (40.0, 0.0, 40.0, 45.8, 18.0),
-    (-80.0, 0.0, 40.0, 45.8, 18.0),
-    (-190.0, 0.0, 39.0, 44.8, 18.0),
-    (-290.0, 0.0, 37.0, 42.8, 18.0),
-    (-370.0, 0.0, 34.0, 39.5, 16.0),
-    (-425.0, 0.0, 28.0, 34.5, 14.0),
+    (462.0, 0.0, 12.0, 7.5, 3.0),
+    (432.0, 0.0, 18.0, 10.0, 4.0),
+    (392.0, 0.0, 24.0, 12.5, 5.0),
+    (330.0, 0.0, 29.0, 14.5, 6.0),
+    (250.0, 0.0, 33.0, 17.5, 7.0),
+    (150.0, 0.0, 35.0, 21.5, 8.0),
+    (40.0, 0.0, 36.0, 27.5, 9.0),
+    (-80.0, 0.0, 36.0, 33.5, 10.0),
+    (-190.0, 0.0, 35.0, 36.5, 10.0),
+    (-290.0, 0.0, 32.0, 36.0, 9.0),
+    (-370.0, 0.0, 28.0, 32.5, 8.0),
+    (-425.0, 0.0, 22.0, 27.5, 7.0),
 ]
 
-# Low armoured bow crown hugging the deck: (y, cx, cz, hw, top, bottom).
+# Low armoured bow crown hugging the wedge deck: (y, cx, cz, hw, top, bottom).
 PROW_CROWN = [
-    (500.0, 0.0, 5.0, 4.0, 5.0, 4.0),
-    (488.0, 0.0, 10.0, 14.0, 10.0, 9.0),
-    (464.0, 0.0, 15.0, 25.0, 14.0, 14.0),
-    (434.0, 0.0, 17.5, 33.0, 18.0, 16.0),
-    (398.0, 0.0, 18.5, 37.0, 19.0, 17.0),
-    (362.0, 0.0, 19.5, 34.0, 20.0, 17.0),
+    (500.0, 0.0, 4.5, 4.0, 2.5, 3.0),
+    (488.0, 0.0, 5.5, 10.0, 3.5, 4.0),
+    (464.0, 0.0, 7.5, 17.0, 5.0, 6.0),
+    (434.0, 0.0, 8.5, 24.0, 7.0, 6.5),
+    (398.0, 0.0, 9.5, 29.0, 8.0, 8.0),
+    (362.0, 0.0, 10.5, 27.0, 9.0, 9.0),
 ]
 PROW_RIDGE = [
-    (478.0, 0.0, 22.0, 8.0, 6.0, 10.0),
-    (464.0, 0.0, 26.0, 18.0, 6.5, 12.0),
-    (434.0, 0.0, 31.0, 22.0, 7.0, 12.0),
-    (402.0, 0.0, 32.0, 21.0, 7.0, 12.0),
-    (376.0, 0.0, 32.0, 11.0, 8.0, 12.0),
+    (478.0, 0.0, 9.0, 7.0, 3.5, 6.5),
+    (464.0, 0.0, 10.5, 13.0, 4.5, 7.5),
+    (434.0, 0.0, 12.0, 17.0, 6.0, 8.0),
+    (402.0, 0.0, 12.5, 15.0, 6.5, 8.0),
+    (376.0, 0.0, 13.4, 9.0, 6.2, 8.0),
 ]
 
-# Low broad fortress deck tiers: (y, cx, half_w, z_top, z_bot).
+# Sloped wedge fortress deck tiers: (y, cx, half_w, z_top, z_bot).
 CITADEL_BASE = [
-    (62.0, 0.0, 26.0, 46.6, 36.0),
-    (28.0, 0.0, 37.0, 47.6, 35.0),
-    (-110.0, 0.0, 39.0, 48.0, 35.0),
-    (-190.0, 0.0, 35.0, 47.4, 35.0),
-    (-235.0, 0.0, 24.0, 45.6, 36.0),
+    (62.0, 0.0, 24.0, 30.5, 22.0),
+    (20.0, 0.0, 32.0, 35.5, 21.0),
+    (-20.0, 0.0, 36.0, 39.5, 20.5),
+    (-70.0, 0.0, 38.0, 42.5, 20.5),
+    (-120.0, 0.0, 39.0, 43.5, 20.5),
+    (-175.0, 0.0, 35.0, 42.3, 20.5),
+    (-235.0, 0.0, 24.0, 40.2, 22.0),
 ]
 CITADEL_TIER2 = [
-    (46.0, 0.0, 16.0, 48.6, 44.0),
-    (16.0, 0.0, 28.0, 49.4, 43.5),
-    (-100.0, 0.0, 29.0, 49.6, 43.5),
-    (-176.0, 0.0, 25.0, 49.0, 43.5),
-    (-206.0, 0.0, 13.0, 48.2, 44.0),
+    (44.0, 0.0, 14.0, 33.8, 28.0),
+    (8.0, 0.0, 26.0, 37.8, 30.5),
+    (-52.0, 0.0, 29.0, 43.0, 35.0),
+    (-120.0, 0.0, 29.0, 44.6, 35.5),
+    (-186.0, 0.0, 23.0, 43.0, 34.0),
+    (-212.0, 0.0, 11.0, 41.8, 33.0),
 ]
 CITADEL_TIER3 = [
-    (2.0, 0.0, 14.0, 49.8, 47.0),
-    (-24.0, 0.0, 20.0, 50.4, 46.5),
-    (-120.0, 0.0, 20.0, 50.2, 46.5),
-    (-152.0, 0.0, 13.0, 49.4, 47.0),
+    (-8.0, 0.0, 12.0, 40.2, 37.0),
+    (-30.0, 0.0, 20.0, 43.0, 38.5),
+    (-110.0, 0.0, 20.0, 45.6, 40.5),
+    (-150.0, 0.0, 13.0, 45.0, 40.0),
 ]
 CITADEL_CAP = [
-    (-34.0, 0.0, 8.0, 50.6, 48.0),
-    (-52.0, 0.0, 12.0, 50.9, 47.8),
-    (-108.0, 0.0, 12.0, 50.9, 47.8),
-    (-126.0, 0.0, 8.0, 50.6, 48.0),
+    (-34.0, 0.0, 8.0, 44.8, 41.5),
+    (-52.0, 0.0, 12.0, 45.8, 41.2),
+    (-108.0, 0.0, 12.0, 46.3, 41.2),
+    (-126.0, 0.0, 8.0, 45.9, 41.5),
 ]
 
 # Flank bastion main volume and upper armour tier: (y, cx_abs, half_w, zt, zb).
 BASTION_MAIN = [
-    (262.0, 48.0, 6.0, 6.0, -4.0),
-    (228.0, 51.0, 12.0, 16.0, -12.0),
-    (168.0, 52.0, 15.0, 24.0, -16.0),
-    (40.0, 52.0, 15.0, 26.0, -18.0),
-    (-70.0, 52.0, 15.0, 26.0, -18.0),
-    (-180.0, 52.0, 15.0, 24.0, -16.0),
-    (-250.0, 51.0, 12.0, 18.0, -12.0),
-    (-288.0, 48.0, 6.0, 8.0, -5.0),
+    (262.0, 36.0, 4.0, 6.0, -4.0),
+    (228.0, 41.0, 9.0, 13.0, -9.0),
+    (168.0, 45.0, 13.0, 19.0, -12.0),
+    (90.0, 50.0, 15.0, 22.0, -14.0),
+    (30.0, 52.0, 15.0, 24.0, -16.0),
+    (-170.0, 52.0, 15.0, 24.0, -16.0),
+    (-230.0, 46.0, 12.0, 18.0, -12.0),
+    (-288.0, 38.0, 6.0, 8.0, -5.0),
 ]
 BASTION_UPPER = [
-    (204.0, 52.0, 6.0, 27.5, 18.0),
-    (176.0, 52.0, 11.5, 31.0, 19.0),
-    (30.0, 52.0, 12.5, 32.0, 19.5),
-    (-110.0, 52.0, 12.5, 32.0, 19.5),
-    (-196.0, 52.0, 10.5, 29.5, 19.0),
-    (-222.0, 52.0, 5.0, 26.0, 18.0),
+    (204.0, 42.0, 6.0, 21.0, 14.5),
+    (176.0, 45.0, 10.0, 23.5, 17.5),
+    (110.0, 49.0, 12.0, 26.5, 19.0),
+    (40.0, 52.0, 12.5, 30.0, 19.5),
+    (-80.0, 52.0, 12.5, 32.0, 19.5),
+    (-160.0, 52.0, 12.5, 31.0, 19.5),
+    (-196.0, 48.0, 10.0, 28.0, 19.0),
+    (-222.0, 42.0, 5.0, 24.0, 18.0),
 ]
 BASTION_BOW_WEDGE = [
-    (260.0, 49.0, 5.0, 10.0, -2.0),
-    (248.0, 50.0, 8.0, 17.0, -6.0),
-    (228.0, 51.0, 10.0, 23.0, -10.0),
-    (208.0, 51.0, 8.0, 26.5, -8.0),
+    (260.0, 37.0, 4.0, 9.0, -1.0),
+    (248.0, 40.0, 7.0, 13.0, -5.0),
+    (228.0, 42.5, 9.0, 18.0, -8.0),
+    (208.0, 43.5, 8.0, 22.0, -7.0),
 ]
 BASTION_STERN_WEDGE = [
-    (-286.0, 49.0, 5.0, 11.0, -2.0),
-    (-266.0, 51.0, 8.0, 17.0, -6.0),
-    (-246.0, 51.0, 9.5, 20.0, -10.0),
-    (-224.0, 51.0, 8.0, 24.0, -8.0),
+    (-286.0, 39.0, 4.5, 10.0, -1.0),
+    (-266.0, 42.5, 7.0, 14.0, -5.0),
+    (-246.0, 45.0, 8.5, 18.0, -7.0),
+    (-226.0, 47.0, 7.0, 22.0, -6.0),
 ]
 
-HANGAR_RIBS = (162.0, 50.0, -72.0, -182.0)
-HANGAR_BAYS = ((150.0, 72.0), (38.0, -48.0), (-90.0, -170.0))
+HANGAR_RIBS = (12.0, -44.0, -106.0, -158.0)
+HANGAR_BAYS = ((1.0, -33.0), (-55.0, -95.0), (-117.0, -147.0))
 HANGAR_STRIP_ROWS = (10.5, 1.5)
 
 # Aft radiator banks: (y, cx_abs, half_w, zt, zb).
@@ -187,25 +193,25 @@ RAD_VANE_LEVELS = ((6.0, LIGHT), (12.0, PANEL), (18.0, LIGHT),
 
 # Stern engine block and dorsal cap: (y, cx, half_w, z_top, z_bot).
 ENGINE_BLOCK = [
-    (-392.0, 0.0, 34.0, 26.0, -22.0),
-    (-420.0, 0.0, 49.0, 32.0, -29.0),
-    (-448.0, 0.0, 60.0, 34.5, -32.0),
-    (-462.0, 0.0, 47.0, 29.5, -27.0),
+    (-392.0, 0.0, 34.0, 23.0, -18.0),
+    (-420.0, 0.0, 49.0, 28.0, -24.0),
+    (-448.0, 0.0, 60.0, 30.5, -27.0),
+    (-462.0, 0.0, 47.0, 27.0, -23.0),
 ]
 ENGINE_CAP = [
-    (-424.0, 0.0, 18.0, 31.5, 23.0),
-    (-443.0, 0.0, 28.0, 35.0, 23.0),
-    (-460.0, 0.0, 26.0, 34.5, 23.0),
+    (-424.0, 0.0, 18.0, 28.5, 22.0),
+    (-443.0, 0.0, 28.0, 31.0, 22.0),
+    (-460.0, 0.0, 26.0, 30.5, 22.0),
 ]
 ENGINE_BELLY = [
-    (-388.0, 0.0, 10.0, -20.0, -38.0),
-    (-424.0, 0.0, 14.0, -26.0, -44.0),
-    (-456.0, 0.0, 11.0, -26.0, -40.0),
+    (-388.0, 0.0, 10.0, -17.0, -27.0),
+    (-424.0, 0.0, 14.0, -22.0, -30.5),
+    (-456.0, 0.0, 11.0, -22.0, -28.0),
 ]
 
 # Eight octagonal stern bells: (x, z) in Blender frame.
-NOZZLES = ((-45.0, 16.5), (-15.0, 16.5), (15.0, 16.5), (45.0, 16.5),
-           (-45.0, -16.5), (-15.0, -16.5), (15.0, -16.5), (45.0, -16.5))
+NOZZLES = ((-45.0, 15.5), (-15.0, 15.5), (15.0, 15.5), (45.0, 15.5),
+           (-45.0, -15.5), (-15.0, -15.5), (15.0, -15.5), (45.0, -15.5))
 NOZZLE_Y_ATTACH = -440.0
 NOZZLE_Y_LIP = -488.0
 NOZZLE_R_THROAT = 9.4
@@ -221,31 +227,31 @@ SOCKET_SPEC = {
 # Empty weapon sockets in fixed order: 0-2 capital up, 3-4 large down,
 # 5-8 small up.  (x, y, z_mount, facing, size_class) in Blender frame.
 MOUNTS = [
-    (0.0, 299.0, 42.6, 1.0, "capital"),
-    (0.0, 157.0, 46.4, 1.0, "capital"),
-    (0.0, -301.0, 44.8, 1.0, "capital"),
-    (-34.0, -70.0, -46.0, -1.0, "large"),
-    (34.0, -70.0, -46.0, -1.0, "large"),
-    (-52.0, 145.0, 34.2, 1.0, "small"),
-    (52.0, 145.0, 34.2, 1.0, "small"),
-    (-52.0, -155.0, 33.8, 1.0, "small"),
-    (52.0, -155.0, 33.8, 1.0, "small"),
+    (0.0, 299.0, 16.2, 1.0, "capital"),
+    (0.0, 157.0, 23.0, 1.0, "capital"),
+    (0.0, -301.0, 39.0, 1.0, "capital"),
+    (-34.0, -70.0, -29.5, -1.0, "large"),
+    (34.0, -70.0, -29.5, -1.0, "large"),
+    (-52.0, 36.0, 33.6, 1.0, "small"),
+    (52.0, 36.0, 33.6, 1.0, "small"),
+    (-52.0, -126.0, 33.8, 1.0, "small"),
+    (52.0, -126.0, 33.8, 1.0, "small"),
 ]
 
 CAP_PADS = (
-    ("pad_capital_fore", 0.0, 254.0, 344.0, 28.0, 42.6),
-    ("pad_capital_mid", 0.0, 112.0, 202.0, 28.0, 46.4),
-    ("pad_capital_aft", 0.0, -346.0, -256.0, 27.5, 44.8),
+    ("pad_capital_fore", 0.0, 254.0, 344.0, 28.0, 16.2),
+    ("pad_capital_mid", 0.0, 112.0, 202.0, 28.0, 23.0),
+    ("pad_capital_aft", 0.0, -346.0, -256.0, 27.5, 39.0),
 )
 LARGE_PADS = (
-    ("pad_large_port", -34.0, -130.0, -10.0, 26.0, -20.0, -46.0),
-    ("pad_large_star", 34.0, -130.0, -10.0, 26.0, -20.0, -46.0),
+    ("pad_large_port", -34.0, -130.0, -10.0, 26.0, -15.0, -29.5),
+    ("pad_large_star", 34.0, -130.0, -10.0, 26.0, -15.0, -29.5),
 )
 SMALL_PADS = (
-    ("pad_small_port_fore", -52.0, 123.0, 167.0, 13.5, 34.2, 18.8),
-    ("pad_small_star_fore", 52.0, 123.0, 167.0, 13.5, 34.2, 18.8),
-    ("pad_small_port_aft", -52.0, -177.0, -133.0, 13.5, 33.8, 18.4),
-    ("pad_small_star_aft", 52.0, -177.0, -133.0, 13.5, 33.8, 18.4),
+    ("pad_small_port_fore", -52.0, 14.0, 58.0, 12.0, 33.6, 18.8),
+    ("pad_small_star_fore", 52.0, 14.0, 58.0, 12.0, 33.6, 18.8),
+    ("pad_small_port_aft", -52.0, -148.0, -104.0, 12.0, 33.8, 18.4),
+    ("pad_small_star_aft", 52.0, -148.0, -104.0, 12.0, 33.8, 18.4),
 )
 
 
@@ -336,6 +342,14 @@ def deck_top(y):
     return _interp(DECK_RINGS, y, 3)
 
 
+def hull_half(y):
+    return _interp(HULL_MAIN, y, 1)
+
+
+def bastion_outer(y):
+    return _interp(BASTION_MAIN, y, 1) + _interp(BASTION_MAIN, y, 2)
+
+
 def hull_module():
     parts = []
     parts.append(sm.hull(HULL_MAIN, HULL, bevel=1.5, name="main_hull"))
@@ -346,32 +360,42 @@ def hull_module():
     parts.append(loft_span(DECK_RINGS, HULL, deck_section, 1.2,
                            "deck_main"))
 
-    parts.append(sm.belt(420.0, 436.0, 30.0, 25.0, 16.0, over=1.05,
+    parts.append(sm.belt(420.0, 436.0, 23.5, 9.5, 12.0, over=1.05,
                          material=LIGHT, bevel=0.8, name="belt_bow"))
-    parts.append(sm.belt(320.0, 338.0, 40.0, 33.0, 22.0, over=1.05,
+    parts.append(sm.belt(320.0, 338.0, 33.5, 14.0, 16.2, over=1.05,
                          material=PANEL, bevel=0.8, name="belt_fore"))
-    parts.append(sm.belt(100.0, 118.0, 45.0, 38.0, 25.0, over=1.055,
+    parts.append(sm.belt(100.0, 118.0, 40.5, 22.2, 21.4, over=1.05,
                          material=LIGHT, bevel=0.8, name="belt_mid"))
-    parts.append(sm.belt(-170.0, -150.0, 45.0, 38.0, 25.0, over=1.055,
+    parts.append(sm.belt(-170.0, -150.0, 42.3, 28.7, 21.2, over=1.05,
                          material=PANEL, bevel=0.8, name="belt_aft"))
-    parts.append(sm.belt(-390.0, -372.0, 37.0, 32.0, 20.0, over=1.05,
+    parts.append(sm.belt(-390.0, -372.0, 33.0, 26.0, 16.6, over=1.05,
                          material=LIGHT, bevel=0.8, name="belt_stern"))
 
     for side, tag in ((-1.0, "port"), (1.0, "star")):
-        parts.append(span_block(side * 36.0, 350.0, 386.0, 3.2, 30.0, 8.0,
-                                LIGHT, kit.section_spar, 0.5,
-                                "hull_plate_bow_fore_" + tag))
-        parts.append(span_block(side * 39.0, 300.0, 344.0, 3.2, 29.0, 6.0,
-                                PANEL, kit.section_spar, 0.5,
-                                "hull_plate_bow_aft_" + tag))
-        parts.append(spar((side * 39.8, 358.0, 20.0),
-                          (side * 39.8, 380.0, 20.0),
-                          (0.9, 1.4, 1.4), (0.9, 1.4, 1.4), ACCENT,
-                          name="hull_plate_bow_fore_slit_" + tag))
-        parts.append(spar((side * 42.8, 306.0, 19.0),
-                          (side * 42.8, 334.0, 19.0),
-                          (0.9, 1.4, 1.4), (0.9, 1.4, 1.4), ACCENT,
-                          name="hull_plate_bow_aft_slit_" + tag))
+        rings = []
+        for y in (386.0, 368.0, 350.0):
+            rings.append((y, side * (hull_half(y) + 0.8), 2.8,
+                          10.0 + (386.0 - y) * 0.042, -2.0))
+        parts.append(loft_span(rings, LIGHT, kit.section_spar, 0.5,
+                               "hull_plate_bow_fore_" + tag))
+        rings = []
+        for y in (344.0, 322.0, 300.0):
+            rings.append((y, side * (hull_half(y) + 0.8), 2.8,
+                          12.5 + (344.0 - y) * 0.045, -1.0))
+        parts.append(loft_span(rings, PANEL, kit.section_spar, 0.5,
+                               "hull_plate_bow_aft_" + tag))
+        rings = []
+        for y in (358.0, 370.0, 382.0):
+            rings.append((y, side * (hull_half(y) + 3.4), 0.9,
+                          6.2, 3.8))
+        parts.append(loft_span(rings, ACCENT, kit.section_spar, 0.0,
+                               "hull_plate_bow_fore_slit_" + tag))
+        rings = []
+        for y in (310.0, 322.0, 334.0):
+            rings.append((y, side * (hull_half(y) + 3.4), 0.9,
+                          7.2, 4.8))
+        parts.append(loft_span(rings, ACCENT, kit.section_spar, 0.0,
+                               "hull_plate_bow_aft_slit_" + tag))
     return parts
 
 
@@ -380,37 +404,44 @@ def prow_module():
     parts.append(loft8(PROW_CROWN, HULL, kit.section8, 1.2, "prow_crown"))
     parts.append(loft8(PROW_RIDGE, LIGHT, kit.section8, 0.9, "prow_ridge"))
     for side, tag in ((-1.0, "port"), (1.0, "star")):
-        parts.append(span_block(side * 35.0, 388.0, 448.0, 4.0, 32.5, 10.0,
-                                PANEL, kit.section_spar, 0.6,
-                                "prow_cheek_" + tag))
-        parts.append(span_block(side * 35.5, 400.0, 430.0, 4.5, 33.3, 28.0,
-                                LIGHT, kit.section_spar, 0.4,
-                                "prow_cheek_plate_" + tag))
-        parts.append(spar((side * 39.9, 398.0, 23.0),
-                          (side * 39.9, 438.0, 23.0),
-                          (1.1, 1.7, 1.7), (1.1, 1.7, 1.7), ACCENT,
-                          name="prow_cheek_slit_" + tag))
-        parts.append(spar((side * 16.0, 440.0, 18.0),
-                          (side * 16.0, 500.0, 18.0),
-                          (1.6, 1.6, 1.6), (0.8, 0.8, 0.8), LIGHT,
+        parts.append(loft_span([
+            (448.0, side * 20.0, 2.8, 13.5, 3.0),
+            (432.0, side * 23.0, 3.0, 15.0, 3.0),
+            (410.0, side * 25.2, 3.0, 16.5, 3.5),
+            (392.0, side * 27.0, 3.0, 17.0, 4.0),
+        ], PANEL, kit.section_spar, 0.6, "prow_cheek_" + tag))
+        parts.append(loft_span([
+            (438.0, side * 24.7, 1.8, 15.0, 11.0),
+            (424.0, side * 26.5, 1.8, 16.3, 12.3),
+            (410.0, side * 27.6, 1.8, 17.5, 13.3),
+            (398.0, side * 28.7, 1.8, 17.3, 13.1),
+        ], LIGHT, kit.section_spar, 0.4, "prow_cheek_plate_" + tag))
+        parts.append(loft_span([
+            (402.0, side * 29.9, 0.8, 16.2, 14.4),
+            (414.0, side * 28.8, 0.8, 16.8, 15.0),
+            (428.0, side * 27.4, 0.8, 15.5, 13.7),
+        ], ACCENT, kit.section_spar, 0.0, "prow_cheek_slit_" + tag))
+        parts.append(spar((side * 8.0, 440.0, 6.5),
+                          (side * 8.0, 500.0, 6.5),
+                          (1.2, 1.2, 1.2), (0.6, 0.6, 0.6), LIGHT,
                           name="antenna_bow_" + tag))
-    parts.append(spar((-13.0, 488.0, 21.2), (13.0, 488.0, 21.2),
-                      (2.2, 2.2, 2.2), (2.2, 2.2, 2.2), ACCENT,
+    parts.append(spar((-9.0, 488.0, 9.2), (9.0, 488.0, 9.2),
+                      (1.7, 1.7, 1.7), (1.7, 1.7, 1.7), ACCENT,
                       name="prow_visor"))
-    parts.append(spar((-10.0, 474.0, 30.0), (10.0, 474.0, 30.0),
-                      (1.6, 2.0, 2.0), (1.6, 2.0, 2.0), ACCENT,
+    parts.append(spar((-6.5, 474.0, 13.4), (6.5, 474.0, 13.4),
+                      (1.2, 1.4, 1.4), (1.2, 1.4, 1.4), ACCENT,
                       name="ridge_visor"))
-    parts.append(loft_span([(432.0, 0.0, 10.0, -8.0, -26.0),
-                            (392.0, 0.0, 14.0, -10.0, -32.0),
-                            (340.0, 0.0, 10.0, -12.0, -28.0)],
+    parts.append(loft_span([(432.0, 0.0, 8.0, -3.0, -12.5),
+                            (392.0, 0.0, 10.0, -5.0, -15.5),
+                            (340.0, 0.0, 8.0, -7.0, -14.0)],
                            PANEL, kit.section_spar, 0.7, "prow_ram"))
     for side, tag in ((-1.0, "port"), (1.0, "star")):
-        parts.append(span_block(side * 27.0, 408.0, 432.0, 4.8, 38.2, 30.0,
+        parts.append(span_block(side * 22.0, 408.0, 428.0, 3.5, 17.8, 12.5,
                                 LIGHT, deck_section, 0.5,
                                 "prow_brow_plate_" + tag))
-        parts.append(spar((side * 27.0, 414.0, 38.6),
-                          (side * 27.0, 426.0, 38.6),
-                          (1.5, 1.0, 1.0), (1.5, 1.0, 1.0), ACCENT,
+        parts.append(spar((side * 22.0, 412.0, 18.1),
+                          (side * 22.0, 424.0, 18.1),
+                          (1.3, 0.8, 0.8), (1.3, 0.8, 0.8), ACCENT,
                           name="prow_brow_bar_" + tag))
     return parts
 
@@ -423,29 +454,29 @@ def deck_module():
         rings = []
         for y in stations:
             cx = side * (0.80 * deck_half(y))
-            rings.append((y, cx, 4.2, deck_top(y) + 2.6, deck_top(y) - 7.0))
+            rings.append((y, cx, 4.2, deck_top(y) + 1.4, deck_top(y) - 6.0))
         parts.append(loft_span(rings, LIGHT, deck_section, 0.5,
                                "deck_strake_" + tag))
 
-    parts.append(span_block(0.0, 214.0, 242.0, 24.0, 44.8, 31.0,
+    parts.append(span_block(0.0, 214.0, 242.0, 24.0, 20.4, 11.0,
                             LIGHT, deck_section, 0.6, "deck_saddle_fore"))
-    parts.append(spar((-14.0, 228.0, 45.3), (14.0, 228.0, 45.3),
+    parts.append(spar((-14.0, 228.0, 20.9), (14.0, 228.0, 20.9),
                       (1.8, 1.4, 1.4), (1.8, 1.4, 1.4), ACCENT,
                       name="deck_saddle_fore_bar"))
-    parts.append(span_block(0.0, 74.0, 98.0, 22.0, 47.3, 33.0,
+    parts.append(span_block(0.0, 74.0, 98.0, 22.0, 26.4, 15.0,
                             LIGHT, deck_section, 0.6, "deck_step_mid"))
-    parts.append(spar((-12.0, 86.0, 47.8), (12.0, 86.0, 47.8),
+    parts.append(spar((-12.0, 86.0, 26.9), (12.0, 86.0, 26.9),
                       (1.6, 1.4, 1.4), (1.6, 1.4, 1.4), ACCENT,
                       name="deck_step_mid_bar"))
-    parts.append(span_block(0.0, -405.0, -362.0, 18.0, 40.4, 24.0,
+    parts.append(span_block(0.0, -405.0, -362.0, 18.0, 33.0, 18.0,
                             PANEL, deck_section, 0.6, "deck_hatch_aft"))
-    parts.append(spar((0.0, -396.0, 41.1), (0.0, -370.0, 41.1),
+    parts.append(spar((0.0, -396.0, 33.6), (0.0, -370.0, 33.6),
                       (1.5, 1.2, 1.2), (1.5, 1.2, 1.2), ACCENT,
                       name="deck_hatch_aft_bar"))
-    parts.append(spar((-22.0, 105.0, 45.5), (22.0, 105.0, 45.5),
+    parts.append(spar((-22.0, 105.0, 25.6), (22.0, 105.0, 25.6),
                       (1.8, 1.5, 1.5), (1.8, 1.5, 1.5), ACCENT,
                       name="deck_seam_fore"))
-    parts.append(spar((-22.0, -245.0, 44.2), (22.0, -245.0, 44.2),
+    parts.append(spar((-22.0, -245.0, 37.0), (22.0, -245.0, 37.0),
                       (1.8, 1.5, 1.5), (1.8, 1.5, 1.5), ACCENT,
                       name="deck_seam_aft"))
     for side, tag in ((-1.0, "port"), (1.0, "star")):
@@ -470,55 +501,55 @@ def citadel_module():
                            "citadel_cap"))
 
     for side, tag in ((-1.0, "port"), (1.0, "star")):
-        parts.append(span_block(side * 34.0, -85.0, -15.0, 4.6, 49.2, 42.0,
+        parts.append(span_block(side * 34.0, -85.0, -15.0, 4.6, 44.4, 39.0,
                                 PANEL, kit.section_spar, 0.6,
                                 "citadel_shoulder_fore_" + tag))
-        parts.append(span_block(side * 34.0, -172.0, -100.0, 4.6, 48.8,
-                                42.0, PANEL, kit.section_spar, 0.6,
+        parts.append(span_block(side * 34.0, -172.0, -100.0, 4.6, 44.0,
+                                39.0, PANEL, kit.section_spar, 0.6,
                                 "citadel_shoulder_aft_" + tag))
-        parts.append(spar((side * 39.1, -76.0, 46.0),
-                          (side * 39.1, -24.0, 46.0),
-                          (0.9, 1.3, 1.3), (0.9, 1.3, 1.3), ACCENT,
+        parts.append(spar((side * 39.1, -76.0, 41.8),
+                          (side * 39.1, -24.0, 41.8),
+                          (0.9, 1.2, 1.2), (0.9, 1.2, 1.2), ACCENT,
                           name="citadel_shoulder_slit_fore_" + tag))
-        parts.append(spar((side * 39.1, -164.0, 46.0),
-                          (side * 39.1, -108.0, 46.0),
-                          (0.9, 1.3, 1.3), (0.9, 1.3, 1.3), ACCENT,
+        parts.append(spar((side * 39.1, -164.0, 41.8),
+                          (side * 39.1, -108.0, 41.8),
+                          (0.9, 1.2, 1.2), (0.9, 1.2, 1.2), ACCENT,
                           name="citadel_shoulder_slit_aft_" + tag))
-        parts.append(spar((side * 29.5, -90.0, 47.2),
-                          (side * 29.5, -20.0, 47.2),
+        parts.append(spar((side * 29.5, -90.0, 41.0),
+                          (side * 29.5, -20.0, 41.0),
                           (0.9, 1.2, 1.2), (0.9, 1.2, 1.2), ACCENT,
                           name="citadel_slit_fore_" + tag))
-        parts.append(spar((side * 29.5, -162.0, 47.2),
-                          (side * 29.5, -110.0, 47.2),
+        parts.append(spar((side * 29.5, -162.0, 41.0),
+                          (side * 29.5, -110.0, 41.0),
                           (0.9, 1.2, 1.2), (0.9, 1.2, 1.2), ACCENT,
                           name="citadel_slit_aft_" + tag))
         rings = []
-        for y, hw, zt in ((-38.0, 2.4, 51.4), (-56.0, 2.8, 52.0),
-                          (-112.0, 2.6, 52.0), (-124.0, 1.8, 51.2)):
-            rings.append((y, side * 6.0, hw, zt, 49.2))
+        for y, hw, zt in ((-38.0, 2.4, 46.4), (-56.0, 2.8, 46.8),
+                          (-112.0, 2.6, 46.8), (-124.0, 1.8, 46.4)):
+            rings.append((y, side * 6.0, hw, zt, 44.0))
         parts.append(loft_span(rings, LIGHT, kit.section_spar, 0.3,
                                "citadel_blade_" + tag))
 
-    parts.append(spar((-15.5, 47.2, 48.0), (15.5, 47.2, 48.0),
-                      (1.6, 1.6, 1.6), (1.6, 1.6, 1.6), ACCENT,
+    parts.append(spar((-14.0, 45.2, 34.6), (14.0, 45.2, 34.6),
+                      (1.5, 1.5, 1.5), (1.5, 1.5, 1.5), ACCENT,
                       name="citadel_visor"))
-    parts.append(spar((-11.5, 3.5, 49.4), (11.5, 3.5, 49.4),
-                      (1.4, 1.6, 1.6), (1.4, 1.6, 1.6), ACCENT,
+    parts.append(spar((-10.5, -8.5, 40.8), (10.5, -8.5, 40.8),
+                      (1.3, 1.4, 1.4), (1.3, 1.4, 1.4), ACCENT,
                       name="citadel_tier3_visor"))
     for side, tag in ((-1.0, "port"), (1.0, "star")):
-        parts.append(span_block(side * 22.5, -160.0, -30.0, 2.2, 50.4, 48.0,
+        parts.append(span_block(side * 22.5, -150.0, -50.0, 2.2, 45.4, 42.5,
                                 LIGHT, kit.section_spar, 0.4,
                                 "citadel_rail_" + tag))
-        parts.append(spar((side * 22.5, -142.0, 50.7),
-                          (side * 22.5, -124.0, 50.7),
-                          (1.2, 0.9, 0.9), (1.2, 0.9, 0.9), ACCENT,
+        parts.append(spar((side * 22.5, -140.0, 45.7),
+                          (side * 22.5, -60.0, 45.7),
+                          (1.2, 0.8, 0.8), (1.2, 0.8, 0.8), ACCENT,
                           name="citadel_rail_bar_" + tag))
-    parts.append(span_block(0.0, -230.0, -210.0, 15.0, 47.8, 42.0,
+    parts.append(span_block(0.0, -230.0, -210.0, 15.0, 41.2, 35.5,
                             PANEL, deck_section, 0.6, "citadel_rear_step"))
-    parts.append(spar((-9.0, -220.0, 48.2), (9.0, -220.0, 48.2),
-                      (1.5, 1.0, 1.0), (1.5, 1.0, 1.0), ACCENT,
+    parts.append(spar((-9.0, -220.0, 41.6), (9.0, -220.0, 41.6),
+                      (1.5, 0.9, 0.9), (1.5, 0.9, 0.9), ACCENT,
                       name="citadel_rear_bar"))
-    parts.append(sm.oct_disc(0.0, -72.0, 50.2, 51.7, 2.2, LIGHT,
+    parts.append(sm.oct_disc(0.0, -72.0, 45.4, 46.6, 2.2, LIGHT,
                              name="citadel_dish"))
     return parts
 
@@ -535,17 +566,17 @@ def bastion_module():
         parts.append(loft_span(rings, HULL, deck_section, 1.1,
                                "bastion_upper_" + tag))
 
-        parts.append(span_block(side * 67.8, -176.0, 158.0, 1.2, 16.5, -3.5,
+        parts.append(span_block(side * 67.8, -166.0, 18.0, 1.2, 16.5, -3.5,
                                 PANEL, kit.section_spar, 0.0,
                                 "hangar_mouth_" + tag))
-        parts.append(span_block(side * 68.2, -178.0, 160.0, 1.6, 19.2, 14.4,
+        parts.append(span_block(side * 68.2, -168.0, 20.0, 1.6, 19.2, 14.4,
                                 LIGHT, kit.section_spar, 0.0,
                                 "hangar_lip_top_" + tag))
-        parts.append(span_block(side * 68.2, -178.0, 160.0, 1.6, -2.2, -6.8,
+        parts.append(span_block(side * 68.2, -168.0, 20.0, 1.6, -2.2, -6.8,
                                 LIGHT, kit.section_spar, 0.0,
                                 "hangar_lip_bot_" + tag))
         for i, yc in enumerate(HANGAR_RIBS):
-            parts.append(span_block(side * 68.6, yc - 7.0, yc + 7.0, 1.8,
+            parts.append(span_block(side * 68.6, yc - 5.0, yc + 5.0, 1.8,
                                     19.8, -7.4, LIGHT, kit.section_spar, 0.0,
                                     "hangar_rib_%s_%d" % (tag, i)))
         for bi, (y0, y1) in enumerate(HANGAR_BAYS):
@@ -555,17 +586,25 @@ def bastion_module():
                                   (0.8, 1.1, 1.1), (0.8, 1.1, 1.1), ACCENT,
                                   name="hangar_strip_%s_%d_%d"
                                        % (tag, bi, ri)))
-        parts.append(spar((side * 66.2, -160.0, 21.2),
-                          (side * 66.2, 150.0, 21.2),
+        parts.append(spar((side * 66.2, -155.0, 21.2),
+                          (side * 66.2, 12.0, 21.2),
                           (1.8, 2.0, 2.0), (1.8, 2.0, 2.0), ACCENT,
                           name="bastion_shoulder_seam_" + tag))
-        parts.append(span_block(side * 65.2, -190.0, 170.0, 1.4, 32.4, 26.5,
-                                LIGHT, kit.section_spar, 0.3,
-                                "bastion_strake_" + tag))
-        parts.append(spar((side * 66.9, -70.0, 30.0),
-                          (side * 66.9, 110.0, 30.0),
-                          (0.8, 1.1, 1.1), (0.8, 1.1, 1.1), ACCENT,
-                          name="bastion_strake_accent_" + tag))
+        rings = []
+        for y in (150.0, 110.0, 60.0, 40.0, -80.0, -160.0, -190.0):
+            outer = (_interp(BASTION_UPPER, y, 1)
+                     + _interp(BASTION_UPPER, y, 2))
+            top = _interp(BASTION_UPPER, y, 3)
+            rings.append((y, side * (outer - 0.8), 1.4,
+                          top + 0.3, top - 5.4))
+        parts.append(loft_span(rings, LIGHT, kit.section_spar, 0.3,
+                               "bastion_strake_" + tag))
+        rings = []
+        for y in (0.0, -120.0):
+            top = _interp(BASTION_UPPER, y, 3)
+            rings.append((y, side * 64.9, 0.8, top - 0.6, top - 1.9))
+        parts.append(loft_span(rings, ACCENT, kit.section_spar, 0.0,
+                               "bastion_strake_accent_" + tag))
 
         rings = [(y, side * cx, hw, zt, zb)
                  for y, cx, hw, zt, zb in BASTION_BOW_WEDGE]
@@ -575,38 +614,41 @@ def bastion_module():
                  for y, cx, hw, zt, zb in BASTION_STERN_WEDGE]
         parts.append(loft_span(rings, LIGHT, deck_section, 0.6,
                                "bastion_stern_wedge_" + tag))
-        parts.append(spar((side * 61.4, 218.0, 15.0),
-                          (side * 61.4, 252.0, 15.0),
+        parts.append(spar((side * 51.3, 214.0, 8.0),
+                          (side * 51.3, 232.0, 8.0),
                           (0.9, 1.3, 1.3), (0.9, 1.3, 1.3), ACCENT,
                           name="bastion_bow_wedge_slit_" + tag))
-        parts.append(spar((side * 61.4, -272.0, 14.0),
-                          (side * 61.4, -236.0, 14.0),
+        parts.append(spar((side * 53.2, -250.0, 7.5),
+                          (side * 53.2, -234.0, 7.5),
                           (0.9, 1.3, 1.3), (0.9, 1.3, 1.3), ACCENT,
                           name="bastion_stern_wedge_slit_" + tag))
 
-        parts.append(span_block(side * 52.0, 52.0, 96.0, 8.5, 33.4, 25.0,
+        parts.append(span_block(side * 52.0, -24.0, 10.0, 8.5, 33.4, 25.0,
                                 PANEL, deck_section, 0.6,
                                 "bastion_deckhouse_fore_" + tag))
-        parts.append(spar((side * 61.0, 64.0, 33.4),
-                          (side * 61.0, 92.0, 33.4),
+        parts.append(spar((side * 61.0, -16.0, 33.4),
+                          (side * 61.0, 2.0, 33.4),
                           (0.9, 1.2, 1.2), (0.9, 1.2, 1.2), ACCENT,
                           name="bastion_deckhouse_fore_bar_" + tag))
-        parts.append(span_block(side * 52.0, -105.0, -15.0, 8.5, 33.6, 25.0,
+        parts.append(span_block(side * 52.0, -70.0, -34.0, 8.5, 33.6, 25.0,
                                 LIGHT, deck_section, 0.6,
                                 "bastion_deckhouse_aft_" + tag))
-        parts.append(spar((side * 61.0, -96.0, 33.4),
-                          (side * 61.0, -24.0, 33.4),
+        parts.append(spar((side * 61.0, -62.0, 33.4),
+                          (side * 61.0, -42.0, 33.4),
                           (0.9, 1.2, 1.2), (0.9, 1.2, 1.2), ACCENT,
                           name="bastion_deckhouse_aft_bar_" + tag))
-        parts.append(span_block(side * 57.8, -162.0, 132.0, 10.0, -11.0,
-                                -21.5, LIGHT, deck_section, 0.6,
-                                "bastion_skirt_" + tag))
-        parts.append(spar((side * 68.3, -135.0, -16.0),
-                          (side * 68.3, -55.0, -16.0),
+        rings = []
+        for y in (110.0, 60.0, 30.0, -90.0, -170.0, -210.0):
+            rings.append((y, side * (bastion_outer(y) - 9.2), 10.0,
+                          -10.5, -20.0))
+        parts.append(loft_span(rings, LIGHT, deck_section, 0.6,
+                               "bastion_skirt_" + tag))
+        parts.append(spar((side * 68.3, -135.0, -15.0),
+                          (side * 68.3, -55.0, -15.0),
                           (0.9, 1.3, 1.3), (0.9, 1.3, 1.3), ACCENT,
                           name="bastion_skirt_slit_a_" + tag))
-        parts.append(spar((side * 68.3, -25.0, -16.0),
-                          (side * 68.3, 85.0, -16.0),
+        parts.append(spar((side * 68.3, -25.0, -15.0),
+                          (side * 68.3, 10.0, -15.0),
                           (0.9, 1.3, 1.3), (0.9, 1.3, 1.3), ACCENT,
                           name="bastion_skirt_slit_b_" + tag))
     return parts
@@ -706,22 +748,22 @@ def engine_module():
                            "engine_block"))
     parts.append(loft_span(ENGINE_CAP, LIGHT, kit.section8, 0.9,
                            "engine_cap"))
-    parts.append(spar((-14.0, -446.0, 35.2), (14.0, -446.0, 35.2),
-                      (1.7, 1.3, 1.3), (1.7, 1.3, 1.3), ACCENT,
+    parts.append(spar((-14.0, -446.0, 30.6), (14.0, -446.0, 30.6),
+                      (1.7, 1.0, 1.0), (1.7, 1.0, 1.0), ACCENT,
                       name="engine_cap_bar"))
     parts.append(loft_span(ENGINE_BELLY, PANEL, kit.section_spar, 0.7,
                            "engine_belly"))
     for side, tag in ((-1.0, "port"), (1.0, "star")):
-        rings = [(-404.0, side * 33.0, 7.0, 30.2, 24.0),
-                 (-420.0, side * 38.0, 8.0, 34.0, 25.0),
-                 (-438.0, side * 42.0, 7.0, 36.0, 27.0)]
+        rings = [(-404.0, side * 33.0, 7.0, 27.5, 22.0),
+                 (-420.0, side * 38.0, 8.0, 29.5, 23.0),
+                 (-438.0, side * 42.0, 7.0, 30.8, 24.0)]
         parts.append(loft_span(rings, LIGHT, deck_section, 0.6,
                                "engine_shoulder_" + tag))
     for i, (x, z) in enumerate(NOZZLES):
         parts += nozzle_parts("nozzle_%d" % i, x, z)
     for side, tag in ((-1.0, "port"), (1.0, "star")):
-        parts.append(spar((side * 30.0, -452.0, 30.5),
-                          (side * 30.0, -498.0, 30.5),
+        parts.append(spar((side * 30.0, -452.0, 28.5),
+                          (side * 30.0, -498.0, 28.5),
                           (1.8, 1.8, 1.8), (0.9, 0.9, 0.9), LIGHT,
                           name="antenna_stern_" + tag))
     return parts

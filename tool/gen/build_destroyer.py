@@ -21,7 +21,7 @@ import destroyer_modules as dm
 import kit
 import station_modules_v2 as sm
 
-OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "destroyer_ref", "v1"))
+OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "destroyer_ref", "v3"))
 GLB = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "models", "destroyer.glb"))
 VIEWS = ("iso", "front", "side", "top")
 ENGINE_LENGTH = 30.0
@@ -189,7 +189,7 @@ def cpp_hardpoints(rows):
 def report(parts_count, misses, module_stats, info, lo, hi, glb_info,
            hp_rows, hp_scale):
     size = hi - lo
-    lines = ["# destroyer_v1 -- 300 m spear destroyer / outboard flank blades\n",
+    lines = ["# destroyer_v3 -- 300 m spear destroyer / tucked belly, layered citadel\n",
              "## Build\n", "```bash",
              "/mnt/d/software/Blender/blender.exe --background --factory-startup \\",
              "  --python 'D:\\code\\Alcubierre\\tool\\gen\\build_destroyer.py'", "```\n",
@@ -210,11 +210,13 @@ def report(parts_count, misses, module_stats, info, lo, hi, glb_info,
         "| glb nodes | %s |" % ", ".join(glb_info["nodes"]),
         "| glb materials | %s |" % ", ".join(glb_info["materials"]), "",
         "## Modules\n",
-        "- hull: eleven-station faceted wedge (bow +150, stern -140), flat-topped stepped dorsal deck from +86 to -124, ventral keel blade, forward channel, mid light hatch and aft reactor cap.",
-        "- bow: raised armoured prow crown overlapping the forward deck, orange visor bar across the crown slope, layered light cheek plates with orange flank strips.",
+        "- hull: eleven-station lean wedge (bow +150, stern -140) with tucked flat-bottomed belly and deep slanted flanks thinning strongly at the bow, low flat-topped stepped dorsal deck from +84 to -124, light belly-side armour belts, shallow light ventral keel blade.",
+        "- bow: low armoured prow crown following the bow slope, orange visor band on the crown slope, layered light cheek plates with orange flank strips.",
         "- flank: two long outboard blades per side with light outer armour plates, orange light bands and dark side skirts (max beam at y=-58).",
-        "- aft: dark engine cuff, one twelve-segment centre bell plus two eight-segment side bells (light lips, orange rims, recessed dark plugs), two thin swept sensor blades with orange beacons.",
-        "- sockets: two medium dorsal, six small dorsal and two small ventral (aft) empty hardpoint collars (raised octagonal light rings with recessed dark caps).",
+        "- citadel: four-tier flush command citadel on the rear-mid deck (hull base, light tier, dark panel tier, light cap), orange brow visor, light side sponsons with orange slits, pair of dark octagonal roof vents, low octagonal sensor dish and two low axial sensor blades.",
+        "- deck_detail: fore spine channel with orange slit, paired light shoulder hatches fore and aft, dark rear deck vent between citadel and aft socket, orange fore deck seam strips.",
+        "- aft: dark engine cuff, one twelve-segment centre bell plus two eight-segment side bells (light lips, orange rims, recessed dark plugs), two low swept sensor blades hugging the aft shoulders, raised light reactor cap.",
+        "- sockets: two medium dorsal, six small dorsal and two small ventral empty hardpoint collars (raised octagonal light rings with recessed dark caps).",
         "", "## Hardpoints (engine hull-local, scale %.5f)\n" % hp_scale,
         "| # | socket | blender center (x, y, z) | engine local (x, y, z) | facing | size |",
         "|---|---|---|---|---|---|"]

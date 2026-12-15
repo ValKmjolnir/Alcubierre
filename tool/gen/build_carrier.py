@@ -1,4 +1,4 @@
-"""Carrier builder: 2000 m wide flight-deck carrier with four stern bells.
+"""Carrier builder: 2000 m bastion flight-deck carrier with six stern bells.
 
     blender.exe --background --factory-startup --python <repo>/tool/gen/build_carrier.py
 """
@@ -21,7 +21,7 @@ import carrier_modules as cm
 import kit
 import station_modules_v2 as sm
 
-OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "carrier_ref", "v1"))
+OUT_DIR = os.path.normpath(os.path.join(HERE, "..", "out", "carrier_ref", "v2"))
 GLB = os.path.normpath(os.path.join(
     HERE, "..", "..", "assets", "models", "carrier.glb"))
 VIEWS = ("iso", "front", "side", "top")
@@ -201,7 +201,7 @@ def report(parts_count, misses, module_stats, info, lo, hi, glb_info,
            hp_rows, hp_scale, center_g, size_g):
     size = hi - lo
     lines = [
-        "# carrier_v1 -- 2000 m armoured flight-deck carrier / four stern bells\n",
+        "# carrier_v2 -- 2000 m bastion flight-deck carrier / six stern bells\n",
         "## Build\n", "```bash",
         "/mnt/d/software/Blender/blender.exe --background --factory-startup \\",
         "  --python 'D:\\code\\Alcubierre\\tool\\gen\\build_carrier.py'",
@@ -231,14 +231,17 @@ def report(parts_count, misses, module_stats, info, lo, hi, glb_info,
             glb_info["magic"], glb_info["version"]),
         "",
         "## Modules\n",
-        "- hull: twelve-station faceted core hull (bow +985, stern -945), ventral keel blade to z -82, nine-station wide faceted flight deck (bow +1000 tip, stern -890, half-width 224).",
-        "- deck: two raised light shoulder strakes following the deck taper, twin orange longitudinal seam strips, two orange transverse seams, two dark elevator pads (fore starboard, aft port) and a raised light bow ramp plate.",
-        "- islands: off-centre low stepped island on starboard (three tiers, max z 132) with orange visor and flank strip; smaller port island (two tiers, max z 116) with orange strip; thin swept sensor blades on both roofs (no towers or masts).",
-        "- hangars: both flanks carry a deep eight-point hangar sponson, dark recessed mouth, bright top/bottom lips, five vertical light ribs and four bays of paired orange light strips.",
-        "- radiators: stern flank banks of four stacked alternating light/dark vanes per side clamped by a root housing, fore/aft light posts and open upper/lower frame bars, with a restrained orange strip on the upper bar.",
-        "- engines: dark stern engine block with light reactor cap and four eight-segment octagonal bells (throat 20, lip 28.5) with light lips, orange rims and recessed dark plugs.",
-        "- ventral: two broad ventral armor sponsons flanking the keel blade, carrying the large downward sockets.",
-        "- sockets: four large up, two large down, four small up and two small down empty octagonal collar-and-cap hardpoints (no weapons).",
+        "- hull: slender twelve-station faceted wedge core (bow +985, stern -900, flat belly), three stacked eight-point deck tiers: flight deck to z 88 (bow +965, stern -855, half-width 162), gallery to z 113 (y +640..-660, half-width 106), central hangar cathedral to z 128 (y +460..-590, half-width 68).",
+        "- prow: light faceted bow blade to +1000, twin raised prow rails, twin axial antenna rods and an orange prow bar.",
+        "- deck: raised light shoulder strakes on the flight deck, orange gallery seam lines and two orange cross seams, dark dorsal block with orange strip, four raised large-socket pads (two fore, two aft) on the flight deck.",
+        "- cathedral: orange-browed forward hangar mouth on the cathedral front (dark mouth, light brow, twin light jambs, two orange front bars), long light flank rails with orange seams.",
+        "- islands: low stepped twin fortress islands (fore starboard three tiers max z 145, aft port three tiers max z 137.5) with orange visor and flank strip on each and a thin axial sensor blade.",
+        "- hangars: both flanks carry a deep hangar sponson with dark mouth, bright top/bottom lips, five vertical light ribs and six bays of paired orange light strips.",
+        "- wings: oversized outboard wing pods on four heavy root booms per side with deck gap, raised light wing strakes, outboard hangar pod with dark flank plate, orange strip and light roof tier, plus fore wing pads carrying the wing sockets.",
+        "- radiators: low aft wing radiator banks of four stacked alternating light/dark vanes per side on a root housing, tied by an inner light spine with a restrained orange dash on the top vane edge.",
+        "- engines: dark stern engine block with light reactor cap and orange strip, six eight-segment octagonal bells in a 2x3 cluster (throat 14, lip 20) with light lips, orange rims and recessed dark plugs.",
+        "- ventral: two shallow ventral armor sponsons carrying the large downward sockets.",
+        "- sockets: four large up (deck pads), two large down (ventral sponsons), two small up on the gallery roof, two small up on the wing pads and two small down on the belly (no weapons).",
         "",
         "## Hardpoints (engine hull-local, scale %.6f)\n" % hp_scale,
         "Model is authored at 2000 m; model_target_length = 200.0 (scale 0.1).\n"
