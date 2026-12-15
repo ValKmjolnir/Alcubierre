@@ -36,7 +36,7 @@ private:
 
     static constexpr int kHitSlots = 8;
     static constexpr float kHitLifetime = 0.9f;
-    static constexpr float kRadiusPadding = 1.30f;
+    static constexpr float kRadiusPadding = 1.55f;
 
     std::array<hit_slot, kHitSlots> hits_ {};
     int next_slot_ = 0;
