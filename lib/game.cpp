@@ -232,9 +232,9 @@ game::mouse_routing game::route_mouse() const {
     const bool warp_active = warp_.active();
 
     mouse_routing routing;
-    routing.menu_input = !modals_.settings_input_blocked();
+    routing.menu_input = !modals_.settings_input_blocked() && !photo_mode_;
     routing.camera_orbit = !pointer_blocked;
-    routing.world_pick = !pointer_blocked && !warp_active;
+    routing.world_pick = !pointer_blocked && !warp_active && !photo_mode_;
     routing.grid_button = routing.world_pick;
     routing.anchor_menu = routing.world_pick;
     return routing;
@@ -244,7 +244,9 @@ void game::handle_input(float dt) {
     auto& config = game_config::singleton();
 
     if (IsKeyPressed(KEY_ESCAPE)) {
-        if (!modals_.escape()) {
+        if (photo_mode_) {
+            photo_mode_ = false;
+        } else if (!modals_.escape()) {
             menu_.set_show_menu(!menu_.get_show_menu());
         }
     }
@@ -258,6 +260,7 @@ void game::handle_input(float dt) {
                       active_scene_->system_name(),
                       active_scene_->site_name());
             menu_.set_show_menu(false);
+            photo_mode_ = false;
             anchor_menu_.close();
             close_ship_menu();
             pick_armed_ = false;
@@ -280,6 +283,18 @@ void game::handle_input(float dt) {
     }
     if (IsKeyPressed(KEY_F)) {
         config.set_enable_fxaa(!config.get_enable_fxaa());
+    }
+    if (IsKeyPressed(KEY_P)) {
+        if (started_ && !map_.visible() && !menu_.get_show_menu()) {
+            photo_mode_ = !photo_mode_;
+            if (photo_mode_) {
+                anchor_menu_.close();
+                close_ship_menu();
+                pick_armed_ = false;
+                grid_press_armed_ = false;
+                list_press_armed_ = false;
+            }
+        }
     }
 
     debug_window_.set_visible(config.get_enable_debug_hud());
@@ -630,7 +645,7 @@ void game::present(float dt) {
     }
 
     if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()
-        && !ship_menu_.visible()) {
+        && !ship_menu_.visible() && !photo_mode_) {
         if (ship* picked = target_list_.update(
                 active_scene_->ships(), target_ship_,
                 player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
@@ -640,7 +655,7 @@ void game::present(float dt) {
     }
 
     if (player_ship_ && !warp_.active() && !menu_.get_show_menu()
-        && !anchor_menu_.visible() && !ship_menu_.visible()) {
+        && !anchor_menu_.visible() && !ship_menu_.visible() && !photo_mode_) {
         weapon_rack_.update(*player_ship_, status_.bounds(),
                             target_status_.bounds());
     }
@@ -871,7 +886,7 @@ void game::render() {
                      warp_.tunnel_amount(), warp_.tunnel_time());
     }
 
-    if (!warp_active
+    if (!warp_active && !photo_mode_
         && game_config::singleton().get_enable_grid_draw()
         && player_ship_) {
         grid_.draw(player_ship_->position());
@@ -895,6 +910,10 @@ void game::render() {
     }
 
     window_.apply();
+
+    if (photo_mode_) {
+        return;
+    }
 
     location_tag_.draw(active_scene_->region_name(),
                        active_scene_->system_name(),

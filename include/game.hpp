@@ -74,6 +74,7 @@ private:
     ambient_light ambient_;
 
     bool started_ = false;
+    bool photo_mode_ = false;
 
     ship* player_ship_ = nullptr;
     std::vector<ship*> hostiles_;
