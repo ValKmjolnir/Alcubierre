@@ -26,6 +26,7 @@ set(SOURCES
     lib/scenes/grid_defs.cpp
     lib/scenes/system_layout.cpp
     lib/scenes/scene_rebase.cpp
+    lib/scenes/station_interior_scene.cpp
     lib/object/laser_beam.cpp
     lib/object/projectile.cpp
     lib/object/effect_visuals.cpp
@@ -68,6 +69,8 @@ set(SOURCES
     lib/ui/star_map.cpp
     lib/ui/anchor_menu.cpp
     lib/ui/ship_menu.cpp
+    lib/ui/station_menu.cpp
+    lib/ui/dock_status.cpp
     lib/ui/target_marker.cpp
     lib/ui/target_status.cpp
     lib/ui/target_list.cpp
@@ -85,6 +88,7 @@ set(SOURCES
     lib/rendering/frame_graph.cpp
     lib/rendering/warp.cpp
     lib/rendering/fxaa.cpp
+    lib/rendering/transition.cpp
     lib/rendering/render_pass.cpp
     lib/rendering/render_target.cpp
     lib/rendering/texture_handle.cpp

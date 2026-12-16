@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "window.hpp"
@@ -12,7 +13,9 @@
 #include "rendering/grid.hpp"
 #include "ui/anchor_menu.hpp"
 #include "ui/combat_broadcast.hpp"
+#include "ui/dock_status.hpp"
 #include "ui/ship_menu.hpp"
+#include "ui/station_menu.hpp"
 #include "ui/menu.hpp"
 #include "ui/debug_window.hpp"
 #include "ui/grid_toggle.hpp"
@@ -67,14 +70,27 @@ private:
     ship_brackets brackets_;
     anchor_menu anchor_menu_;
     ship_menu ship_menu_;
+    station_menu station_menu_;
+    dock_status dock_status_;
     star_map map_;
     mouse_cursor cursor_;
     input_manager input_;
     modal_stack modals_;
     ambient_light ambient_;
 
+    enum class dock_phase {
+        none,
+        requesting,
+        accepted,
+        fade_out,
+        fade_in
+    };
+
     bool started_ = false;
     bool photo_mode_ = false;
+    dock_phase dock_phase_ = dock_phase::none;
+    float dock_timer_ = 0.0f;
+    float transition_amount_ = 0.0f;
 
     ship* player_ship_ = nullptr;
     std::vector<ship*> hostiles_;
@@ -111,6 +127,10 @@ private:
     void prepare_pending_scene(scene_id destination, const Vector3& destination_end);
     void setup_ui();
     void setup_post_processing();
+    void start_docking_request();
+    void advance_docking(float dt);
+    void enter_station_interior();
+    bool docking_active() const { return dock_phase_ != dock_phase::none; }
 
     void handle_input(float dt);
     void update(float dt);

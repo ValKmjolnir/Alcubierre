@@ -3,6 +3,8 @@
 #include "scenes/game_scene.hpp"
 #include "scenes/grid_def.hpp"
 
+class station_object;
+
 // Builds any site from its grid_def. This is the only scene implementation:
 // new grids are new definitions, not new scene classes.
 class grid_scene: public game_scene {
@@ -11,6 +13,7 @@ public:
 
     void build(mesh_renderer& renderer) override;
     void update(float dt) override;
+    bool hits_station(const Ray& ray) const override;
 
     scene_id id() const override { return def_->id; }
     const char* region_name() const override { return def_->region; }
@@ -22,4 +25,5 @@ private:
 
     const grid_def* def_;
     std::vector<ship*> engaged_;
+    std::vector<station_object*> stations_;
 };

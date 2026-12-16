@@ -89,6 +89,8 @@ Vector3 map_position(scene_id id) {
         return cygnus_site(1800.0f, 330.0f);
     case scene_id::cygnus_picket:
         return cygnus_site(5200.0f, 250.0f);
+    case scene_id::station_interior:
+        return { 0.0f, 0.0f, 0.0f };
     }
     return { 0.0f, 0.0f, 0.0f };
 }
@@ -99,6 +101,7 @@ Vector3 star_anchor(scene_id site) {
     case scene_id::station:
     case scene_id::gate:
     case scene_id::belt:
+    case scene_id::station_interior:
         return kKeplerStarPosition;
     case scene_id::cygnus_gate:
     case scene_id::cygnus_relay:
@@ -178,6 +181,7 @@ const char* site_label(scene_id id) {
     case scene_id::cygnus_shoal: return "SHOAL";
     case scene_id::cygnus_periapsis: return "PERIAPSIS";
     case scene_id::cygnus_picket: return "PICKET";
+    case scene_id::station_interior: return "DOCK";
     }
     return "GRID";
 }

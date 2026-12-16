@@ -8,6 +8,7 @@
 #include "utils/game_config.hpp"
 #include "utils/units.hpp"
 #include "scenes/grid_scene.hpp"
+#include "scenes/station_interior_scene.hpp"
 #include "combat/combat_feed.hpp"
 #include "combat/warp_timing.hpp"
 #include "ship/ship.hpp"
@@ -24,9 +25,24 @@ constexpr float kMaxFrameTime = 1.0f / 30.0f;
 constexpr float kSimulationStep = 1.0f / 60.0f;
 constexpr int kMaxSimulationSteps = 2;
 
+constexpr float kDockRequestSeconds = 0.7f;
+constexpr float kDockAcceptedSeconds = 1.0f;
+constexpr float kDockFadeOutSeconds = 0.7f;
+constexpr float kDockFadeInSeconds = 0.7f;
+
 std::unique_ptr<game_scene> make_scene(scene_id id) {
     return std::make_unique<grid_scene>(
         lighting_system::instance(), grid_def_for(id));
+}
+
+std::unique_ptr<game_scene> make_station_interior_scene(const std::string& ship_class_id) {
+    return std::make_unique<station_interior_scene>(
+        lighting_system::instance(), ship_class_id);
+}
+
+float smooth_transition(float t) {
+    t = Clamp(t, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
 }
 
 }
@@ -112,7 +128,18 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     clear_target();
     anchor_menu_.close();
     close_ship_menu();
+    station_menu_.close();
     map_.close();
+
+    if (active_scene_->id() == scene_id::station_interior) {
+        ambient_.set_sky_color({ 0.22f, 0.28f, 0.40f });
+        ambient_.set_ground_color({ 0.06f, 0.08f, 0.12f });
+        ambient_.set_intensity(0.25f);
+    } else {
+        ambient_.set_sky_color({ 0.40f, 0.44f, 0.52f });
+        ambient_.set_ground_color({ 0.10f, 0.11f, 0.13f });
+        ambient_.set_intensity(1.0f);
+    }
 
     window_.get_warp_renderer().set_velocity(Vector3 { 0.0f, 0.0f, 0.0f });
     window_.get_warp_renderer().set_warp_factor(0.0f);
@@ -123,6 +150,10 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
             player_ship_->position(),
             Vector3 { 0.0f, 1.0f, 0.0f },
             45.0f);
+        if (active_scene_->id() == scene_id::station_interior) {
+            camera_.set_orbit(21.0f, 0.25f, 0.20f);
+            camera_.set_target(player_ship_->position());
+        }
         camera_.update(0.0f, false);
     }
 }
@@ -207,6 +238,7 @@ void game::setup_ui() {
     modals_.add(target_list_);
     modals_.add(weapon_rack_);
     modals_.add(ship_menu_);
+    modals_.add(station_menu_);
     modals_.add(anchor_menu_);
     modals_.add(map_);
 }
@@ -234,7 +266,8 @@ game::mouse_routing game::route_mouse() const {
     mouse_routing routing;
     routing.menu_input = !modals_.settings_input_blocked() && !photo_mode_;
     routing.camera_orbit = !pointer_blocked;
-    routing.world_pick = !pointer_blocked && !warp_active && !photo_mode_;
+    routing.world_pick = !pointer_blocked && !warp_active && !photo_mode_
+        && !docking_active();
     routing.grid_button = routing.world_pick;
     routing.anchor_menu = routing.world_pick;
     return routing;
@@ -253,7 +286,7 @@ void game::handle_input(float dt) {
     if (IsKeyPressed(KEY_M)) {
         if (map_.visible()) {
             map_.close();
-        } else if (started_ && !warp_.active()
+        } else if (started_ && !warp_.active() && !docking_active()
                    && active_scene_ && player_ship_) {
             map_.open(active_scene_->collect_map_markers(),
                       player_ship_->position(),
@@ -263,6 +296,7 @@ void game::handle_input(float dt) {
             photo_mode_ = false;
             anchor_menu_.close();
             close_ship_menu();
+            station_menu_.close();
             pick_armed_ = false;
             grid_press_armed_ = false;
             list_press_armed_ = false;
@@ -272,11 +306,13 @@ void game::handle_input(float dt) {
         config.set_enable_debug_hud(!config.get_enable_debug_hud());
         anchor_menu_.close();
         close_ship_menu();
+        station_menu_.close();
     }
     if (IsKeyPressed(KEY_F2)) {
         config.set_enable_target_list(!config.get_enable_target_list());
         anchor_menu_.close();
         close_ship_menu();
+        station_menu_.close();
     }
     if (IsKeyPressed(KEY_B)) {
         config.set_enable_bloom(!config.get_enable_bloom());
@@ -285,11 +321,13 @@ void game::handle_input(float dt) {
         config.set_enable_fxaa(!config.get_enable_fxaa());
     }
     if (IsKeyPressed(KEY_P)) {
-        if (started_ && !map_.visible() && !menu_.get_show_menu()) {
+        if (started_ && !map_.visible() && !menu_.get_show_menu()
+            && !docking_active()) {
             photo_mode_ = !photo_mode_;
             if (photo_mode_) {
                 anchor_menu_.close();
                 close_ship_menu();
+                station_menu_.close();
                 pick_armed_ = false;
                 grid_press_armed_ = false;
                 list_press_armed_ = false;
@@ -341,9 +379,16 @@ void game::handle_input(float dt) {
                     ? raycast_ship(ray, active_scene_->ships())
                     : nullptr;
                 if (hit) {
+                    station_menu_.close();
                     menu_ship_ = hit;
                     ship_menu_.open(mouse, window_.width(), window_.height());
+                } else if (active_scene_->hits_station(ray)) {
+                    close_ship_menu();
+                    anchor_menu_.close();
+                    active_anchor_ = nullptr;
+                    station_menu_.open(mouse, window_.width(), window_.height());
                 } else {
+                    station_menu_.close();
                     for (const warp_anchor& anchor : active_scene_->anchors()) {
                         if (anchor.hit_test(camera_, window_.width(),
                                             window_.height(), mouse)) {
@@ -440,6 +485,10 @@ void game::handle_input(float dt) {
             break;
         }
 
+        if (station_menu_.update() == station_action::dock) {
+            start_docking_request();
+        }
+
         const ship_action action = ship_menu_.update();
         if (action != ship_action::none && menu_ship_ && player_ship_) {
             if (menu_ship_->relation() == ship_relation::hostile) {
@@ -467,8 +516,9 @@ void game::handle_input(float dt) {
         }
 
         if (player_ship_ && !player_ship_->destroyed() && !warp_.active()
+            && !docking_active()
             && !menu_.get_show_menu() && !anchor_menu_.visible()
-            && !ship_menu_.visible()) {
+            && !ship_menu_.visible() && !station_menu_.visible()) {
             const bool has_target = target_ship_ != nullptr
                 && !target_ship_->destroyed();
             if (has_target && IsKeyPressed(KEY_Q)) {
@@ -529,6 +579,7 @@ void game::update(float dt) {
     auto& config = game_config::singleton();
     window_.set_bloom_enabled(config.get_enable_bloom());
     window_.set_fxaa_enabled(config.get_enable_fxaa());
+    advance_docking(dt);
 
     if (!started_) {
         if (player_ship_) {
@@ -598,6 +649,7 @@ void game::simulate(float dt) {
             camera_.set_target(player_ship_->position());
             anchor_menu_.close();
             close_ship_menu();
+            station_menu_.close();
             break;
         case warp_driver::event::jump:
             handle_warp_jump();
@@ -645,7 +697,7 @@ void game::present(float dt) {
     }
 
     if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()
-        && !ship_menu_.visible() && !photo_mode_) {
+        && !ship_menu_.visible() && !station_menu_.visible() && !photo_mode_) {
         if (ship* picked = target_list_.update(
                 active_scene_->ships(), target_ship_,
                 player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
@@ -655,7 +707,8 @@ void game::present(float dt) {
     }
 
     if (player_ship_ && !warp_.active() && !menu_.get_show_menu()
-        && !anchor_menu_.visible() && !ship_menu_.visible() && !photo_mode_) {
+        && !anchor_menu_.visible() && !ship_menu_.visible()
+        && !station_menu_.visible() && !photo_mode_) {
         weapon_rack_.update(*player_ship_, status_.bounds(),
                             target_status_.bounds());
     }
@@ -745,6 +798,83 @@ void game::clear_target() {
 void game::close_ship_menu() {
     ship_menu_.close();
     menu_ship_ = nullptr;
+}
+
+void game::start_docking_request() {
+    if (!player_ship_ || player_ship_->destroyed() || warp_.active()
+        || docking_active()) {
+        return;
+    }
+    player_ship_->halt_navigation();
+    clear_target();
+    pending_scene_.reset();
+    pending_corridor_offset_ = {};
+    anchor_menu_.close();
+    close_ship_menu();
+    station_menu_.close();
+    map_.close();
+    dock_phase_ = dock_phase::requesting;
+    dock_timer_ = 0.0f;
+    transition_amount_ = 0.0f;
+    window_.get_transition_renderer().set_amount(0.0f);
+}
+
+void game::advance_docking(float dt) {
+    if (dock_phase_ == dock_phase::none) {
+        transition_amount_ = 0.0f;
+        window_.get_transition_renderer().set_amount(0.0f);
+        return;
+    }
+
+    dock_timer_ += dt;
+    switch (dock_phase_) {
+    case dock_phase::requesting:
+        transition_amount_ = 0.0f;
+        if (dock_timer_ >= kDockRequestSeconds) {
+            dock_phase_ = dock_phase::accepted;
+            dock_timer_ = 0.0f;
+        }
+        break;
+    case dock_phase::accepted:
+        transition_amount_ = 0.0f;
+        if (dock_timer_ >= kDockAcceptedSeconds) {
+            dock_phase_ = dock_phase::fade_out;
+            dock_timer_ = 0.0f;
+        }
+        break;
+    case dock_phase::fade_out: {
+        transition_amount_ = smooth_transition(
+            dock_timer_ / kDockFadeOutSeconds);
+        if (dock_timer_ >= kDockFadeOutSeconds) {
+            dock_phase_ = dock_phase::fade_in;
+            dock_timer_ = 0.0f;
+            transition_amount_ = 1.0f;
+            enter_station_interior();
+        }
+        break;
+    }
+    case dock_phase::fade_in: {
+        transition_amount_ = smooth_transition(
+            1.0f - dock_timer_ / kDockFadeInSeconds);
+        if (dock_timer_ >= kDockFadeInSeconds) {
+            dock_phase_ = dock_phase::none;
+            transition_amount_ = 0.0f;
+        }
+        break;
+    }
+    case dock_phase::none:
+        break;
+    }
+    window_.get_transition_renderer().set_amount(transition_amount_);
+}
+
+void game::enter_station_interior() {
+    const std::string ship_class = player_ship_
+        ? player_ship_->ship_class().id
+        : "corvette_glb";
+    pending_scene_.reset();
+    pending_corridor_offset_ = {};
+    enter_scene(make_station_interior_scene(ship_class));
 }
 
 ship* game::raycast_ship(const Ray& ray,
@@ -888,7 +1018,8 @@ void game::render() {
 
     if (!warp_active && !photo_mode_
         && game_config::singleton().get_enable_grid_draw()
-        && player_ship_) {
+        && player_ship_
+        && active_scene_->id() != scene_id::station_interior) {
         grid_.draw(player_ship_->position());
     }
 
@@ -953,6 +1084,18 @@ void game::render() {
         if (target_list_.get_visible() && !menu_.get_show_menu()) {
             target_list_.draw(target_ship_);
         }
+
+        if (dock_phase_ == dock_phase::requesting) {
+            const float alpha = Clamp(dock_timer_ / 0.12f, 0.0f, 1.0f)
+                * Clamp((kDockRequestSeconds - dock_timer_) / 0.10f, 0.0f, 1.0f);
+            dock_status_.draw(window_.width(), window_.height(),
+                              "DOCKING REQUEST SENT", alpha);
+        } else if (dock_phase_ == dock_phase::accepted) {
+            const float alpha = Clamp(dock_timer_ / 0.12f, 0.0f, 1.0f)
+                * Clamp((kDockAcceptedSeconds - dock_timer_) / 0.15f, 0.0f, 1.0f);
+            dock_status_.draw(window_.width(), window_.height(),
+                              "DOCKING REQUEST ACCEPTED", alpha);
+        }
     } else if (warp_.spooling()) {
         const float elapsed = warp_.tunnel_time();
         const float progress = Clamp(
@@ -978,7 +1121,13 @@ void game::render() {
 
     anchor_menu_.draw();
     ship_menu_.draw();
+    station_menu_.draw();
     cursor_.draw();
+
+    if (transition_amount_ > 0.001f) {
+        DrawRectangle(0, 0, window_.width(), window_.height(),
+                      Fade(BLACK, transition_amount_));
+    }
 }
 
 // ============================================================================

@@ -65,11 +65,13 @@ void grid_scene::build(mesh_renderer& renderer) {
                 spec.position, spec.sun_direction, spec.radius, look);
             break;
         }
-        case grid_object_kind::station:
-            objects_.add<station_object>(
+        case grid_object_kind::station: {
+            auto& station = objects_.add<station_object>(
                 renderer, spec.position, spec.yaw_deg, spec.model,
                 spec.model_length);
+            stations_.push_back(&station);
             break;
+        }
         case grid_object_kind::gate:
             objects_.add<gate_object>(
                 renderer, spec.position, spec.yaw_deg, spec.model,
@@ -135,6 +137,17 @@ void grid_scene::build(mesh_renderer& renderer) {
             }
         }
     }
+}
+
+bool grid_scene::hits_station(const Ray& ray) const {
+    const Vector3 end = Vector3Add(
+        ray.position, Vector3Scale(ray.direction, 20000.0f));
+    for (const station_object* station : stations_) {
+        if (station && station->blocks_line(ray.position, end)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 ship* grid_scene::nearest_opponent(const ship& seeker) const {

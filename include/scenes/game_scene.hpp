@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 
 #include "scenes/map_marker.hpp"
@@ -11,13 +12,14 @@ class mesh_renderer;
 class ship;
 class star;
 class black_hole;
+class light;
 class warp_anchor;
 
 class game_scene {
 public:
     explicit game_scene(lighting_system& lights);
 
-    virtual ~game_scene() = default;
+    virtual ~game_scene();
 
     virtual void build(mesh_renderer& renderer) = 0;
     virtual void on_warp_start();
@@ -52,6 +54,8 @@ public:
     // Every non-player ship, friends and hostiles; brackets and picking use it.
     const std::vector<ship*>& ships() const { return ships_; }
     virtual const std::vector<ship*>& lockables() const { return hostiles_; }
+    // True when the world ray starts inside or hits a space station hull.
+    virtual bool hits_station(const Ray& ray) const;
     virtual scene_id id() const = 0;
     const std::vector<warp_anchor>& anchors() const { return anchors_; }
 
@@ -67,6 +71,17 @@ protected:
     void add_anchor(const Vector3& position, const char* name,
                     scene_id destination);
 
+    template<typename T, typename... Args>
+    T& add_light(Args&&... args) {
+        auto ptr = std::make_unique<T>(std::forward<Args>(args)...);
+        T& ref = *ptr;
+        lights_->add(ptr.get());
+        owned_lights_.push_back(std::move(ptr));
+        return ref;
+    }
+
+    lighting_system* lights_;
+    std::vector<std::unique_ptr<light>> owned_lights_;
     scene objects_;
     ship* player_ = nullptr;
     star* star_ = nullptr;

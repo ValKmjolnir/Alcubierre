@@ -2,12 +2,25 @@
 
 #include <raymath.h>
 
+#include "light_base.hpp"
 #include "object/black_hole.hpp"
 #include "object/star.hpp"
 #include "ship/ship.hpp"
 
 game_scene::game_scene(lighting_system& lights)
-    : objects_(lights) {}
+    : lights_(&lights)
+    , objects_(lights) {}
+
+game_scene::~game_scene() {
+    for (const auto& owned : owned_lights_) {
+        lights_->remove(owned.get());
+    }
+}
+
+bool game_scene::hits_station(const Ray& ray) const {
+    (void)ray;
+    return false;
+}
 
 void game_scene::add_anchor(const Vector3& position, const char* name,
                             scene_id destination) {

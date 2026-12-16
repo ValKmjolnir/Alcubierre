@@ -7,6 +7,7 @@
 #include "rendering/fxaa.hpp"
 #include "rendering/bloom.hpp"
 #include "rendering/downsample.hpp"
+#include "rendering/transition.hpp"
 #include "rendering/frame_graph.hpp"
 #include "rendering/mesh_renderer.hpp"
 
@@ -52,6 +53,7 @@ private:
     warp_renderer* warp_pass_ = nullptr;
     bloom* bloom_pass_ = nullptr;
     fxaa_renderer* fxaa_pass_ = nullptr;
+    transition_renderer* transition_pass_ = nullptr;
 
     void init_frame_graph();
     void unload_frame_graph();
@@ -98,6 +100,7 @@ public:
 
     warp_renderer& get_warp_renderer();
     bloom& get_bloom_renderer();
+    transition_renderer& get_transition_renderer();
 
     int width() const { return width_; }
     int height() const { return height_; }

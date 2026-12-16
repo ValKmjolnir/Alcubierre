@@ -34,6 +34,7 @@ void game_window::init_frame_graph() {
     warp_pass_ = &frame_graph_.add_pass<warp_renderer>("warp");
     bloom_pass_ = &frame_graph_.add_pass<bloom>("bloom");
     fxaa_pass_ = &frame_graph_.add_pass<fxaa_renderer>("fxaa");
+    transition_pass_ = &frame_graph_.add_pass<transition_renderer>("transition");
 
     frame_graph_.load();
 }
@@ -257,6 +258,10 @@ warp_renderer& game_window::get_warp_renderer() {
 
 bloom& game_window::get_bloom_renderer() {
     return *bloom_pass_;
+}
+
+transition_renderer& game_window::get_transition_renderer() {
+    return *transition_pass_;
 }
 
 void game_window::set_bloom_enabled(bool enabled) {

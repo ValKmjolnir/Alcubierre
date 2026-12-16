@@ -9,5 +9,6 @@ enum class scene_id {
     cygnus_relay,
     cygnus_shoal,
     cygnus_periapsis,
-    cygnus_picket
+    cygnus_picket,
+    station_interior
 };
