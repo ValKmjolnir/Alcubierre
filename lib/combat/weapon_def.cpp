@@ -53,13 +53,13 @@ const weapon_def kWeapons[] = {
 
     { "beam_lance_c", "Beam Lance", weapon_category::offensive, weapon_size::capital,
       weapon_delivery::beam, 900.0f, 3600.0f, 6.4f,
-      18.0f, 1, 3.6f, 0.24f,
+      13.0f, 4, 1.8f, 0.07f,
       Color { 150, 200, 255, 255 }, 0.9f, 0.0f, 0.0f, 0.0f, 0.0f,
       repair_layer::none, 0.0f, 120.0f },
 
     { "spinal_lance_c", "Spinal Lance", weapon_category::offensive, weapon_size::capital,
       weapon_delivery::beam, 2400.0f, 5200.0f, 18.0f,
-      20.0f, 1, 8.5f, 0.25f,
+      14.0f, 4, 2.0f, 0.09f,
       Color { 120, 230, 255, 255 }, 1.6f, 0.0f, 0.0f, 0.0f, 0.0f,
       repair_layer::none, 0.0f, 400.0f },
 
