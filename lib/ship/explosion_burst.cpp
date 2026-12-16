@@ -164,7 +164,7 @@ void explosion_burst::draw(const camera_3d& cam, const Vector3& center, float ra
     const float v_vec[3] = { plane_v.x, plane_v.y, plane_v.z };
 
     if (fire_loaded_) {
-        const float fire_radius = radius * 1.60f;
+        const float fire_radius = radius * 3.20f;
         const float frame = progress * static_cast<float>(kAtlasFrames - 1);
         const float frames = static_cast<float>(kAtlasFrames);
         const float fire_intensity = 1.30f;
@@ -192,7 +192,7 @@ void explosion_burst::draw(const camera_3d& cam, const Vector3& center, float ra
 
     const float seed_value = static_cast<float>(seed % 977u) * 0.37f;
     const float strength = 1.7f;
-    const float ring_radius = radius * 1.25f;
+    const float ring_radius = radius * 2.50f;
 
     SetShaderValue(shader_, loc_position_, position, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_plane_u_, u_vec, SHADER_UNIFORM_VEC3);
