@@ -689,3 +689,35 @@ def all_modules():
         ("crane", crane_module()),
         ("keel", keel_module()),
     ]
+
+
+MODULE_INFO = {
+    "name": "hub",
+    "title": "habitat-ring hub",
+    "part_prefix": "",
+    "transform": {
+        "flip_y": False,
+        "centre": True,
+        "offset": (10.0, 0.0, 0.0),
+    },
+    "anchor": (10.0, 0.0, 0.0),
+    "connections": [
+        "forward main docking harbour at +Y (local +Y)",
+        "starboard lateral berth at +X (local +X)",
+        "link platform coupling cuff on the -X flank",
+        "hab quarter east bridge into the bow dock drum at world x 3.8..7.8, y 8.5..10.1",
+    ],
+    "description": "right-hand parallel hull along Y: habitat-ring hub with forward docking harbour, side berth, reactor, radiator/cargo/sensor/crane/keel clusters.",
+    "sub_notes": {
+        "core": "command citadel: stepped four-tier tower on the core hull, orange visor/window bands, shoulder blocks, port casemate, flank armour and dorsal spine.",
+        "ring": "16-bay faceted habitat/commercial ring: grooved armour shells, raised panel plates and orange bars on both faces, inner drum/rail, six ring pods on short spokes and four diagonal bracing spokes.",
+        "dock": "bow docking harbour at +Y: 16-sided collar (o.d. 6.1) with a deep recessed dark basin, lit inner ribs, orange guide strips, target-marked back wall, eight collar beacons, eight drum armour blocks, four forward jaws and two long approach rails with channel lamps.",
+        "berth": "starboard lateral docking berth: cantilevered deck with raised pad, orange T guide, control cab, boarding gangway, two C-clamp arms and four corner beacon posts (open berth between the clamps).",
+        "reactor": "aft reactor engineering block: lofted housing, stepped reactor deck with orange slit, twin side coolant housings and three 12-sided thruster bells with orange glow discs.",
+        "radiator": "port and starboard radiator banks: five framed twin-layer vanes per side on a base beam with an outer tip rail and orange tip strip.",
+        "cargo": "port-aft cargo/fuel cluster: pallet rack, four base containers, two stacked containers, straps and two 12-sided vertical fuel tanks with caps and orange vents.",
+        "sensor": "port forward sensor/comm wing: root fairing, cantilever arm, stepped comm tower with two faceted dishes, tall mast with crossbar, beacons and two antenna rods.",
+        "crane": "starboard mid maintenance crane hung off the ring pod: boom and piston, head block, two hangers and an open cradle with clamp fingers and orange guide strip.",
+        "keel": "ventral keel/support housing: deep keel blade with down-facing hatch and glow, tail block, and two offset support pods with caps and orange slits.",
+    },
+}

@@ -264,7 +264,7 @@ grid_def make_station() {
     station.position = station_position;
     station.yaw_deg = kWarpStationYawDeg;
     station.model = "assets/models/station.glb";
-    station.model_length = 700.0f;
+    station.model_length = 1956.0f;
     def.objects.push_back(station);
 
     def.anchors.push_back(site_anchor(scene_id::station, scene_id::fleet, "FLEET"));

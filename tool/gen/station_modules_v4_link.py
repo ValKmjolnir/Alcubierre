@@ -105,3 +105,28 @@ def link_module():
         parts.append(xblock(x - 0.72, x + 0.72, 0.0, -2.88, 0.11, 0.06, 0.06,
                             ACCENT, bevel=0.0, name="link_belly_strip_%d" % i))
     return parts
+
+
+def all_modules():
+    return [("link", link_module())]
+
+
+MODULE_INFO = {
+    "name": "link",
+    "title": "transverse link platform",
+    "part_prefix": "",
+    "transform": {
+        "flip_y": False,
+        "centre": False,
+        "offset": (0.0, 0.0, 0.0),
+    },
+    "anchor": (0.0, 0.0, 0.0),
+    "connections": [
+        "coupling cuffs into the hub hull at +X and the bastion hull at -X",
+        "hab quarter aft gangway onto the north edge of the main deck at x -3.0..-1.1, y 2.6..2.9",
+    ],
+    "description": "transverse link platform at the shared mid-axis: main deck, armoured walkways, end coupling cuffs, stepped central control hub with dish/masts, underside trusses, conduits and belly pods.",
+    "sub_notes": {
+        "link": "transverse link platform at the shared mid-axis: main deck, armoured walkways, end coupling cuffs, stepped central control hub with dish/masts, underside trusses, conduits and belly pods.",
+    },
+}

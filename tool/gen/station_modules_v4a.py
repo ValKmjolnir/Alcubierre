@@ -800,3 +800,37 @@ def all_modules():
         ("keel", keel_module()),
     ]
 
+
+MODULE_INFO = {
+    "name": "bastion",
+    "title": "heavy bastion",
+    "part_prefix": "a_",
+    "transform": {
+        "flip_y": True,
+        "centre": True,
+        "offset": (-10.0, 0.0, 0.0),
+    },
+    "anchor": (-10.0, 0.0, 0.0),
+    "connections": [
+        "aft main docking harbour at -Y after the 180-degree flip (local +Y)",
+        "secondary side berth facing -X after the flip (local +X)",
+        "link platform coupling cuff on the inner flank",
+        "hab quarter west bridge into the inner flank at world x -9.05..-3.40, y 8.45..10.05",
+    ],
+    "description": "left-hand parallel hull along Y, rotated 180 degrees about Z so its harbour faces -Y: heavy bastion with command citadel, dock, habitation/commercial decks, cargo, reactor, radiator, sensor, cargo wing, crane and keel.",
+    "sub_notes": {
+        "core": "bastion continuous three-loft hull with junction belts, flank armour bays, dorsal plates, vent block and ventral cheeks.",
+        "command": "stepped four-tier command citadel with visors, twin shoulder buttresses, aft tower, roof dish and mast.",
+        "dock": "bow docking harbour (rotated to -Y): 16-sided collar (o.d. 6.20), deep recessed dark basin, orange bore guide strips, four armour lugs, eight collar beacons, six inward-curling claws and two approach rails with channel lamps.",
+        "berth": "secondary side berth (rotated to -X): cantilevered deck and pad, orange T guide, control cab, twin gantry posts with clamp arms and four bollards.",
+        "hab": "habitation/commercial decks amidships: stacked galleries, orange window rows, roof atriums, port annex and starboard gallery.",
+        "cargo": "cargo/fuel cluster: pallet and skirt, four containers, two stacked racks, orange markers, two octagonal fuel tanks with caps, vents and bands.",
+        "reactor": "aft engineering/reactor block: stepped reactor deck, twin side coolant housings, stern plate, three 12-sided thruster bells with orange glow discs, stern pods and dorsal deck.",
+        "radiator": "framed radiator banks on both aft flanks: five tapering fins per side on a base beam, outer tip rail and orange strip.",
+        "sensor": "sensor/comm tower: buttress base, two tiers, two faceted dishes, tall mast with crossbar, two antenna rods and orange beacon.",
+        "wing": "cargo wing: root fairing, swept main wing, leading spar, raised/lower panels, three orange strips, tip pod with mast, hanging cargo pod and crate.",
+        "crane": "mid truss crane arm: root fairing, twin chords with six diagonal braces, boom head, jib, cable and hanging V-cradle with orange marker.",
+        "keel": "ventral keel/support bay: long keel housing and blade, two support pods, ventral hatch with orange glow and three skid blocks.",
+    },
+}
+
