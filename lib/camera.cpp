@@ -30,6 +30,14 @@ void camera_3d::set_orbit(float distance, float yaw, float pitch) {
     initialized_ = true;
 }
 
+void camera_3d::set_orbit_limits(float min_distance, float max_distance,
+                                 float min_pitch, float max_pitch) {
+    min_distance_ = min_distance;
+    max_distance_ = max_distance;
+    min_pitch_ = min_pitch;
+    max_pitch_ = max_pitch;
+}
+
 void camera_3d::update(float dt, bool accept_mouse) {
     // lazy initialization
     if (!initialized_) {
@@ -51,15 +59,15 @@ void camera_3d::update(float dt, bool accept_mouse) {
         if (fabsf(delta.y) > dead_zone) {
             pitch_ += delta.y * rotate_speed;
         }
-
-        pitch_ = Clamp(pitch_, -1.5f, 1.5f);
     }
+
+    pitch_ = Clamp(pitch_, min_pitch_, max_pitch_);
 
     float wheel = accept_mouse ? GetMouseWheelMove() : 0.0f;
     if (wheel != 0.0f) {
         // Multiplicative so the same notch feels identical at 10 units and 3 km
         distance_ *= powf(1.15f, -wheel);
-        distance_ = Clamp(distance_, 8.0f, 6000.0f);
+        distance_ = Clamp(distance_, min_distance_, max_distance_);
     }
 
     camera_.position.x = camera_.target.x + distance_ * cosf(pitch_) * sinf(yaw_);

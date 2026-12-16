@@ -151,7 +151,8 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
             Vector3 { 0.0f, 1.0f, 0.0f },
             45.0f);
         if (active_scene_->id() == scene_id::station_interior) {
-            camera_.set_orbit(21.0f, 0.25f, 0.20f);
+            camera_.set_orbit_limits(10.0f, 120.0f, -0.06f, 0.38f);
+            camera_.set_orbit(27.0f, 0.25f, 0.16f);
             camera_.set_target(player_ship_->position());
         }
         camera_.update(0.0f, false);

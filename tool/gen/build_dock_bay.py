@@ -2,10 +2,10 @@
 
     blender.exe --background --factory-startup --python <repo>/tool/gen/build_dock_bay.py
 
-Builds the bay from dock_bay_modules.py, checks coplanar overlaps and berth
-clearance, exports assets/models/dock_bay.glb (geometry only), writes NOTES.md
-with counts / light positions and renders low-cost workbench previews to
-tool/out/dock_bay/.
+Builds the large shipyard dock bay from dock_bay_modules.py, checks coplanar
+overlaps and berth clearance, exports assets/models/dock_bay.glb (geometry
+only), writes NOTES.md with counts / light positions and renders low-cost
+workbench previews to tool/out/dock_bay/.
 
 Optional arguments after ``--``:
     --no-previews     skip preview rendering
@@ -37,25 +37,30 @@ GLB = os.path.normpath(os.path.join(
 CORVETTE = os.path.normpath(os.path.join(
     HERE, "..", "..", "assets", "models", "corvette.glb"))
 SHIP_LENGTH = 15.0
-ENGINE_EYE = (5.4, -20.8, 4.4)
-CLEAR_X = 5.0
-CLEAR_Y = 10.0
-CLEAR_Z = 4.0
-FIXTURE_Z = 4.5
+ENGINE_EYE = (6.5, -25.5, 4.2)
+CLEAR_X = 10.0
+CLEAR_Y = 16.0
+CLEAR_Z = 7.0
+MAX_GLB_POSITIONS = 60000
+HARD_POSITION_LIMIT = 65535
+CHUNK_LOOP_BUDGET = 56000
+U16_COMPONENT = 5123
 
 LIGHTS = (
-    ("key_overhead", (0.0, 9.2, 0.0), (0.80, 0.88, 1.00), 1.15, 30.0,
-     "ceiling light rows x=+/-3.9 z~9.9, y -18..15"),
-    ("ceiling_fore", (-3.9, 9.3, -8.0), (0.68, 0.82, 1.00), 0.90, 26.0,
-     "inner ceiling lens at blender (-3.9, 8.0, 9.3)"),
-    ("ceiling_aft", (3.9, 9.3, 7.5), (0.68, 0.82, 1.00), 0.85, 24.0,
-     "inner ceiling lens at blender (3.9, -7.5, 9.3)"),
-    ("door_rim", (0.0, 6.2, -18.5), (0.55, 0.72, 1.00), 0.90, 28.0,
-     "door header strip at blender (0, 21.2, 6.2)"),
-    ("cabin_warm_plus", (11.5, -3.4, -17.2), (1.00, 0.62, 0.32), 0.45, 12.0,
-     "cabin lamp at blender (12.5, 18.0, -4.4)"),
-    ("wall_fill_minus", (-11.0, -2.0, -2.0), (0.95, 0.72, 0.50), 0.40, 16.0,
-     "port catwalk / wall screens around blender (-12.5, 2.0, -4.0)"),
+    ("platform_key", (0.0, 14.0, 0.0), (0.80, 0.88, 1.00), 1.10,
+     "berth platform and ship key over the origin"),
+    ("dome_mid_star", (52.0, 58.0, -20.0), (0.68, 0.82, 1.00), 0.85,
+     "mid ceiling floodlight row at blender (52, -20, 63)"),
+    ("dome_fore_port", (-52.0, 58.0, -120.0), (0.68, 0.82, 1.00), 0.80,
+     "mid ceiling floodlight row at blender (-52, 120, 63)"),
+    ("door_rim", (0.0, 28.0, -222.0), (0.55, 0.72, 1.00), 0.95,
+     "giant door header strip at blender (0, 232, 35)"),
+    ("yard_star_warm", (96.0, -4.0, 60.0), (1.00, 0.64, 0.34), 0.50,
+     "starboard container yard at blender (96, -60, -4)"),
+    ("yard_port_warm", (-96.0, -4.0, 70.0), (0.95, 0.70, 0.48), 0.42,
+     "port yard and tanks at blender (-96, 70, -4)"),
+    ("gallery_warm_high", (133.0, 30.0, -80.0), (0.98, 0.74, 0.52), 0.38,
+     "upper observation gallery at blender (133, 80, 30)"),
 )
 
 
@@ -79,14 +84,17 @@ def parse_args():
 
 def modules_list():
     return (
-        ("floor", dm.floor_module()),
+        ("shell", dm.shell_module()),
+        ("apron", dm.apron_module()),
+        ("deck_outer", dm.deck_outer_module()),
         ("berth", dm.berth_module()),
         ("wall_port", dm.wall_module(-1)),
         ("wall_star", dm.wall_module(1)),
+        ("bridges", dm.bridge_module()),
         ("ceiling", dm.ceiling_module()),
         ("front", dm.front_module()),
-        ("aft", dm.rear_module()),
-        ("service", dm.service_module()),
+        ("rear", dm.rear_module()),
+        ("yard", dm.yard_module()),
     )
 
 
@@ -106,18 +114,12 @@ def raw_tris(parts):
 
 
 def clearance_report(parts):
-    hit_clear = []
-    hit_fixture = []
+    hits = []
     for p in parts:
         for x, y, z in p.verts:
             if abs(x) <= CLEAR_X and abs(y) <= CLEAR_Y and abs(z) <= CLEAR_Z:
-                hit_clear.append((p.name, round(x, 2), round(y, 2),
-                                  round(z, 2)))
-            if (abs(x) <= CLEAR_X and abs(y) <= CLEAR_Y
-                    and -FIXTURE_Z < z < FIXTURE_Z):
-                hit_fixture.append((p.name, round(x, 2), round(y, 2),
-                                    round(z, 2)))
-    return hit_clear, hit_fixture
+                hits.append((p.name, round(x, 2), round(y, 2), round(z, 2)))
+    return hits
 
 
 def bounds_raw(parts):
@@ -146,12 +148,29 @@ def glb_report(path):
     forbidden = ["E" + "VE", "Cal" + "dari", "C" + "CP", "c" + "s1"]
     blob = " ".join(nodes + mats + meshes).lower()
     flagged = [w for w in forbidden if w.lower() in blob]
+    accessors = doc.get("accessors", [])
+    mat_names = [m.get("name", "") for m in doc.get("materials", [])]
+    primitives = []
+    for mesh in doc.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            pos = accessors[prim["attributes"]["POSITION"]]["count"]
+            idx = accessors[prim["indices"]] if "indices" in prim else None
+            mat_idx = prim.get("material")
+            primitives.append({
+                "mesh": mesh.get("name", ""),
+                "material": mat_names[mat_idx] if mat_idx is not None else "",
+                "position_count": pos,
+                "index_count": idx["count"] if idx else 0,
+                "index_component": idx["componentType"] if idx else 0,
+                "vertex_attributes": sorted(prim["attributes"].keys()),
+            })
     return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
             "nodes": nodes, "materials": mats, "meshes": meshes,
             "magic": magic.decode("ascii"), "version": version,
             "flagged": flagged,
             "cameras": len(doc.get("cameras", [])),
-            "extensions": sorted(doc.get("extensionsUsed", []))}
+            "extensions": sorted(doc.get("extensionsUsed", [])),
+            "primitives": primitives}
 
 
 def build():
@@ -172,15 +191,103 @@ def build():
         groups[key] = groups.get(key, 0) + 1
     for (a, b), count in sorted(groups.items(), key=lambda kv: -kv[1])[:80]:
         print("  coplanar_group %-28s / %-28s pairs=%d" % (a, b, count))
-    for a, b, area in misses[:70]:
+    for a, b, area in misses[:80]:
         print("  coplanar %s / %s area=%.4f" % (a, b, area))
     palette = make_materials()
-    sm.add_parts(parts, palette)
-    return len(parts), misses, mod_stats, parts
+    objs = sm.add_parts(parts, palette)
+    return len(parts), misses, mod_stats, parts, objs
 
 
-def export_and_merge(glb_path):
-    sm.merge_by_material()
+def apply_modifiers(objs):
+    bpy.ops.object.select_all(action='DESELECT')
+    for obj in objs:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.convert(target='MESH')
+
+
+def loop_corners(obj):
+    return sum(len(poly.vertices) for poly in obj.data.polygons)
+
+
+def merge_by_material_chunked(objs, budget=CHUNK_LOOP_BUDGET):
+    """Join parts per material into chunks whose flat-shaded export stays u16.
+
+    The glTF exporter splits vertices per face corner on flat-shaded meshes, so
+    the exported POSITION count is close to the polygon loop-corner count.
+    Chunking by loop corners keeps every primitive well below 60,000.
+    """
+    groups = {}
+    for obj in objs:
+        key = obj.data.materials[0].name if obj.data.materials else ""
+        groups.setdefault(key, []).append(obj)
+    chunks = []
+    for key in sorted(groups.keys()):
+        pending = []
+        pending_loops = 0
+        pieces = []
+        for obj in groups[key]:
+            loops = loop_corners(obj)
+            if loops > budget:
+                raise RuntimeError(
+                    "part %s has %d loop corners > chunk budget %d" % (
+                        obj.name, loops, budget))
+            if pending and pending_loops + loops > budget:
+                pieces.append(pending)
+                pending = []
+                pending_loops = 0
+            pending.append(obj)
+            pending_loops += loops
+        if pending:
+            pieces.append(pending)
+        for i, piece in enumerate(pieces):
+            if len(pieces) == 1:
+                name = key
+            else:
+                suffix = chr(ord("A") + i) if i < 26 else "_%d" % i
+                name = key + suffix
+            bpy.ops.object.select_all(action='DESELECT')
+            for obj in piece:
+                obj.select_set(True)
+            bpy.context.view_layer.objects.active = piece[0]
+            bpy.ops.object.join()
+            joined = bpy.context.view_layer.objects.active
+            joined.name = name
+            joined.data.name = name
+            loops = loop_corners(joined)
+            if loops > HARD_POSITION_LIMIT:
+                raise RuntimeError(
+                    "mesh %s has %d loop corners > %d" % (
+                        name, loops, HARD_POSITION_LIMIT))
+            chunks.append((name, key, len(piece), loops))
+    for name, key, count, loops in chunks:
+        print("export chunk %-12s material=%-10s parts=%-3d loops=%d" % (
+            name, key, count, loops))
+    return chunks
+
+
+def validate_glb_positions(glb_info):
+    bad = []
+    for prim in glb_info["primitives"]:
+        if prim["position_count"] > MAX_GLB_POSITIONS:
+            bad.append("%s/%s POSITION=%d > %d" % (
+                prim["mesh"], prim["material"], prim["position_count"],
+                MAX_GLB_POSITIONS))
+        if prim["position_count"] > HARD_POSITION_LIMIT:
+            bad.append("%s/%s POSITION=%d > %d (u16 limit)" % (
+                prim["mesh"], prim["material"], prim["position_count"],
+                HARD_POSITION_LIMIT))
+        if prim["index_component"] != U16_COMPONENT:
+            bad.append("%s/%s indices componentType=%d != %d" % (
+                prim["mesh"], prim["material"], prim["index_component"],
+                U16_COMPONENT))
+    if bad:
+        raise RuntimeError("glb vertex/index limit violated: " + "; ".join(bad))
+
+
+def export_and_merge(glb_path, objs):
+    apply_modifiers(objs)
+    chunks = merge_by_material_chunked(objs)
     glb_dir = os.path.dirname(glb_path)
     if glb_dir:
         os.makedirs(glb_dir, exist_ok=True)
@@ -200,6 +307,7 @@ def export_and_merge(glb_path):
         kwargs.pop("export_extras", None)
         bpy.ops.export_scene.gltf(**kwargs)
     print("wrote %s" % glb_path)
+    return chunks
 
 
 def setup_workbench(scene):
@@ -228,7 +336,7 @@ def make_cam():
     bpy.context.scene.collection.objects.link(cam)
     bpy.context.scene.camera = cam
     cam_data.clip_start = 0.05
-    cam_data.clip_end = 400.0
+    cam_data.clip_end = 500.0
     return cam, cam_data
 
 
@@ -286,6 +394,7 @@ def render_previews(out_dir):
     scene = bpy.context.scene
     setup_workbench(scene)
     cam, _ = make_cam()
+    cam.data.clip_end = 1400.0
 
     ship = load_preview_ship()
     scene.render.resolution_x = 960
@@ -294,35 +403,40 @@ def render_previews(out_dir):
     scene.render.filepath = os.path.join(out_dir, "engine_ingame.png")
     bpy.ops.render.render(write_still=True)
 
+    aim(cam, (25.0, -80.0, 28.0), (0.0, 0.0, 0.0), 'PERSP', fov=55.0)
+    scene.render.filepath = os.path.join(out_dir, "wide_hall.png")
+    bpy.ops.render.render(write_still=True)
+
     if ship:
         for o in ship:
             o.hide_render = True
     scene.render.filepath = os.path.join(out_dir, "engine_ingame_clear.png")
+    aim(cam, ENGINE_EYE, (0.0, 0.0, 0.0), 'PERSP', fov=45.0)
     bpy.ops.render.render(write_still=True)
-    if ship:
-        for o in ship:
-            o.hide_render = False
 
-    scene.render.resolution_x = 960
-    scene.render.resolution_y = 600
+    # cutaway orthographic views (near shell removed by camera clipping)
     if ship:
         for o in ship:
             o.hide_render = True
-
-    cam.data.clip_start = 57.05
-    aim(cam, (0.0, -80.0, 0.4), (0.0, 0.0, 0.4), 'ORTHO', ortho_scale=36.0)
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 600
+    cam.data.clip_start = 124.6
+    aim(cam, (0.0, -360.0, 0.0), (0.0, 0.0, 0.0), 'ORTHO', ortho_scale=162.0)
     scene.render.filepath = os.path.join(out_dir, "front_ortho.png")
     bpy.ops.render.render(write_still=True)
 
-    cam.data.clip_start = 56.15
-    aim(cam, (70.0, 0.0, 0.4), (0.0, 0.0, 0.4), 'ORTHO', ortho_scale=52.0)
+    cam.data.clip_start = 259.45
+    aim(cam, (400.0, 0.0, 0.0), (0.0, 0.0, 0.0), 'ORTHO', ortho_scale=274.0)
     scene.render.filepath = os.path.join(out_dir, "side_ortho.png")
     bpy.ops.render.render(write_still=True)
 
-    cam.data.clip_start = 59.15
-    cam.location = Vector((0.0, 0.0, 70.0))
+    scene.render.resolution_x = 640
+    scene.render.resolution_y = 1000
+    cam.data.clip_start = 234.22
+    cam.location = Vector((0.0, 0.0, 300.0))
     cam.rotation_mode = 'XYZ'
     cam.rotation_euler = (0.0, 0.0, 0.0)
+    cam.data.ortho_scale = 505.0
     scene.render.filepath = os.path.join(out_dir, "top_ortho.png")
     bpy.ops.render.render(write_still=True)
     cam.data.clip_start = 0.05
@@ -332,31 +446,45 @@ def render_previews(out_dir):
 
     scene.render.resolution_x = 900
     scene.render.resolution_y = 600
-    aim(cam, (5.5, 2.5, -3.0), (13.2, 7.5, -4.0), 'PERSP', fov=55.0)
+    aim(cam, (14.0, -16.0, 2.0), (0.0, 0.0, -4.0), 'PERSP', fov=55.0)
+    scene.render.filepath = os.path.join(out_dir, "closeup_berth.png")
+    bpy.ops.render.render(write_still=True)
+
+    aim(cam, (27.0, -42.0, 8.0), (-2.0, 4.0, -6.0), 'PERSP', fov=62.0)
+    scene.render.filepath = os.path.join(out_dir, "closeup_platform.png")
+    bpy.ops.render.render(write_still=True)
+
+    aim(cam, (42.0, -30.0, -6.0), (33.0, 0.0, -11.0), 'PERSP', fov=60.0)
+    scene.render.filepath = os.path.join(out_dir, "closeup_apron.png")
+    bpy.ops.render.render(write_still=True)
+
+    aim(cam, (26.0, -18.0, 28.0), (6.0, 10.0, -10.0), 'PERSP', fov=62.0)
+    scene.render.filepath = os.path.join(out_dir, "closeup_top_apron.png")
+    bpy.ops.render.render(write_still=True)
+
+    aim(cam, (72.0, -58.0, 20.0), (-20.0, 70.0, 14.0), 'PERSP', fov=62.0)
+    scene.render.filepath = os.path.join(out_dir, "closeup_hall.png")
+    bpy.ops.render.render(write_still=True)
+
+    aim(cam, (68.0, -70.0, 10.0), (138.0, 20.0, 22.0), 'PERSP', fov=60.0)
     scene.render.filepath = os.path.join(out_dir, "closeup_wall.png")
     bpy.ops.render.render(write_still=True)
 
-    aim(cam, (5.0, -4.0, 1.5), (0.5, 4.2, 6.8), 'PERSP', fov=55.0)
-    scene.render.filepath = os.path.join(out_dir, "closeup_gantry.png")
-    bpy.ops.render.render(write_still=True)
-
-    aim(cam, (2.0, 6.0, -1.0), (0.0, 22.0, 0.5), 'PERSP', fov=55.0)
+    aim(cam, (0.0, 150.0, 0.0), (0.0, 236.0, 6.0), 'PERSP', fov=60.0)
     scene.render.filepath = os.path.join(out_dir, "closeup_door.png")
     bpy.ops.render.render(write_still=True)
 
-    aim(cam, (-1.0, 8.0, -1.5), (-12.2, 18.6, -4.6), 'PERSP', fov=55.0)
-    scene.render.filepath = os.path.join(out_dir, "closeup_cabin.png")
+    aim(cam, (12.0, -15.0, 10.0), (-15.0, 70.0, 52.0), 'PERSP', fov=60.0)
+    scene.render.filepath = os.path.join(out_dir, "closeup_ceiling.png")
     bpy.ops.render.render(write_still=True)
-
     print("previews rendered to %s" % out_dir)
 
-
 def write_notes(out_dir, parts_count, misses, mod_stats, info, lo, hi,
-                glb_info, clear_hits, fixture_hits):
+                glb_info, clear_hits):
     size = [hi[i] - lo[i] for i in range(3)]
     center = [(lo[i] + hi[i]) * 0.5 for i in range(3)]
     lines = [
-        "# dock_bay -- station interior docking bay\n",
+        "# dock_bay -- station interior mega dock hall with integrated berth apron\n",
         "## Build\n", "```bash",
         "/mnt/d/software/Blender/blender.exe --background --factory-startup \\",
         "  --python 'D:\\code\\Alcubierre\\tool\\gen\\build_dock_bay.py'", "```\n",
@@ -384,76 +512,120 @@ def write_notes(out_dir, parts_count, misses, mod_stats, info, lo, hi,
         "| name scan | %s |" % (
             "clean" if not glb_info["flagged"] else "FLAGGED"),
         "",
+        "## GLB primitives (all POSITION counts <= 60000, indices u16 = 5123)\n",
+        "| mesh | material | POSITION | indices | indices componentType |",
+        "|---|---|---|---|---|",
+    ]
+    for prim in glb_info["primitives"]:
+        lines.append("| %s | %s | %d | %d | %d (%s) |" % (
+            prim["mesh"], prim["material"], prim["position_count"],
+            prim["index_count"], prim["index_component"],
+            "u16" if prim["index_component"] == 5123 else "other"))
+    lines += [
+        "",
         "## Berth clearance\n",
         "| zone | requirement | result |", "|---|---|---|",
         "| core | |x|<=%.1f, |y|<=%.1f, |z|<=%.1f empty | %d vertices inside |" % (
             CLEAR_X, CLEAR_Y, CLEAR_Z, len(clear_hits)),
-        "| fixture band | |x|<=%.1f, |y|<=%.1f, |z|<%.1f empty | %d vertices inside |" % (
-            CLEAR_X, CLEAR_Y, FIXTURE_Z, len(fixture_hits)),
         "| flight envelope | corvette 4.04 x 15.0 x 2.34 at origin | clear |",
+        "| berth platform module | unchanged geometry / coordinates | inside core zone |",
+        "| berth pedestal | top z = -7.02..-7.08 (below -7) | inside core zone |",
+        "| berthed ship clearance | clamp arms / umbilicals at |x| >= 10.45 | outside core zone |",
+        "| apron ring / ramps / towers | x >= 19.9, |y| >= 31.85 or z <= -7 | outside core zone |",
+        "| apron top frame | z = 21.6..25.9, towers at |x| >= 28.9, |y| >= 44 | outside core zone |",
         "",
         "## Coordinates (Blender: X right, Y ship bow, Z up)\n",
-        "- deck top z = %.2f, deck underside z = %.2f" % (
-            dm.Z_FLOOR, dm.Z_BASE),
-        "- ceiling underside z = %.2f, roof top z = %.2f" % (
-            dm.Z_CEIL, dm.Z_ROOF),
-        "- interior walls x = +/-%.2f, outer walls x = +/-%.2f" % (
-            dm.X_IN, dm.X_OUT),
-        "- aft bulkhead y = %.1f..-23.2, hangar door bulkhead y = %.1f..%.1f" % (
-            dm.Y_MOUTH, dm.Y_FRONT, dm.Y_BACK),
-        "- hangar door opening x = +/-%.2f, z = -9.6..%.2f (open to sky)" % (
-            dm.DOOR_HALF, dm.DOOR_TOP),
-        "- berth cradle rails x = +/-3.0..4.45, top z = -4.66 (inside clear column)",
-        "- gantry rails x = +/-5.4, hook bottom z = +4.66, crane bridge y = 4.2",
+        "- outer shell bbox x = +/-144, y = +/-240, z = -72..+72 (closed thick shell)",
+        "- deck top z = %.2f, floor slab underside z = %.2f" % (dm.Z_FLOOR, dm.Z_BASE),
+        "- ceiling underside z = %.2f, roof slab top z = %.2f, roof ridges z = %.2f" % (
+            dm.Z_CEIL, dm.Z_ROOF, dm.Z_TOP),
+        "- interior walls x = +/-%.2f, wall thickness 3.0" % dm.X_IN,
+        "- rear wall y = %.1f..%.1f (behind default camera)" % (
+            dm.Y_REAR, dm.Y_REAR_IN),
+        "- giant hangar door bulkhead y = %.1f..%.1f, opening x = +/-%.2f, z = -16.8..%.1f" % (
+            dm.Y_FRONT, dm.Y_FRONT_OUT, dm.DOOR_HALF, dm.DOOR_TOP),
+        "- berth platform unchanged: pedestal top z=-7.02..-7.08, table wings top z=-5.4, fore/aft wings top z=-5.8",
+        "- apron ring: outer x = +/-34.0, y = +/-55.6; inner cutout x = +/-20.15, y = +/-32.3",
+        "- apron tiers: outer base top z = -10.2 / -10.24, inner step top z = -8.4 / -8.44",
+        "- apron ramps: front/back y = 55.4..71.5 (x +/-8), side x = +/-34..47.5 (y +/-8), top -10.2 to -16.50",
+        "- apron towers: x = +/-31, y = +/-46, top z = 25.9; top frame beams z = 21.6..25.9",
+        "- mooring arms at y = -22 / -8 / +8 / +22 both sides, jaws at |x| = 10.45..11.25",
+        "- giant portal ribs at y = %s" % ", ".join("%.0f" % v for v in dm.RIBS),
+        "- wall catwalk levels top z = %.1f / %.1f / %.1f, y -235..235" % (
+            dm.CAT_A, dm.CAT_B, dm.CAT_C),
+        "- bridge cranes at y = %s (hooks z = 17.0 / 15.0 / 19.0 / 15.0)" % (
+            ", ".join("%.0f" % v for v in dm.CRANE_Y)),
         "- engine axes: (x, y, z)_engine = (x_blender, z_blender, -y_blender)",
         "",
         "## Suggested lights (engine coordinates: X right, Y up, Z longitudinal)\n",
-        "| # | role | engine pos (x, y, z) | color (r, g, b) | intensity (rel) | range (u) | geometry match |",
-        "|---|---|---|---|---|---|---|",
+        "Point lights have no distance attenuation here, so intensities are relative weights.\n",
+        "| # | role | engine pos (x, y, z) | color (r, g, b) | intensity (rel) | geometry match |",
+        "|---|---|---|---|---|---|",
     ]
-    for i, (role, pos, rgb, inten, rng, match) in enumerate(LIGHTS):
-        lines.append("| %d | %s | (%.2f, %.2f, %.2f) | (%.2f, %.2f, %.2f) | %.2f | %.1f | %s |" % (
+    for i, (role, pos, rgb, inten, match) in enumerate(LIGHTS):
+        lines.append("| %d | %s | (%.2f, %.2f, %.2f) | (%.2f, %.2f, %.2f) | %.2f | %s |" % (
             i + 1, role, pos[0], pos[1], pos[2], rgb[0], rgb[1], rgb[2],
-            inten, rng, match))
+            inten, match))
     lines += [
-        "| -- | ambient | global | (0.22, 0.28, 0.40) | 0.25 | global | dark cool base fill |",
+        "| -- | ambient | global | (0.22, 0.28, 0.40) | 0.25 | dark cool base fill |",
         "",
-        "Six local lights + one ambient stay inside the 8-light budget.  The key and two ceiling lights sit on",
-        "the inner ceiling lens rows; the door rim matches the header light strip; the two warm fills match the",
-        "service cabin lamp and port catwalk screens.",
+        "Seven local lights + one ambient stay inside the 8-light budget.",
         "",
         "## Modules\n",
-        "- floor: full-length deck slab, orange centre dashes, orange guide lines, raised curbs, side deck plates,",
-        "  berth chevrons and door threshold zebra.",
-        "- berth: twin launch cradle rails with four clamp pods per side (jaw top z = -4.66), cross ties and conduit.",
-        "- walls: seven full-height HULL rib frames per side with an LIGHT inner strip, ACCENT markers and base",
-        "  plinths; layered wall belts, upper bay plates with vents/stripes, catwalks with brackets and railings,",
-        "  floor equipment rows, consoles, cabinets, wall screens, ladders and three-pipe conduit runs with clamps.",
-        "- ceiling: roof slab, transverse ribs, twin HULL girders with hangers, PANEL vent ducts with collars,",
-        "  paired pipes, two gantry rails, a working gantry bridge at y = 4.2 with trolley and hook (bottom +4.66),",
-        "  a parked bridge at y = -15, and two rows of ceiling light housings per side.",
-        "- front: hangar door bulkhead at y = 22..24 with open doorway (sky visible), chamfered frame, LIGHT / ACCENT",
-        "  strips, retracted sliding door leaves on a track, wall panels, header sign bars, conduits, threshold apron",
-        "  and two exterior pylons.",
-        "- aft: closed bulkhead behind the default camera (y = -24..-23.2) with hatch, lockers, pipes and belts.",
-        "- service: door-side service cabins with doors, windows, roof vents, risers and roof stacks; deck crates,",
-        "  8-sided utility tanks on saddles, pallet load and equipment case.",
+        "- shell: thick closed floor slab (to z=-72), roof slab, 3-thick side walls, rear wall, four corner",
+        "  buttresses, roof ridges to z=+72 and exterior vent stacks; only the far giant doorway is open.",
+        "- apron: replaces the old core floor lane/markings inside x +/-34.3, y +/-56.5 with an integrated",
+        "  two-tier service ring around the unchanged berth platform (outer base top -10.2, inner step top -8.4),",
+        "  walkway plates, light strips, orange edge bands, perimeter railings with ramp gaps, table-wing struts and",
+        "  anchor shoes, fore/aft wing struts, outer face ribs, side ring pipe bundles with junction boxes, downpipes",
+        "  and deck conduits, front/back ring pipe loops, four wide ramps (front, back, left, right) with edge",
+        "  stripes and support piers, four corner towers (top z 25.9) tied by a perimeter portal frame with truss",
+        "  webs, gantry floodlights, winch/hook, cable drums, hoses clamped to the table wings, tank/cabinet/spare",
+        "  boxes/flatbed trolleys, trench covers, corner boundary marks, hazard diagonals, landing chevrons and",
+        "  approach guide lines.",
+        "- deck_outer: outer deck plate bands, lane guides, giant floor transport rails with ties, cross stop bars,",
+        "  central dashed line and lane lines to the giant door, threshold warning bars.",
+        "- berth: unchanged platform module (stepped pedestal, table wings, fore/aft wings, 8 mooring arms,",
+        "  4 umbilical masts) with the same geometry and coordinates as the 72 x 120 x 36 version.",
+        "- walls: 12 full-height mega portal ribs per side (66 high) with plinths, brackets, double diagonal",
+        "  braces and orange markers; mega belts and 3-tier bay plates with stripes, warning bands, light strips",
+        "  and vents; three levels of high maintenance catwalks with railings, posts and brackets; three stair",
+        "  flights per side; giant wall pipe bundles, wall duct and clamps; three deep auxiliary berth alcoves",
+        "  per side with drydock support arms; three elevated observation galleries per side.",
+        "- bridges: four elevated transfer bridges (two per side at y=-140 and y=130) linking the wall catwalk",
+        "  level A to the yard apron, with railings, posts and support pylons.",
+        "- ceiling: 12 transverse mega trusses, longitudinal girders with hangers, crane rails on 12 hangers per",
+        "  side, four heavy bridge cranes with trolleys, drums, cables and hooked claw blocks, twin giant vent",
+        "  ducts with collars, four-pipe bundles with clamps, two rows of floodlights per side and six floodlight",
+        "  towers on the yard apron.",
+        "- front: giant hangar bulkhead at y=236.5..240 with a real 72 x 46.8 open doorway (sky visible), chamfered",
+        "  frame, header strip and warning tabs, door track, two retracted giant door leaves with ribs, panels",
+        "  and diagonal hazard stripes, upper sign and conduits, threshold apron and exterior pylons.",
+        "- rear: closed aft wall behind the default camera with four buttresses, lockers, giant hatch, pipe bundle,",
+        "  duct and warning strip.",
+        "- yard: stacked cargo containers, giant horizontal utility tanks on saddles, large machinery modules,",
+        "  drydock cradles and cable reels along the outer floor lanes.",
         "",
         "## Preview\n",
-        "- `engine_ingame.png` -- engine default camera (5.4, -20.8, 4.4) -> origin, fov 45, 16:9, with corvette",
-        "- `engine_ingame_clear.png` -- same view without the corvette placeholder",
-        "- `front_ortho.png` -- orthographic view along +Y",
-        "- `side_ortho.png` -- orthographic view from +X",
-        "- `top_ortho.png` -- orthographic view from +Z",
-        "- `closeup_wall.png` -- starboard wall bays, catwalk and consoles",
-        "- `closeup_gantry.png` -- overhead crane bridge, hook and ceiling trusses",
-        "- `closeup_door.png` -- far hangar door opening and frame",
-        "- `closeup_cabin.png` -- port service cabin, crates and tanks",
+        "- `engine_ingame.png` -- engine default camera (6.5, -25.5, 4.2) -> origin, fov 45, 16:9, with corvette",
+        "- `wide_hall.png` -- pulled-back high wide view, blender (25, -80, 28) -> origin, fov 55, with corvette",
+        "- `engine_ingame_clear.png` -- default camera view without the corvette",
+        "- `front_ortho.png` -- cutaway orthographic view along +Y (1200x600)",
+        "- `side_ortho.png` -- cutaway orthographic view from +X (1200x600)",
+        "- `top_ortho.png` -- cutaway orthographic view from +Z (640x1000)",
+        "- `closeup_berth.png` -- unchanged berth platform, table wings and mooring arms",
+        "- `closeup_platform.png` -- 3/4 side-front close-up: platform + apron ring + corner tower + rails",
+        "- `closeup_apron.png` -- apron ring edge, side ramp, railing, pipes and deck conduits",
+        "- `closeup_top_apron.png` -- raised view down onto ring pipes, ramps, markings and platform",
+        "- `closeup_hall.png` -- mega hall interior from the outer lane toward the far dome and door",
+        "- `closeup_wall.png` -- portal ribs, three catwalk levels, wall pipes, containers and alcoves",
+        "- `closeup_door.png` -- giant hangar door opening, frame and parked leaves",
+        "- `closeup_ceiling.png` -- roof trusses, heavy bridge crane, ducts and pipe bundles",
         "",
     ]
     if misses:
-        lines.append("## Coplanar pairs (first 24)\n")
-        for a, b, area in misses[:24]:
+        lines.append("## Coplanar pairs (first 40)\n")
+        for a, b, area in misses[:40]:
             lines.append("- `%s` / `%s` area %.4f" % (a, b, area))
         lines.append("")
     open(os.path.join(out_dir, "NOTES.md"), "w").write("\n".join(lines))
@@ -461,16 +633,17 @@ def write_notes(out_dir, parts_count, misses, mod_stats, info, lo, hi,
 
 def main():
     opts = parse_args()
-    parts_count, misses, mod_stats, parts = build()
+    parts_count, misses, mod_stats, parts, objs = build()
     lo, hi = bounds_raw(parts)
-    clear_hits, fixture_hits = clearance_report(parts)
-    export_and_merge(opts["glb"])
+    clear_hits = clearance_report(parts)
+    chunks = export_and_merge(opts["glb"], objs)
     glb_info = glb_report(opts["glb"])
+    validate_glb_positions(glb_info)
     info = sm.counts()
     lo_b, hi_b = sm.bounds()
     os.makedirs(opts["out_dir"], exist_ok=True)
     write_notes(opts["out_dir"], parts_count, misses, mod_stats, info,
-                lo, hi, glb_info, clear_hits, fixture_hits)
+                lo, hi, glb_info, clear_hits)
     size = hi_b - lo_b
     center = (lo_b + hi_b) * 0.5
     print("final meshes=%d verts=%d tris=%d materials=%s" % (
@@ -483,12 +656,15 @@ def main():
         ",".join(glb_info["nodes"]), ",".join(glb_info["materials"]),
         glb_info["cameras"], ",".join(glb_info["extensions"]) or "none"))
     print("name_scan=%s" % ("clean" if not glb_info["flagged"] else "FLAGGED"))
-    print("clear_core_hits=%d fixture_hits=%d coplanar=%d" % (
-        len(clear_hits), len(fixture_hits), len(misses)))
+    for prim in glb_info["primitives"]:
+        print("primitive %-12s material=%-10s POSITION=%-6d indices=%-7d ct=%d" % (
+            prim["mesh"], prim["material"], prim["position_count"],
+            prim["index_count"], prim["index_component"]))
+    print("glb_limits_ok=max_pos<=%d_u16=%d" % (
+        MAX_GLB_POSITIONS, U16_COMPONENT))
+    print("clear_core_hits=%d coplanar=%d" % (len(clear_hits), len(misses)))
     if clear_hits:
-        print("clear core hits (first 8):", clear_hits[:8])
-    if fixture_hits:
-        print("fixture band hits (first 8):", fixture_hits[:8])
+        print("clear core hits (first 12):", clear_hits[:12])
     if opts["previews"]:
         render_previews(opts["out_dir"])
 

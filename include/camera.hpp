@@ -9,6 +9,10 @@ private:
     float distance_;
     float yaw_;
     float pitch_;
+    float min_distance_ = 8.0f;
+    float max_distance_ = 6000.0f;
+    float min_pitch_ = -1.5f;
+    float max_pitch_ = 1.5f;
     bool initialized_ = false;
 
 public:
@@ -39,6 +43,8 @@ public:
     float yaw() const { return yaw_; }
     float pitch() const { return pitch_; }
     void set_orbit(float distance, float yaw, float pitch);
+    void set_orbit_limits(float min_distance, float max_distance,
+                          float min_pitch, float max_pitch);
 
     int projection() const { return camera_.projection; }
     void set_projection(int projection) { camera_.projection = projection; }
