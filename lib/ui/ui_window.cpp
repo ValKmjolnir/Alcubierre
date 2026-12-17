@@ -52,6 +52,11 @@ void ui_window::set_size(int width, int height) {
     clamp_inside_screen();
 }
 
+void ui_window::clear_children() {
+    cancel_input();
+    children_.clear();
+}
+
 void ui_window::move_to(int x, int y) {
     int max_x = GetScreenWidth() - width_;
     int max_y = GetScreenHeight() - height_;

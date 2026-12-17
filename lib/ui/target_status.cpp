@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "ui/target_status.hpp"
+#include "ui/ui_metrics.hpp"
 #include "ui/durability_style.hpp"
 #include "ui/lock_badge.hpp"
 #include "ui/relation_style.hpp"
@@ -110,11 +111,19 @@ void target_status::update(float dt, const ship* target, float distance_km,
 }
 
 Rectangle target_status::bounds() const {
+    const ui_metrics& m = ui_metrics_current();
+    const int panel_width = ui_scaled(kPanelWidth, m.hud_scale);
+    const int panel_height = ui_scaled(kPanelHeight, m.hud_scale);
+    const int margin = ui_scaled(kMargin, m.hud_scale);
+    const int clearance = ui_scaled(kStatusBarClearance, m.hud_scale);
+    const float y = m.target_pin_top
+        ? float(margin)
+        : float(window_.height() - panel_height - clearance);
     return {
-        float(window_.width() - kPanelWidth - kMargin),
-        float(window_.height() - kPanelHeight - kStatusBarClearance),
-        float(kPanelWidth),
-        float(kPanelHeight)
+        float(window_.width() - panel_width - margin),
+        y,
+        float(panel_width),
+        float(panel_height)
     };
 }
 
@@ -123,67 +132,92 @@ void target_status::draw() const {
         return;
     }
 
+    const ui_metrics& m = ui_metrics_current();
+    const float s = m.hud_scale;
+    const int panel_width = ui_scaled(kPanelWidth, s);
+    const int panel_height = ui_scaled(kPanelHeight, s);
+    const int padding = ui_scaled(kPadding, s);
+    const int value_width = ui_scaled(kValueWidth, s);
+    const int row_height = ui_scaled(kRowHeight, s);
+    const int row_gap = ui_scaled(kRowGap, s);
+    const int bars_top = ui_scaled(kBarsTop, s);
+    const int name_font = ui_scaled(16, s, 11);
+    const int distance_font = ui_scaled(12, s, 9);
+    const int label_font = ui_scaled(10, s, 9);
+    const int value_font = ui_scaled(10, s, 9);
+
     const Rectangle panel = bounds();
     const int x = int(panel.x);
     const int y = int(panel.y);
 
-    DrawRectangle(x, y, kPanelWidth, kPanelHeight, kBackground);
-    DrawRectangleLines(x, y, kPanelWidth, kPanelHeight, kBorder);
-    DrawRectangle(x, y, 3, kPanelHeight, relation_color(target_->relation()));
+    DrawRectangle(x, y, panel_width, panel_height, kBackground);
+    DrawRectangleLines(x, y, panel_width, panel_height, kBorder);
+    DrawRectangle(x, y, ui_scaled(3, s), panel_height,
+                  relation_color(target_->relation()));
 
     const ship_relation relation = target_->relation();
     const char* label = relation_label(relation);
     const Color label_color = relation_color(relation);
 
-    DrawText(target_->ship_class().name, x + kPadding, y + 7, 16, WHITE);
+    DrawText(target_->ship_class().name, x + padding,
+             y + ui_scaled(7, s), name_font, WHITE);
 
     char distance[32];
     format_distance(distance, sizeof(distance), distance_km_);
-    draw_right(distance, x + kPanelWidth - kPadding, y + 9, 12, kAccent);
+    draw_right(distance, x + panel_width - padding,
+               y + ui_scaled(9, s), distance_font, kAccent);
 
-    DrawText(label, x + kPadding, y + 27, 10, label_color);
+    const int label_y = y + ui_scaled(27, s);
+    DrawText(label, x + padding, label_y, label_font, label_color);
     DrawText(size_label(target_->ship_class().size),
-             x + kPadding + MeasureText(label, 10) + 8, y + 27, 10, kMuted);
+             x + padding + MeasureText(label, label_font) + ui_scaled(8, s),
+             label_y, label_font, kMuted);
 
     if (targeting_us_) {
+        const float badge_radius = fmaxf(3.0f, 5.0f * s);
         lock_badge::draw(
-            { float(x + kPanelWidth - kPadding - 5), float(y + 32) },
-            5.0f, incoming_progress_, incoming_locked_,
+            { float(x + panel_width - padding - int(badge_radius)),
+              float(y + ui_scaled(32, s)) },
+            badge_radius, incoming_progress_, incoming_locked_,
             incoming_locked_ ? kHostile : Color { 255, 180, 88, 255 });
     }
 
-    const int lock_width = kPanelWidth - kPadding * 2;
-    DrawRectangle(x + kPadding, y + 41, lock_width, 2, Color { 26, 32, 42, 230 });
+    const int lock_y = y + ui_scaled(41, s);
+    const int lock_width = panel_width - padding * 2;
+    DrawRectangle(x + padding, lock_y, lock_width, 2,
+                  Color { 26, 32, 42, 230 });
     const int lock_fill = locked_
         ? lock_width
         : int(lock_width * Clamp(progress_, 0.0f, 1.0f));
     if (lock_fill > 0) {
-        DrawRectangle(x + kPadding, y + 41, lock_fill, 2,
+        DrawRectangle(x + padding, lock_y, lock_fill, 2,
                       locked_ ? Color { 0x00, 0xdd, 0xff, 180 } : kAccent);
     }
 
-    const int bar_x = x + kPadding;
-    const int bar_width = kPanelWidth - kPadding * 2 - kValueWidth;
+    const int bar_x = x + padding;
+    const int bar_width = panel_width - padding * 2 - value_width;
 
     for (int i = 0; i < 3; i++) {
-        const int row_y = y + kBarsTop + i * (kRowHeight + kRowGap);
+        const int row_y = y + bars_top + i * (row_height + row_gap);
         const Color color = durability_layer_color(i);
 
-        DrawRectangle(bar_x, row_y - 1, bar_width, kRowHeight, Color { 26, 32, 42, 230 });
+        DrawRectangle(bar_x, row_y - 1, bar_width, row_height,
+                      Color { 26, 32, 42, 230 });
 
         const int ghost_width = int(bar_width * ghost_[i]);
         if (ghost_width > 0) {
-            DrawRectangle(bar_x, row_y - 1, ghost_width, kRowHeight, Fade(color, 0.35f));
+            DrawRectangle(bar_x, row_y - 1, ghost_width, row_height,
+                          Fade(color, 0.35f));
         }
 
         const int fill_width = int(bar_width * fraction_[i]);
         if (fill_width > 0) {
-            DrawRectangle(bar_x, row_y - 1, fill_width, kRowHeight, color);
+            DrawRectangle(bar_x, row_y - 1, fill_width, row_height, color);
         }
 
         char value[32];
         snprintf(value, sizeof(value), "%d%%", int(fraction_[i] * 100.0f + 0.5f));
-        draw_right(value, x + kPanelWidth - kPadding, row_y, 10, kText);
+        draw_right(value, x + panel_width - padding, row_y, value_font, kText);
     }
 }
 

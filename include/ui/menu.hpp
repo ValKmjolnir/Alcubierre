@@ -57,6 +57,7 @@ public:
                               config_set_int_funcptr cf);
 
     void check_mouse_press();
+    void reset();
     void draw(bool accept_input = true);
     void set_show_menu(bool flag);
     bool get_show_menu() const { return show_menu_; }

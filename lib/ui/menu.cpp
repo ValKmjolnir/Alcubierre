@@ -1,6 +1,7 @@
 #include <raylib.h>
 
 #include "ui/menu.hpp"
+#include "ui/ui_metrics.hpp"
 #include "window.hpp"
 
 menu::menu(game_window& window) :
@@ -76,14 +77,20 @@ void menu::check_mouse_press() {
     panel.update_input();
 }
 
+void menu::reset() {
+    panel.clear_children();
+    panel.cancel_input();
+}
+
 void menu::draw(bool accept_input) {
     if (!show_menu_) {
         return;
     }
 
+    const ui_metrics& m = ui_metrics_current();
     int panel_width = int(window.width() * 0.31f);
-    if (panel_width < 480) {
-        panel_width = 480;
+    if (panel_width < m.menu_min_width) {
+        panel_width = m.menu_min_width;
     }
     panel.set_size(panel_width, window.height());
 

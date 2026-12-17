@@ -1,4 +1,5 @@
 #include "ui/station_panel.hpp"
+#include "ui/ui_metrics.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -27,19 +28,18 @@ const Color kButton { 12, 18, 26, 230 };
 const Color kButtonHover { 0, 221, 255, 45 };
 const Color kShadow { 0, 0, 0, 110 };
 
-void draw_section(const char* title, int x, int y) {
-    DrawText(title, x, y, 11, kAccent);
+void draw_section(const char* title, int x, int y, int font_size) {
+    DrawText(title, x, y, font_size, kAccent);
 }
 
 void draw_row(const Rectangle& panel, int y, const char* label,
-              const char* value) {
-    DrawText(label, int(panel.x) + int(kPadding), y, 12, kMuted);
-    const int value_size = 13;
+              const char* value, int padding, int label_font, int value_font) {
+    DrawText(label, int(panel.x) + padding, y, label_font, kMuted);
     DrawText(value,
-             int(panel.x + panel.width) - int(kPadding)
-                 - MeasureText(value, value_size),
+             int(panel.x + panel.width) - padding
+                 - MeasureText(value, value_font),
              y - 1,
-             value_size,
+             value_font,
              kText);
 }
 
@@ -64,12 +64,16 @@ void station_panel::set_ship_name(const char* name) {
 }
 
 Rectangle station_panel::panel_bounds() const {
+    const float s = ui_metrics_current().hud_scale;
     const float screen_width = float(GetScreenWidth());
     const float screen_height = float(GetScreenHeight());
-    const float width = std::min(kPanelWidth, screen_width - 2.0f * kMargin);
-    const float height = std::min(kPanelHeight, screen_height - 2.0f * kMargin);
+    const float margin = ui_scaled(int(kMargin), s);
+    const float width = std::min(float(ui_scaled(int(kPanelWidth), s)),
+                                 screen_width - 2.0f * margin);
+    const float height = std::min(float(ui_scaled(int(kPanelHeight), s)),
+                                  screen_height - 2.0f * margin);
     return {
-        screen_width - kMargin - width,
+        screen_width - margin - width,
         (screen_height - height) * 0.5f,
         width,
         height
@@ -77,11 +81,14 @@ Rectangle station_panel::panel_bounds() const {
 }
 
 Rectangle station_panel::button_bounds(const Rectangle& panel) const {
+    const float s = ui_metrics_current().hud_scale;
+    const float padding = ui_scaled(int(kPadding), s);
+    const float button_height = ui_scaled(int(kButtonHeight), s);
     return {
-        panel.x + kPadding,
-        panel.y + panel.height - kPadding - kButtonHeight,
-        panel.width - 2.0f * kPadding,
-        kButtonHeight
+        panel.x + padding,
+        panel.y + panel.height - padding - button_height,
+        panel.width - 2.0f * padding,
+        button_height
     };
 }
 
@@ -124,6 +131,16 @@ void station_panel::draw(const char* region, const char* system) const {
         return;
     }
 
+    const float s = ui_metrics_current().hud_scale;
+    const int padding = ui_scaled(int(kPadding), s);
+    const int header_height = ui_scaled(int(kHeaderHeight), s);
+    const int row_height = ui_scaled(int(kRowHeight), s);
+    const int title_label_font = ui_scaled(11, s, 9);
+    const int title_font = ui_scaled(22, s, 14);
+    const int section_font = ui_scaled(11, s, 9);
+    const int row_label_font = ui_scaled(12, s, 9);
+    const int row_value_font = ui_scaled(13, s, 9);
+
     const Rectangle panel = panel_bounds();
     const int x = int(panel.x);
     const int y = int(panel.y);
@@ -132,44 +149,50 @@ void station_panel::draw(const char* region, const char* system) const {
 
     DrawRectangle(x + 3, y + 3, width, height, kShadow);
     DrawRectangleRec(panel, kBackground);
-    DrawRectangle(x, y, width, int(kHeaderHeight), kHeaderFill);
+    DrawRectangle(x, y, width, header_height, kHeaderFill);
     DrawRectangleLinesEx(panel, 1.0f, kBorder);
-    DrawRectangle(x, y + int(kHeaderHeight) - 1, width, 1, kDivider);
+    DrawRectangle(x, y + header_height - 1, width, 1, kDivider);
 
     char title[96];
     snprintf(title, sizeof(title), "%s STATION", system ? system : "");
-    DrawText("STATION INFORMATION", x + int(kPadding), y + 14, 11,
-             kAccentMuted);
-    DrawText(title, x + int(kPadding), y + 32, 22, kTextBright);
+    DrawText("STATION INFORMATION", x + padding,
+             y + ui_scaled(14, s), title_label_font, kAccentMuted);
+    DrawText(title, x + padding, y + ui_scaled(32, s), title_font,
+             kTextBright);
 
-    int top = y + int(kHeaderHeight) + 20;
-    const int divider_x = x + int(kPadding);
-    const int divider_width = width - int(kPadding * 2.0f);
+    int top = y + header_height + ui_scaled(20, s);
+    const int divider_x = x + padding;
+    const int divider_width = width - padding * 2;
 
-    draw_section("LOCATION", divider_x, top);
-    top += 26;
-    draw_row(panel, top, "REGION", region ? region : "");
-    top += int(kRowHeight);
-    draw_row(panel, top, "SYSTEM", system ? system : "");
-    top += int(kRowHeight);
-    draw_row(panel, top, "SITE", "STATION");
-    top += int(kRowHeight) + 10;
+    draw_section("LOCATION", divider_x, top, section_font);
+    top += ui_scaled(26, s);
+    draw_row(panel, top, "REGION", region ? region : "",
+             padding, row_label_font, row_value_font);
+    top += row_height;
+    draw_row(panel, top, "SYSTEM", system ? system : "",
+             padding, row_label_font, row_value_font);
+    top += row_height;
+    draw_row(panel, top, "SITE", "STATION",
+             padding, row_label_font, row_value_font);
+    top += row_height + ui_scaled(10, s);
 
     DrawRectangle(divider_x, top, divider_width, 1, kDivider);
-    top += 18;
+    top += ui_scaled(18, s);
 
-    draw_section("DOCKING STATUS", divider_x, top);
-    top += 26;
-    draw_row(panel, top, "STATUS", "DOCKED");
-    top += int(kRowHeight);
-    draw_row(panel, top, "BERTH", "BAY 01");
-    top += int(kRowHeight);
+    draw_section("DOCKING STATUS", divider_x, top, section_font);
+    top += ui_scaled(26, s);
+    draw_row(panel, top, "STATUS", "DOCKED",
+             padding, row_label_font, row_value_font);
+    top += row_height;
+    draw_row(panel, top, "BERTH", "BAY 01",
+             padding, row_label_font, row_value_font);
+    top += row_height;
     draw_row(panel, top, "SHIP",
-             ship_name_.empty() ? "UNKNOWN" : ship_name_.c_str());
+             ship_name_.empty() ? "UNKNOWN" : ship_name_.c_str(),
+             padding, row_label_font, row_value_font);
 
     const Rectangle button = button_bounds(panel);
-    const int button_divider_y =
-        int(button.y) - int(kPadding * 0.75f);
+    const int button_divider_y = int(button.y) - ui_scaled(12, s);
     DrawRectangle(divider_x, button_divider_y, divider_width, 1, kDivider);
 
     const bool hovered =
@@ -178,7 +201,7 @@ void station_panel::draw(const char* region, const char* system) const {
     DrawRectangleLinesEx(button, 1.0f, hovered ? kAccent : kBorder);
 
     const char* label = "UNDOCK";
-    const int label_size = 16;
+    const int label_size = ui_scaled(16, s, 11);
     const int label_width = MeasureText(label, label_size);
     DrawText(label,
              int(button.x + (button.width - label_width) * 0.5f),

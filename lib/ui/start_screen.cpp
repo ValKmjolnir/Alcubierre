@@ -1,6 +1,7 @@
 #include <raylib.h>
 
 #include "ui/start_screen.hpp"
+#include "ui/ui_metrics.hpp"
 #include "window.hpp"
 
 namespace {
@@ -42,12 +43,13 @@ void draw_centered(const char* text, int screen_width, int y, int font_size, Col
 start_screen::start_screen(game_window& window) : window_(window) {}
 
 Rectangle start_screen::button_rect(int index) const {
+    const ui_metrics& m = ui_metrics_current();
     const int top = int(window_.height() * 0.52f);
     return {
-        float((window_.width() - kButtonWidth) / 2),
-        float(top + index * (kButtonHeight + kButtonGap)),
-        float(kButtonWidth),
-        float(kButtonHeight)
+        float((window_.width() - m.start_button_width) / 2),
+        float(top + index * (m.start_button_height + m.start_button_gap)),
+        float(m.start_button_width),
+        float(m.start_button_height)
     };
 }
 

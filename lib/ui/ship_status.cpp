@@ -4,6 +4,7 @@
 
 #include "ui/durability_style.hpp"
 #include "ui/ship_status.hpp"
+#include "ui/ui_metrics.hpp"
 #include "ship/ship_class.hpp"
 #include "window.hpp"
 
@@ -73,52 +74,71 @@ void ship_status::update(float dt, const ship_durability& current,
 }
 
 Rectangle ship_status::bounds() const {
+    const ui_metrics& m = ui_metrics_current();
+    const int panel_width = ui_scaled(kPanelWidth, m.hud_scale);
+    const int panel_height = ui_scaled(kPanelHeight, m.hud_scale);
+    const int margin = ui_scaled(kMargin, m.hud_scale);
     return {
-        float(window_.width() - kPanelWidth) * 0.5f,
-        float(window_.height() - kPanelHeight - kMargin),
-        float(kPanelWidth),
-        float(kPanelHeight)
+        float(window_.width() - panel_width) * 0.5f,
+        float(window_.height() - panel_height - margin),
+        float(panel_width),
+        float(panel_height)
     };
 }
 
 void ship_status::draw() const {
+    const ui_metrics& m = ui_metrics_current();
+    const float s = m.hud_scale;
+    const int panel_width = ui_scaled(kPanelWidth, s);
+    const int panel_height = ui_scaled(kPanelHeight, s);
+    const int padding = ui_scaled(kPadding, s);
+    const int label_width = ui_scaled(kLabelWidth, s);
+    const int value_width = ui_scaled(kValueWidth, s);
+    const int row_height = ui_scaled(kRowHeight, s);
+    const int row_gap = ui_scaled(kRowGap, s);
+    const int row_top = ui_scaled(kRowTop, s);
+    const int label_font = ui_scaled(12, s, 9);
+    const int value_font = ui_scaled(12, s, 9);
+
     const Rectangle panel = bounds();
     const int x = int(panel.x);
     const int y = int(panel.y);
 
-    DrawRectangle(x, y, kPanelWidth, kPanelHeight, Color { 10, 14, 20, 205 });
-    DrawRectangleLines(x, y, kPanelWidth, kPanelHeight, Color { 0x00, 0xdd, 0xff, 90 });
+    DrawRectangle(x, y, panel_width, panel_height, Color { 10, 14, 20, 205 });
+    DrawRectangleLines(x, y, panel_width, panel_height, Color { 0x00, 0xdd, 0xff, 90 });
 
-    const int bar_x = x + kPadding + kLabelWidth;
-    const int bar_width = kPanelWidth - kPadding * 2 - kLabelWidth - kValueWidth;
+    const int bar_x = x + padding + label_width;
+    const int bar_width = panel_width - padding * 2 - label_width - value_width;
 
     for (int i = 0; i < 4; i++) {
-        const int row_y = y + kRowTop + i * (kRowHeight + kRowGap);
+        const int row_y = y + row_top + i * (row_height + row_gap);
         const Color color = (i < 3) ? durability_layer_color(i) : kCapacitor;
         const char* label = (i < 3) ? durability_layer_label(i) : "CAPACITOR";
         const float fraction = fraction_[i];
 
         const Color label_color = (fraction > 0.0f) ? color : Color { 110, 120, 132, 255 };
-        DrawText(label, x + kPadding, row_y + 1, 12, label_color);
+        DrawText(label, x + padding,
+                 row_y + (row_height - label_font) / 2,
+                 label_font, label_color);
 
-        DrawRectangle(bar_x, row_y, bar_width, kRowHeight, Color { 26, 32, 42, 230 });
+        DrawRectangle(bar_x, row_y, bar_width, row_height, Color { 26, 32, 42, 230 });
 
         const int ghost_width = int(bar_width * ghost_[i]);
         if (ghost_width > 0) {
-            DrawRectangle(bar_x, row_y, ghost_width, kRowHeight, Fade(color, 0.35f));
+            DrawRectangle(bar_x, row_y, ghost_width, row_height, Fade(color, 0.35f));
         }
 
         const int fill_width = int(bar_width * fraction);
         if (fill_width > 0) {
-            DrawRectangle(bar_x, row_y, fill_width, kRowHeight, color);
+            DrawRectangle(bar_x, row_y, fill_width, row_height, color);
         }
 
         char value[32];
         snprintf(value, sizeof(value), "%d/%d", current_value_[i], max_value_[i]);
         DrawText(value,
-                 x + kPanelWidth - kPadding - MeasureText(value, 12),
-                 row_y + 1,
-                 12,
+                 x + panel_width - padding - MeasureText(value, value_font),
+                 row_y + (row_height - value_font) / 2,
+                 value_font,
                  Color { 200, 210, 220, 255 });
     }
 }

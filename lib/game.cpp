@@ -5,6 +5,7 @@
 #include <ctime>
 
 #include "game.hpp"
+#include "ui/ui_metrics.hpp"
 #include "utils/game_config.hpp"
 #include "utils/units.hpp"
 #include "scenes/grid_scene.hpp"
@@ -289,8 +290,9 @@ void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_e
 // UI setup
 // ============================================================================
 
-void game::setup_ui() {
+void game::build_settings_menu() {
     static const resolution_option resolutions[] = {
+        { 640, 360, "640x360" },
         { 800, 400, "800x400" },
         { 1280, 720, "1280x720" },
         { 1600, 800, "1600x800" },
@@ -303,37 +305,68 @@ void game::setup_ui() {
         { 4, "Quality" },
     };
 
-    menu_.add_new_textbox(40, 10, 100, 20, 18, WHITE, "Press ESC to toggle menu");
+    const ui_metrics& m = ui_metrics_current();
+    const float s = m.menu_scale;
+    const int label_x = ui_scaled(40, s, 16);
+    const int control_x = ui_scaled(180, s, 96);
+    const int control_width = ui_scaled(200, s, 120);
+    const int row_height = ui_scaled(20, s, 16);
+    const int row_font = ui_scaled(18, s, 12);
+    const int row_step = ui_scaled(25, s, 16);
+    const int row_y = ui_scaled(10, s, 4);
+    const int checkbox_size = ui_scaled(20, s, 14);
+    const int button_width = ui_scaled(240, s, 150);
+    const int button_height = ui_scaled(30, s, 22);
+    const int row_label_width = ui_scaled(130, s, 80);
 
-    menu_.add_new_textbox(40, 35, 100, 20, 18, GRAY, "Debug hud");
-    menu_.add_new_checkbox(180, 35, 20,
+    menu_.reset();
+    menu_.add_new_textbox(label_x, row_y, row_label_width, row_height,
+                          row_font, WHITE, "Press ESC to toggle menu");
+
+    menu_.add_new_textbox(label_x, row_y + row_step, row_label_width,
+                          row_height, row_font, GRAY, "Debug hud");
+    menu_.add_new_checkbox(control_x, row_y + row_step, checkbox_size,
         &game_config::get_enable_debug_hud,
         &game_config::set_enable_debug_hud);
 
-    menu_.add_new_textbox(40, 60, 100, 20, 18, GRAY, "Max FPS");
-    menu_.add_new_slider(180, 60, 200, 20, 10, 240,
+    menu_.add_new_textbox(label_x, row_y + row_step * 2, row_label_width,
+                          row_height, row_font, GRAY, "Max FPS");
+    menu_.add_new_slider(control_x, row_y + row_step * 2,
+                         control_width, row_height, 10, 240,
         &game_config::get_max_fps,
         &game_config::set_max_fps);
 
-    menu_.add_new_textbox(40, 85, 100, 20, 18, GRAY, "Resolution");
-    menu_.add_new_selector(180, 85, 200, 20,
-        resolutions,
+    menu_.add_new_textbox(label_x, row_y + row_step * 3, row_label_width,
+                          row_height, row_font, GRAY, "Resolution");
+    menu_.add_new_selector(control_x, row_y + row_step * 3,
+        control_width, row_height, resolutions,
         int(sizeof(resolutions) / sizeof(resolutions[0])));
 
-    menu_.add_new_textbox(40, 110, 130, 20, 18, GRAY, "Black hole");
-    menu_.add_new_int_selector(180, 110, 200, 20,
-        black_hole_levels,
+    menu_.add_new_textbox(label_x, row_y + row_step * 4, row_label_width,
+                          row_height, row_font, GRAY, "Black hole");
+    menu_.add_new_int_selector(control_x, row_y + row_step * 4,
+        control_width, row_height, black_hole_levels,
         int(sizeof(black_hole_levels) / sizeof(black_hole_levels[0])),
         &game_config::get_black_hole_quality,
         &game_config::set_black_hole_quality);
 
-    menu_.add_back_button(40, 135, 240, 30, "back");
+    const int back_y = row_y + row_step * 5;
+    menu_.add_back_button(label_x, back_y, button_width, button_height,
+                          "back");
 
     menu_.add_new_button(
-        40, 175, 240, 30,
+        label_x, back_y + ui_scaled(40, s, 26),
+        button_width, button_height,
         button_operation::SET_TRUE,
         "exit game",
         &game_config::set_should_exit);
+
+    settings_layout_width_ = window_.width();
+    settings_layout_height_ = window_.height();
+}
+
+void game::setup_ui() {
+    build_settings_menu();
 
     // Bottom-to-top: ESC closes the map first, then the popups, then settings.
     modals_.add(menu_);
@@ -1196,6 +1229,11 @@ void game::render() {
 
     bool show_hud = game_config::singleton().get_enable_debug_hud();
     window_.set_pass_timings_enabled(show_hud);
+
+    if (window_.width() != settings_layout_width_
+        || window_.height() != settings_layout_height_) {
+        build_settings_menu();
+    }
 
     if (map_.visible()) {
         map_.draw(window_.width(), window_.height());

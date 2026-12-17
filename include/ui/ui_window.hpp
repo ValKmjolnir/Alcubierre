@@ -58,6 +58,7 @@ public:
     int height() const { return height_; }
 
     void set_size(int width, int height);
+    void clear_children();
     void move_to(int x, int y);
     void clamp_inside_screen();
 
