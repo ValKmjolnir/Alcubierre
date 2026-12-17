@@ -1,0 +1,33 @@
+#pragma once
+
+#include <raylib.h>
+
+#include <string>
+
+#include "ui/modal_stack.hpp"
+
+enum class station_panel_action {
+    none,
+    undock
+};
+
+// Fixed station information panel shown on the right side while docked.
+class station_panel: public modal_layer {
+public:
+    void set_visible(bool flag);
+    void set_ship_name(const char* name);
+
+    bool visible() const override { return visible_; }
+    bool captures_pointer() const override;
+
+    station_panel_action update();
+    void draw(const char* region, const char* system) const;
+
+private:
+    Rectangle panel_bounds() const;
+    Rectangle button_bounds(const Rectangle& panel) const;
+
+    bool visible_ = false;
+    int pressed_ = 0;
+    std::string ship_name_;
+};

@@ -131,7 +131,15 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     station_menu_.close();
     map_.close();
 
-    if (active_scene_->id() == scene_id::station_interior) {
+    const bool station_interior =
+        active_scene_->id() == scene_id::station_interior;
+    station_panel_.set_visible(station_interior);
+    if (station_interior) {
+        station_panel_.set_ship_name(
+            player_ship_ ? player_ship_->ship_class().name : "");
+    }
+
+    if (station_interior) {
         ambient_.set_sky_color({ 0.22f, 0.28f, 0.40f });
         ambient_.set_ground_color({ 0.06f, 0.08f, 0.12f });
         ambient_.set_intensity(0.25f);
@@ -235,6 +243,7 @@ void game::setup_ui() {
 
     // Bottom-to-top: ESC closes the map first, then the popups, then settings.
     modals_.add(menu_);
+    modals_.add(station_panel_);
     modals_.add(debug_window_);
     modals_.add(target_list_);
     modals_.add(weapon_rack_);
@@ -263,12 +272,14 @@ void game::setup_post_processing() {
 game::mouse_routing game::route_mouse() const {
     const bool pointer_blocked = modals_.pointer_blocked();
     const bool warp_active = warp_.active();
+    const bool station_interior = active_scene_
+        && active_scene_->id() == scene_id::station_interior;
 
     mouse_routing routing;
     routing.menu_input = !modals_.settings_input_blocked() && !photo_mode_;
     routing.camera_orbit = !pointer_blocked;
     routing.world_pick = !pointer_blocked && !warp_active && !photo_mode_
-        && !docking_active();
+        && !docking_active() && !station_interior;
     routing.grid_button = routing.world_pick;
     routing.anchor_menu = routing.world_pick;
     return routing;
@@ -336,12 +347,16 @@ void game::handle_input(float dt) {
         }
     }
 
+    const bool station_interior = active_scene_
+        && active_scene_->id() == scene_id::station_interior;
+
     debug_window_.set_visible(config.get_enable_debug_hud());
-    target_list_.set_visible(config.get_enable_target_list());
+    target_list_.set_visible(
+        config.get_enable_target_list() && !station_interior);
 
     input_.hide_mouse();
     weapon_rack_.set_layout(status_.bounds(), target_status_.bounds(),
-                            player_ship_);
+                            station_interior ? nullptr : player_ship_);
 
     if (map_.visible()) {
         map_.update_input(window_.width(), window_.height());
@@ -488,6 +503,11 @@ void game::handle_input(float dt) {
 
         if (station_menu_.update() == station_action::dock) {
             start_docking_request();
+        }
+
+        if (station_panel_.visible() && !docking_active()
+            && station_panel_.update() == station_panel_action::undock) {
+            start_undocking();
         }
 
         const ship_action action = ship_menu_.update();
@@ -697,8 +717,12 @@ void game::present(float dt) {
                        player_ship_->capacitor(), player_ship_->capacitor_max());
     }
 
+    const bool station_interior = active_scene_
+        && active_scene_->id() == scene_id::station_interior;
+
     if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()
-        && !ship_menu_.visible() && !station_menu_.visible() && !photo_mode_) {
+        && !ship_menu_.visible() && !station_menu_.visible() && !photo_mode_
+        && !station_interior) {
         if (ship* picked = target_list_.update(
                 active_scene_->ships(), target_ship_,
                 player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
@@ -709,7 +733,8 @@ void game::present(float dt) {
 
     if (player_ship_ && !warp_.active() && !menu_.get_show_menu()
         && !anchor_menu_.visible() && !ship_menu_.visible()
-        && !station_menu_.visible() && !photo_mode_) {
+        && !station_menu_.visible() && !photo_mode_
+        && !station_interior) {
         weapon_rack_.update(*player_ship_, status_.bounds(),
                             target_status_.bounds());
     }
@@ -814,7 +839,27 @@ void game::start_docking_request() {
     close_ship_menu();
     station_menu_.close();
     map_.close();
+    undocking_ = false;
     dock_phase_ = dock_phase::requesting;
+    dock_timer_ = 0.0f;
+    transition_amount_ = 0.0f;
+    window_.get_transition_renderer().set_amount(0.0f);
+}
+
+void game::start_undocking() {
+    if (!player_ship_ || warp_.active() || docking_active()
+        || !active_scene_ || active_scene_->id() != scene_id::station_interior) {
+        return;
+    }
+    clear_target();
+    pending_scene_.reset();
+    pending_corridor_offset_ = {};
+    anchor_menu_.close();
+    close_ship_menu();
+    station_menu_.close();
+    map_.close();
+    undocking_ = true;
+    dock_phase_ = dock_phase::fade_out;
     dock_timer_ = 0.0f;
     transition_amount_ = 0.0f;
     window_.get_transition_renderer().set_amount(0.0f);
@@ -847,10 +892,16 @@ void game::advance_docking(float dt) {
         transition_amount_ = smooth_transition(
             dock_timer_ / kDockFadeOutSeconds);
         if (dock_timer_ >= kDockFadeOutSeconds) {
+            const bool was_undocking = undocking_;
+            undocking_ = false;
             dock_phase_ = dock_phase::fade_in;
             dock_timer_ = 0.0f;
             transition_amount_ = 1.0f;
-            enter_station_interior();
+            if (was_undocking) {
+                enter_scene(make_scene(scene_id::station));
+            } else {
+                enter_station_interior();
+            }
         }
         break;
     }
@@ -1052,50 +1103,55 @@ void game::render() {
                        active_scene_->site_name());
 
     if (!warp_active) {
-        broadcast_.draw(window_.width(), window_.height(),
-                        combat_feed::singleton());
-        brackets_.draw(camera_, window_.width(), window_.height(),
-                       active_scene_->ships(), target_ship_, player_ship_);
+        if (active_scene_->id() == scene_id::station_interior) {
+            station_panel_.draw(active_scene_->region_name(),
+                                active_scene_->system_name());
+        } else {
+            broadcast_.draw(window_.width(), window_.height(),
+                            combat_feed::singleton());
+            brackets_.draw(camera_, window_.width(), window_.height(),
+                           active_scene_->ships(), target_ship_, player_ship_);
 
-        if (player_ship_) {
-            for (const warp_anchor& anchor : active_scene_->anchors()) {
-                anchor.draw(camera_, window_.width(), window_.height(),
-                            player_ship_->position());
+            if (player_ship_) {
+                for (const warp_anchor& anchor : active_scene_->anchors()) {
+                    anchor.draw(camera_, window_.width(), window_.height(),
+                                player_ship_->position());
+                }
             }
-        }
 
-        status_.draw();
-        if (player_ship_) {
-            weapon_rack_.draw(*player_ship_, status_.bounds(),
-                              target_status_.bounds());
-        }
-        grid_button_.draw(status_.bounds());
-        target_list_.draw_toggle(status_.bounds());
+            status_.draw();
+            if (player_ship_) {
+                weapon_rack_.draw(*player_ship_, status_.bounds(),
+                                  target_status_.bounds());
+            }
+            grid_button_.draw(status_.bounds());
+            target_list_.draw_toggle(status_.bounds());
 
-        if (target_ship_ && player_ship_) {
-            const float distance_km = units_to_km(Vector3Distance(
-                player_ship_->position(), target_ship_->aim_point()));
-            marker_.draw(camera_, window_.width(), window_.height(),
-                         *target_ship_, distance_km,
-                         player_ship_->lock_progress(target_ship_),
-                         player_ship_->is_locked(target_ship_));
-            target_status_.draw();
-        }
+            if (target_ship_ && player_ship_) {
+                const float distance_km = units_to_km(Vector3Distance(
+                    player_ship_->position(), target_ship_->aim_point()));
+                marker_.draw(camera_, window_.width(), window_.height(),
+                             *target_ship_, distance_km,
+                             player_ship_->lock_progress(target_ship_),
+                             player_ship_->is_locked(target_ship_));
+                target_status_.draw();
+            }
 
-        if (target_list_.get_visible() && !menu_.get_show_menu()) {
-            target_list_.draw(target_ship_);
-        }
+            if (target_list_.get_visible() && !menu_.get_show_menu()) {
+                target_list_.draw(target_ship_);
+            }
 
-        if (dock_phase_ == dock_phase::requesting) {
-            const float alpha = Clamp(dock_timer_ / 0.12f, 0.0f, 1.0f)
-                * Clamp((kDockRequestSeconds - dock_timer_) / 0.10f, 0.0f, 1.0f);
-            dock_status_.draw(window_.width(), window_.height(),
-                              "DOCKING REQUEST SENT", alpha);
-        } else if (dock_phase_ == dock_phase::accepted) {
-            const float alpha = Clamp(dock_timer_ / 0.12f, 0.0f, 1.0f)
-                * Clamp((kDockAcceptedSeconds - dock_timer_) / 0.15f, 0.0f, 1.0f);
-            dock_status_.draw(window_.width(), window_.height(),
-                              "DOCKING REQUEST ACCEPTED", alpha);
+            if (dock_phase_ == dock_phase::requesting) {
+                const float alpha = Clamp(dock_timer_ / 0.12f, 0.0f, 1.0f)
+                    * Clamp((kDockRequestSeconds - dock_timer_) / 0.10f, 0.0f, 1.0f);
+                dock_status_.draw(window_.width(), window_.height(),
+                                  "DOCKING REQUEST SENT", alpha);
+            } else if (dock_phase_ == dock_phase::accepted) {
+                const float alpha = Clamp(dock_timer_ / 0.12f, 0.0f, 1.0f)
+                    * Clamp((kDockAcceptedSeconds - dock_timer_) / 0.15f, 0.0f, 1.0f);
+                dock_status_.draw(window_.width(), window_.height(),
+                                  "DOCKING REQUEST ACCEPTED", alpha);
+            }
         }
     } else if (warp_.spooling()) {
         const float elapsed = warp_.tunnel_time();

@@ -16,6 +16,7 @@
 #include "ui/dock_status.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/station_menu.hpp"
+#include "ui/station_panel.hpp"
 #include "ui/menu.hpp"
 #include "ui/debug_window.hpp"
 #include "ui/grid_toggle.hpp"
@@ -71,6 +72,7 @@ private:
     anchor_menu anchor_menu_;
     ship_menu ship_menu_;
     station_menu station_menu_;
+    station_panel station_panel_;
     dock_status dock_status_;
     star_map map_;
     mouse_cursor cursor_;
@@ -89,6 +91,7 @@ private:
     bool started_ = false;
     bool photo_mode_ = false;
     dock_phase dock_phase_ = dock_phase::none;
+    bool undocking_ = false;
     float dock_timer_ = 0.0f;
     float transition_amount_ = 0.0f;
 
@@ -130,6 +133,7 @@ private:
     void start_docking_request();
     void advance_docking(float dt);
     void enter_station_interior();
+    void start_undocking();
     bool docking_active() const { return dock_phase_ != dock_phase::none; }
 
     void handle_input(float dt);

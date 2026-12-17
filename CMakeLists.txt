@@ -70,6 +70,7 @@ set(SOURCES
     lib/ui/anchor_menu.cpp
     lib/ui/ship_menu.cpp
     lib/ui/station_menu.cpp
+    lib/ui/station_panel.cpp
     lib/ui/dock_status.cpp
     lib/ui/target_marker.cpp
     lib/ui/target_status.cpp
