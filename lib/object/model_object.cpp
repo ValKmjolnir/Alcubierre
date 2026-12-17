@@ -99,6 +99,16 @@ void model_object::set_pose(const Vector3& position, float yaw_deg) {
     update_world();
 }
 
+Vector3 model_object::model_to_world(const Vector3& model_point) const {
+    return Vector3Transform(model_point, world_);
+}
+
+Vector3 model_object::model_direction_to_world(
+    const Vector3& model_direction) const {
+    return Vector3Transform(
+        model_direction, MatrixRotateY(yaw_deg_ * DEG2RAD));
+}
+
 void model_object::translate(const Vector3& delta) {
     set_pose(Vector3Add(position_, delta), yaw_deg_);
 }

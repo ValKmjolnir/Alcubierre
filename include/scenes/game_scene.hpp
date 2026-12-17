@@ -56,6 +56,8 @@ public:
     virtual const std::vector<ship*>& lockables() const { return hostiles_; }
     // True when the world ray starts inside or hits a space station hull.
     virtual bool hits_station(const Ray& ray) const;
+    // World-space pose of the main station's undock mouth; false without one.
+    virtual bool station_dock_exit(Vector3& position, Vector3& forward) const;
     virtual scene_id id() const = 0;
     const std::vector<warp_anchor>& anchors() const { return anchors_; }
 

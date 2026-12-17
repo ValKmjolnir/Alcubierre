@@ -30,6 +30,76 @@ constexpr float kDockAcceptedSeconds = 1.0f;
 constexpr float kDockFadeOutSeconds = 0.7f;
 constexpr float kDockFadeInSeconds = 0.7f;
 
+// Exterior undock: slip out of the station's docking harbour bore and settle
+// clear of it, with a symmetric accelerate / cruise / decelerate envelope.
+constexpr float kUndockExitDistance = 230.0f;
+constexpr float kUndockExitSeconds = 3.8f;
+constexpr float kUndockExitRampSeconds = 1.4f;
+constexpr float kUndockExitCameraMinDistance = 8.0f;
+constexpr float kUndockExitCameraMaxDistance = 60.0f;
+constexpr float kUndockExitCameraMinPitch = -0.5f;
+constexpr float kUndockExitCameraMaxPitch = 0.9f;
+constexpr float kDefaultCameraMinDistance = 8.0f;
+constexpr float kDefaultCameraMaxDistance = 6000.0f;
+constexpr float kDefaultCameraMinPitch = -1.5f;
+constexpr float kDefaultCameraMaxPitch = 1.5f;
+
+// Safe exterior around the station's forward docking harbour: inside the
+// recessed bore behind the mouth, or in open space once clear of the rails.
+bool dock_exit_free(const Vector3& p, const Vector3& origin,
+                    const Vector3& forward) {
+    const Vector3 rel = Vector3Subtract(p, origin);
+    const float along = Vector3DotProduct(rel, forward);
+    const Vector3 lateral = Vector3Subtract(
+        rel, Vector3Scale(forward, along));
+    const float radius = Vector3Length(lateral);
+    const bool open_front = along >= 62.0f && radius <= 80.0f;
+    const bool inside_bore = along >= -35.0f && along < 62.0f
+        && radius <= 26.0f;
+    return open_front || inside_bore;
+}
+
+template<typename FreePoint>
+void clamp_camera_to_free(camera_3d& camera, FreePoint is_free) {
+    const Vector3 target = camera.target();
+    const Vector3 desired = camera.position();
+    if (!is_free(target) || is_free(desired)) {
+        return;
+    }
+    const Vector3 delta = Vector3Subtract(desired, target);
+    const float length = Vector3Length(delta);
+    if (length < 1e-4f) {
+        return;
+    }
+    const float step = fmaxf(length / 64.0f, 0.5f);
+    float last_inside = 0.0f;
+    float first_outside = length;
+    for (float d = step; d < length; d += step) {
+        const Vector3 p = Vector3Add(
+            target, Vector3Scale(delta, d / length));
+        if (!is_free(p)) {
+            first_outside = d;
+            break;
+        }
+        last_inside = d;
+    }
+    float lo = last_inside;
+    float hi = first_outside;
+    for (int i = 0; i < 10; i++) {
+        const float mid = (lo + hi) * 0.5f;
+        const Vector3 p = Vector3Add(
+            target, Vector3Scale(delta, mid / length));
+        if (is_free(p)) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    const float safe = fmaxf(lo - 0.75f, 2.0f);
+    camera.set_position(Vector3Add(
+        target, Vector3Scale(delta, safe / length)));
+}
+
 std::unique_ptr<game_scene> make_scene(scene_id id) {
     return std::make_unique<grid_scene>(
         lighting_system::instance(), grid_def_for(id));
@@ -43,6 +113,30 @@ std::unique_ptr<game_scene> make_station_interior_scene(const std::string& ship_
 float smooth_transition(float t) {
     t = Clamp(t, 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
+}
+
+float undock_exit_distance(float t) {
+    if (t <= 0.0f) {
+        return 0.0f;
+    }
+    if (t >= kUndockExitSeconds) {
+        return kUndockExitDistance;
+    }
+    const float peak = kUndockExitDistance
+        / (kUndockExitSeconds - kUndockExitRampSeconds);
+    const float accel = peak / kUndockExitRampSeconds;
+    if (t <= kUndockExitRampSeconds) {
+        return 0.5f * accel * t * t;
+    }
+    const float cruise_end = kUndockExitSeconds - kUndockExitRampSeconds;
+    if (t <= cruise_end) {
+        const float accel_distance =
+            0.5f * peak * kUndockExitRampSeconds;
+        return accel_distance
+            + peak * (t - kUndockExitRampSeconds);
+    }
+    const float remaining = kUndockExitSeconds - t;
+    return kUndockExitDistance - 0.5f * accel * remaining * remaining;
 }
 
 }
@@ -756,6 +850,7 @@ void game::present(float dt) {
         target_ship_ && player_ship_ && target_ship_->is_locked(player_ship_));
 
     camera_.update(dt, route_mouse().camera_orbit);
+    clamp_undock_camera();
     lighting_system::instance().set_view_position(camera_.position());
     combat_feed::singleton().update(dt);
 
@@ -858,11 +953,82 @@ void game::start_undocking() {
     close_ship_menu();
     station_menu_.close();
     map_.close();
+    station_panel_.set_visible(false);
+    player_ship_->halt_navigation();
+    player_ship_->clear_targets();
+    player_ship_->set_yaw_deg(0.0f);
+    player_ship_->set_position(Vector3 { 0.0f, 0.0f, 0.0f });
     undocking_ = true;
     dock_phase_ = dock_phase::fade_out;
     dock_timer_ = 0.0f;
     transition_amount_ = 0.0f;
     window_.get_transition_renderer().set_amount(0.0f);
+}
+
+void game::begin_exterior_undock() {
+    const float orbit_distance = camera_.distance();
+    const float orbit_yaw = camera_.yaw();
+    const float orbit_pitch = camera_.pitch();
+
+    enter_scene(make_scene(scene_id::station));
+
+    Vector3 origin {};
+    Vector3 forward {};
+    if (!active_scene_ || !player_ship_
+        || !active_scene_->station_dock_exit(origin, forward)) {
+        dock_phase_ = dock_phase::fade_in;
+        dock_timer_ = 0.0f;
+        return;
+    }
+
+    undock_exit_origin_ = origin;
+    undock_exit_forward_ = forward;
+    undock_exit_elapsed_ = 0.0f;
+    const float yaw_deg = atan2f(-forward.x, -forward.z) * RAD2DEG;
+    undock_exit_yaw_rad_ = yaw_deg * DEG2RAD;
+
+    player_ship_->halt_navigation();
+    player_ship_->clear_targets();
+    player_ship_->set_yaw_deg(yaw_deg);
+    player_ship_->set_position(origin);
+    camera_.set_orbit_limits(
+        kUndockExitCameraMinDistance, kUndockExitCameraMaxDistance,
+        kUndockExitCameraMinPitch, kUndockExitCameraMaxPitch);
+    camera_.set_target(origin);
+    camera_.set_orbit(
+        Clamp(orbit_distance,
+              kUndockExitCameraMinDistance, kUndockExitCameraMaxDistance),
+        undock_exit_yaw_rad_ + orbit_yaw,
+        Clamp(orbit_pitch,
+              kUndockExitCameraMinPitch, kUndockExitCameraMaxPitch));
+    camera_.update(0.0f, false);
+
+    dock_phase_ = dock_phase::undock_exit;
+    dock_timer_ = 0.0f;
+}
+
+void game::advance_exterior_undock() {
+    if (!player_ship_) {
+        return;
+    }
+    const float distance = undock_exit_distance(undock_exit_elapsed_);
+    player_ship_->set_position(Vector3Add(
+        undock_exit_origin_,
+        Vector3Scale(undock_exit_forward_, distance)));
+}
+
+void game::clamp_undock_camera() {
+    if (!active_scene_ || !player_ship_) {
+        return;
+    }
+    if (dock_phase_ == dock_phase::undock_exit
+        && active_scene_->id() == scene_id::station) {
+        const Vector3 origin = undock_exit_origin_;
+        const Vector3 forward = undock_exit_forward_;
+        clamp_camera_to_free(camera_, [origin, forward](const Vector3& p) {
+            return dock_exit_free(p, origin, forward);
+        });
+    }
 }
 
 void game::advance_docking(float dt) {
@@ -894,12 +1060,12 @@ void game::advance_docking(float dt) {
         if (dock_timer_ >= kDockFadeOutSeconds) {
             const bool was_undocking = undocking_;
             undocking_ = false;
-            dock_phase_ = dock_phase::fade_in;
             dock_timer_ = 0.0f;
             transition_amount_ = 1.0f;
             if (was_undocking) {
-                enter_scene(make_scene(scene_id::station));
+                begin_exterior_undock();
             } else {
+                dock_phase_ = dock_phase::fade_in;
                 enter_station_interior();
             }
         }
@@ -911,6 +1077,21 @@ void game::advance_docking(float dt) {
         if (dock_timer_ >= kDockFadeInSeconds) {
             dock_phase_ = dock_phase::none;
             transition_amount_ = 0.0f;
+        }
+        break;
+    }
+    case dock_phase::undock_exit: {
+        undock_exit_elapsed_ += dt;
+        advance_exterior_undock();
+        transition_amount_ = smooth_transition(
+            1.0f - undock_exit_elapsed_ / kDockFadeInSeconds);
+        if (undock_exit_elapsed_ >= kUndockExitSeconds) {
+            dock_phase_ = dock_phase::none;
+            dock_timer_ = 0.0f;
+            transition_amount_ = 0.0f;
+            camera_.set_orbit_limits(
+                kDefaultCameraMinDistance, kDefaultCameraMaxDistance,
+                kDefaultCameraMinPitch, kDefaultCameraMaxPitch);
         }
         break;
     }

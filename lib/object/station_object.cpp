@@ -18,6 +18,11 @@ constexpr float kTiltDegrees = 35.0f;
 const Color kRingColor { 158, 166, 178, 255 };
 const Color kCoreColor { 126, 134, 146, 255 };
 
+// Hub forward docking harbour in station.glb model space (+Y Blender is -Z
+// glTF); the point sits inside the collar basin and the direction faces out.
+const Vector3 kDockExitModelPoint { 10.0f, 0.0f, -11.0f };
+const Vector3 kDockExitModelForward { 0.0f, 0.0f, -1.0f };
+
 struct station_meshes {
     Mesh ring;
     Mesh core;
@@ -63,6 +68,17 @@ void station_object::translate(const Vector3& delta) {
     if (model_ && model_->loaded()) {
         model_->translate(delta);
     }
+}
+
+bool station_object::dock_exit_pose(Vector3& out_position,
+                                    Vector3& out_forward) const {
+    if (!model_ || !model_->loaded()) {
+        return false;
+    }
+    out_position = model_->model_to_world(kDockExitModelPoint);
+    out_forward = Vector3Normalize(
+        model_->model_direction_to_world(kDockExitModelForward));
+    return true;
 }
 
 void station_object::set_preview_scale(float scale) {

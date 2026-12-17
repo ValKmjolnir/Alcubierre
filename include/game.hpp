@@ -85,13 +85,18 @@ private:
         requesting,
         accepted,
         fade_out,
-        fade_in
+        fade_in,
+        undock_exit
     };
 
     bool started_ = false;
     bool photo_mode_ = false;
     dock_phase dock_phase_ = dock_phase::none;
     bool undocking_ = false;
+    float undock_exit_elapsed_ = 0.0f;
+    Vector3 undock_exit_origin_ {};
+    Vector3 undock_exit_forward_ {};
+    float undock_exit_yaw_rad_ = 0.0f;
     float dock_timer_ = 0.0f;
     float transition_amount_ = 0.0f;
 
@@ -134,6 +139,9 @@ private:
     void advance_docking(float dt);
     void enter_station_interior();
     void start_undocking();
+    void begin_exterior_undock();
+    void advance_exterior_undock();
+    void clamp_undock_camera();
     bool docking_active() const { return dock_phase_ != dock_phase::none; }
 
     void handle_input(float dt);

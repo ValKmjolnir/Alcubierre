@@ -26,6 +26,11 @@ public:
     bool blocks_line(const Vector3& from, const Vector3& to) const override;
     bool hull_half_extents(Vector3& half_extents) const override;
 
+    // Raw model-space (glTF) point/direction to world space, with the same
+    // recentre, scale and yaw used for drawing.
+    Vector3 model_to_world(const Vector3& model_point) const;
+    Vector3 model_direction_to_world(const Vector3& model_direction) const;
+
     bool loaded() const { return loaded_; }
     int mesh_count() const { return model_ ? model_->meshCount : 0; }
 

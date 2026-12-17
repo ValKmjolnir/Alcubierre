@@ -22,6 +22,12 @@ bool game_scene::hits_station(const Ray& ray) const {
     return false;
 }
 
+bool game_scene::station_dock_exit(Vector3& position, Vector3& forward) const {
+    (void)position;
+    (void)forward;
+    return false;
+}
+
 void game_scene::add_anchor(const Vector3& position, const char* name,
                             scene_id destination) {
     anchors_.emplace_back(position, name, destination);

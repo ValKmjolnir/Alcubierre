@@ -26,6 +26,9 @@ public:
     void set_preview_scale(float scale) override;
     bool blocks_line(const Vector3& from, const Vector3& to) const override;
 
+    // World-space pose of the forward docking harbour, inside its collar.
+    bool dock_exit_pose(Vector3& out_position, Vector3& out_forward) const;
+
 private:
     mesh_renderer* renderer_;
     Vector3 position_;
