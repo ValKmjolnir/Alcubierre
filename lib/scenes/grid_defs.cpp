@@ -13,6 +13,8 @@ namespace {
 
 const Vector3 kGatePosition { 0.0f, -55.0f, -1200.0f };
 const Vector3 kBlackHoleReturnGate { 0.0f, 0.0f, 1700.0f };
+constexpr const char* kStationModel = "assets/models/station.glb";
+constexpr float kStationModelLength = 1956.0f;
 
 const char* const kPlayerLoadout[] = {
     "pulse_laser_s", "autocannon_s", "shield_restorer_s", "armor_repairer_s"
@@ -263,8 +265,8 @@ grid_def make_station() {
     station.kind = grid_object_kind::station;
     station.position = station_position;
     station.yaw_deg = kWarpStationYawDeg;
-    station.model = "assets/models/station.glb";
-    station.model_length = 1956.0f;
+    station.model = kStationModel;
+    station.model_length = kStationModelLength;
     def.objects.push_back(station);
 
     def.anchors.push_back(site_anchor(scene_id::station, scene_id::fleet, "FLEET"));
@@ -401,18 +403,20 @@ grid_def make_cygnus_relay() {
 
     def.objects.push_back(black_hole_object(def.id));
 
-    // Ahead and slightly left of the spawn heading so the ring frames against
-    // the disk; the station's bounding radius is about 186 units.
+    // Ahead and slightly left of the spawn heading so the station frames
+    // against the disk; placed back for the full-size station model.
     const Vector3 forward = heading(def.spawn_yaw_deg);
     const Vector3 right { -forward.z, 0.0f, forward.x };
     const Vector3 station_position = Vector3Add(
-        Vector3Add(Vector3Scale(forward, 800.0f), Vector3Scale(right, -220.0f)),
-        Vector3 { 0.0f, 40.0f, 0.0f });
+        Vector3Add(Vector3Scale(forward, 1400.0f), Vector3Scale(right, -380.0f)),
+        Vector3 { 0.0f, 90.0f, 0.0f });
 
     grid_object_spec station;
     station.kind = grid_object_kind::station;
     station.position = station_position;
     station.yaw_deg = 35.0f;
+    station.model = kStationModel;
+    station.model_length = kStationModelLength;
     def.objects.push_back(station);
 
     link_cygnus_sites(def);

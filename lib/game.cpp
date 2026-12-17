@@ -106,9 +106,12 @@ std::unique_ptr<game_scene> make_scene(scene_id id) {
         lighting_system::instance(), grid_def_for(id));
 }
 
-std::unique_ptr<game_scene> make_station_interior_scene(const std::string& ship_class_id) {
+std::unique_ptr<game_scene> make_station_interior_scene(
+    const std::string& ship_class_id,
+    const std::string& region,
+    const std::string& system) {
     return std::make_unique<station_interior_scene>(
-        lighting_system::instance(), ship_class_id);
+        lighting_system::instance(), ship_class_id, region, system);
 }
 
 float smooth_transition(float t) {
@@ -529,7 +532,15 @@ void game::handle_input(float dt) {
                     close_ship_menu();
                     anchor_menu_.close();
                     active_anchor_ = nullptr;
-                    station_menu_.open(mouse, window_.width(), window_.height());
+                    Vector3 dock_position {};
+                    Vector3 dock_forward {};
+                    if (active_scene_->station_dock_exit(
+                            dock_position, dock_forward)) {
+                        station_menu_.open(mouse, window_.width(),
+                                           window_.height());
+                    } else {
+                        station_menu_.close();
+                    }
                 } else {
                     station_menu_.close();
                     for (const warp_anchor& anchor : active_scene_->anchors()) {
@@ -956,9 +967,17 @@ void game::close_ship_menu() {
 
 void game::start_docking_request() {
     if (!player_ship_ || player_ship_->destroyed() || warp_.active()
-        || docking_active()) {
+        || docking_active() || !active_scene_) {
         return;
     }
+    Vector3 dock_position {};
+    Vector3 dock_forward {};
+    if (!active_scene_->station_dock_exit(dock_position, dock_forward)) {
+        return;
+    }
+    dock_origin_scene_ = active_scene_->id();
+    dock_origin_region_ = active_scene_->region_name();
+    dock_origin_system_ = active_scene_->system_name();
     player_ship_->halt_navigation();
     clear_target();
     pending_scene_.reset();
@@ -1003,7 +1022,7 @@ void game::begin_exterior_undock() {
     const float orbit_yaw = camera_.yaw();
     const float orbit_pitch = camera_.pitch();
 
-    enter_scene(make_scene(scene_id::station));
+    enter_scene(make_scene(dock_origin_scene_));
 
     Vector3 origin {};
     Vector3 forward {};
@@ -1054,8 +1073,7 @@ void game::clamp_undock_camera() {
     if (!active_scene_ || !player_ship_) {
         return;
     }
-    if (dock_phase_ == dock_phase::undock_exit
-        && active_scene_->id() == scene_id::station) {
+    if (dock_phase_ == dock_phase::undock_exit) {
         const Vector3 origin = undock_exit_origin_;
         const Vector3 forward = undock_exit_forward_;
         clamp_camera_to_free(camera_, [origin, forward](const Vector3& p) {
@@ -1140,7 +1158,8 @@ void game::enter_station_interior() {
         : "corvette_glb";
     pending_scene_.reset();
     pending_corridor_offset_ = {};
-    enter_scene(make_station_interior_scene(ship_class));
+    enter_scene(make_station_interior_scene(
+        ship_class, dock_origin_region_, dock_origin_system_));
 }
 
 ship* game::raycast_ship(const Ray& ray,

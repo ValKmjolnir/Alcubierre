@@ -97,6 +97,9 @@ private:
     Vector3 undock_exit_origin_ {};
     Vector3 undock_exit_forward_ {};
     float undock_exit_yaw_rad_ = 0.0f;
+    scene_id dock_origin_scene_ = scene_id::station;
+    std::string dock_origin_region_ = "VERGE";
+    std::string dock_origin_system_ = "KEPLER";
     float dock_timer_ = 0.0f;
     float transition_amount_ = 0.0f;
 
