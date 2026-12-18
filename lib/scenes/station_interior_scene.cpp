@@ -9,7 +9,9 @@
 namespace {
 
 constexpr const char* kDockBayModel = "assets/models/dock_bay.glb";
-constexpr float kDockBayLongest = 480.0f;
+constexpr float kDockBayLongest = 600.0f;
+constexpr float kBerthPedestalTopY = -60.02f;
+constexpr float kBerthShipClearanceY = 3.0f;
 constexpr const char* kDefaultShipClass = "corvette_glb";
 
 struct dock_light_spec {
@@ -20,13 +22,13 @@ struct dock_light_spec {
 
 // Kept within the shader's 8-light budget together with the global ambient.
 const dock_light_spec kDockLights[] = {
-    { { 0.0f, 14.0f, 0.0f }, { 0.80f, 0.88f, 1.00f }, 1.10f },
-    { { 52.0f, 58.0f, -20.0f }, { 0.68f, 0.82f, 1.00f }, 0.85f },
-    { { -52.0f, 58.0f, -120.0f }, { 0.68f, 0.82f, 1.00f }, 0.80f },
-    { { 0.0f, 28.0f, -222.0f }, { 0.55f, 0.72f, 1.00f }, 0.95f },
-    { { 96.0f, -4.0f, 60.0f }, { 1.00f, 0.64f, 0.34f }, 0.50f },
-    { { -96.0f, -4.0f, 70.0f }, { 0.95f, 0.70f, 0.48f }, 0.42f },
-    { { 133.0f, 30.0f, -80.0f }, { 0.98f, 0.74f, 0.52f }, 0.38f },
+    { { 0.0f, -35.0f, 0.0f }, { 0.80f, 0.88f, 1.00f }, 1.05f },
+    { { 0.0f, 43.0f, 0.0f }, { 0.70f, 0.84f, 1.00f }, 0.95f },
+    { { 150.0f, 63.0f, -90.0f }, { 0.66f, 0.80f, 1.00f }, 0.85f },
+    { { -150.0f, 55.0f, 150.0f }, { 0.66f, 0.80f, 1.00f }, 0.80f },
+    { { 0.0f, 13.0f, -268.0f }, { 0.55f, 0.72f, 1.00f }, 0.95f },
+    { { 102.0f, -57.0f, 60.0f }, { 1.00f, 0.64f, 0.34f }, 0.50f },
+    { { -102.0f, -57.0f, -70.0f }, { 0.95f, 0.70f, 0.48f }, 0.42f },
 };
 
 }
@@ -56,6 +58,12 @@ void station_interior_scene::build(mesh_renderer& renderer) {
     if (ship_class) {
         auto& unit = objects_.add<ship>(
             renderer, *ship_class, Vector3 { 0.0f, 0.0f, 0.0f }, 0.0f);
+        Vector3 half_extents {};
+        if (unit.hull_half_extents(half_extents)) {
+            unit.set_position(Vector3 {
+                0.0f, kBerthPedestalTopY + half_extents.y + kBerthShipClearanceY,
+                0.0f });
+        }
         unit.set_relation(ship_relation::friendly);
         player_ = &unit;
     }

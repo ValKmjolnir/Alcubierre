@@ -47,20 +47,20 @@ CHUNK_LOOP_BUDGET = 56000
 U16_COMPONENT = 5123
 
 LIGHTS = (
-    ("platform_key", (0.0, 14.0, 0.0), (0.80, 0.88, 1.00), 1.10,
-     "berth platform and ship key over the origin"),
-    ("dome_mid_star", (52.0, 58.0, -20.0), (0.68, 0.82, 1.00), 0.85,
-     "mid ceiling floodlight row at blender (52, -20, 63)"),
-    ("dome_fore_port", (-52.0, 58.0, -120.0), (0.68, 0.82, 1.00), 0.80,
-     "mid ceiling floodlight row at blender (-52, 120, 63)"),
-    ("door_rim", (0.0, 28.0, -222.0), (0.55, 0.72, 1.00), 0.95,
-     "giant door header strip at blender (0, 232, 35)"),
-    ("yard_star_warm", (96.0, -4.0, 60.0), (1.00, 0.64, 0.34), 0.50,
-     "starboard container yard at blender (96, -60, -4)"),
-    ("yard_port_warm", (-96.0, -4.0, 70.0), (0.95, 0.70, 0.48), 0.42,
-     "port yard and tanks at blender (-96, 70, -4)"),
-    ("gallery_warm_high", (133.0, 30.0, -80.0), (0.98, 0.74, 0.52), 0.38,
-     "upper observation gallery at blender (133, 80, 30)"),
+    ("platform_key", (0.0, 18.0, 0.0), (0.80, 0.88, 1.00), 1.05,
+     "berth platform and berthed ship key over the origin (blender 0, 0, 18)"),
+    ("ring_chandelier", (0.0, 96.0, 0.0), (0.70, 0.84, 1.00), 0.95,
+     "hanging light ring tiers z=70..116 and oculus light (blender 0, 0, 96)"),
+    ("wall_star_high", (150.0, 116.0, -90.0), (0.66, 0.80, 1.00), 0.85,
+     "starboard wall screens / catwalk D-E (blender 150, 90, 116)"),
+    ("wall_port_aft", (-150.0, 108.0, 150.0), (0.66, 0.80, 1.00), 0.80,
+     "port wall screens / catwalk C-D (blender -150, -150, 108)"),
+    ("door_rim", (0.0, 66.0, -268.0), (0.55, 0.72, 1.00), 0.95,
+     "giant hangar door header and bulkhead sign (blender 0, 268, 66)"),
+    ("yard_star_warm", (102.0, -4.0, 60.0), (1.00, 0.64, 0.34), 0.50,
+     "starboard container yard and machinery (blender 102, -60, -4)"),
+    ("yard_port_warm", (-102.0, -4.0, -70.0), (0.95, 0.70, 0.48), 0.42,
+     "port yard and tanks (blender -102, 70, -4)"),
 )
 
 
@@ -403,7 +403,7 @@ def render_previews(out_dir):
     scene.render.filepath = os.path.join(out_dir, "engine_ingame.png")
     bpy.ops.render.render(write_still=True)
 
-    aim(cam, (25.0, -80.0, 28.0), (0.0, 0.0, 0.0), 'PERSP', fov=55.0)
+    aim(cam, (70.0, -210.0, 86.0), (0.0, 0.0, 80.0), 'PERSP', fov=64.0)
     scene.render.filepath = os.path.join(out_dir, "wide_hall.png")
     bpy.ops.render.render(write_still=True)
 
@@ -420,23 +420,23 @@ def render_previews(out_dir):
             o.hide_render = True
     scene.render.resolution_x = 1200
     scene.render.resolution_y = 600
-    cam.data.clip_start = 124.6
-    aim(cam, (0.0, -360.0, 0.0), (0.0, 0.0, 0.0), 'ORTHO', ortho_scale=162.0)
+    cam.data.clip_start = 133.8
+    aim(cam, (0.0, -430.0, 53.0), (0.0, 0.0, 53.0), 'ORTHO', ortho_scale=300.0)
     scene.render.filepath = os.path.join(out_dir, "front_ortho.png")
     bpy.ops.render.render(write_still=True)
 
-    cam.data.clip_start = 259.45
-    aim(cam, (400.0, 0.0, 0.0), (0.0, 0.0, 0.0), 'ORTHO', ortho_scale=274.0)
+    cam.data.clip_start = 324.45
+    aim(cam, (520.0, 0.0, 53.0), (0.0, 0.0, 53.0), 'ORTHO', ortho_scale=310.0)
     scene.render.filepath = os.path.join(out_dir, "side_ortho.png")
     bpy.ops.render.render(write_still=True)
 
     scene.render.resolution_x = 640
     scene.render.resolution_y = 1000
-    cam.data.clip_start = 234.22
-    cam.location = Vector((0.0, 0.0, 300.0))
+    cam.data.clip_start = 280.8
+    cam.location = Vector((0.0, 0.0, 460.0))
     cam.rotation_mode = 'XYZ'
     cam.rotation_euler = (0.0, 0.0, 0.0)
-    cam.data.ortho_scale = 505.0
+    cam.data.ortho_scale = 640.0
     scene.render.filepath = os.path.join(out_dir, "top_ortho.png")
     bpy.ops.render.render(write_still=True)
     cam.data.clip_start = 0.05
@@ -462,20 +462,24 @@ def render_previews(out_dir):
     scene.render.filepath = os.path.join(out_dir, "closeup_top_apron.png")
     bpy.ops.render.render(write_still=True)
 
-    aim(cam, (72.0, -58.0, 20.0), (-20.0, 70.0, 14.0), 'PERSP', fov=62.0)
+    aim(cam, (96.0, -170.0, 30.0), (-10.0, 120.0, 88.0), 'PERSP', fov=66.0)
     scene.render.filepath = os.path.join(out_dir, "closeup_hall.png")
     bpy.ops.render.render(write_still=True)
 
-    aim(cam, (68.0, -70.0, 10.0), (138.0, 20.0, 22.0), 'PERSP', fov=60.0)
+    aim(cam, (86.0, -110.0, 34.0), (194.0, 40.0, 92.0), 'PERSP', fov=62.0)
     scene.render.filepath = os.path.join(out_dir, "closeup_wall.png")
     bpy.ops.render.render(write_still=True)
 
-    aim(cam, (0.0, 150.0, 0.0), (0.0, 236.0, 6.0), 'PERSP', fov=60.0)
+    aim(cam, (0.0, 170.0, 14.0), (0.0, 296.0, 54.0), 'PERSP', fov=62.0)
     scene.render.filepath = os.path.join(out_dir, "closeup_door.png")
     bpy.ops.render.render(write_still=True)
 
-    aim(cam, (12.0, -15.0, 10.0), (-15.0, 70.0, 52.0), 'PERSP', fov=60.0)
+    aim(cam, (16.0, -30.0, 26.0), (0.0, 20.0, 150.0), 'PERSP', fov=66.0)
     scene.render.filepath = os.path.join(out_dir, "closeup_ceiling.png")
+    bpy.ops.render.render(write_still=True)
+
+    aim(cam, (10.0, -16.0, 10.0), (0.0, 0.0, 176.0), 'PERSP', fov=68.0)
+    scene.render.filepath = os.path.join(out_dir, "closeup_oculus.png")
     bpy.ops.render.render(write_still=True)
     print("previews rendered to %s" % out_dir)
 
@@ -531,15 +535,18 @@ def write_notes(out_dir, parts_count, misses, mod_stats, info, lo, hi,
         "| berth platform module | unchanged geometry / coordinates | inside core zone |",
         "| berth pedestal | top z = -7.02..-7.08 (below -7) | inside core zone |",
         "| berthed ship clearance | clamp arms / umbilicals at |x| >= 10.45 | outside core zone |",
-        "| apron ring / ramps / towers | x >= 19.9, |y| >= 31.85 or z <= -7 | outside core zone |",
-        "| apron top frame | z = 21.6..25.9, towers at |x| >= 28.9, |y| >= 44 | outside core zone |",
+        "| apron ring / ramps / props | x >= 19.9, |y| >= 31.85 or z <= -7 | outside core zone |",
         "",
         "## Coordinates (Blender: X right, Y ship bow, Z up)\n",
-        "- outer shell bbox x = +/-144, y = +/-240, z = -72..+72 (closed thick shell)",
+        "- outer shell bbox x = +/-%.0f, y = +/-%.0f, z = %.0f..+%.0f (closed thick shell)" % (
+            dm.X_OUT, -dm.Y_REAR, dm.Z_BASE, dm.Z_TOP),
+        "- interior clear height = %.2f (deck top %.2f to ceiling underside %.2f)" % (
+            dm.Z_CEIL - dm.Z_FLOOR, dm.Z_FLOOR, dm.Z_CEIL),
         "- deck top z = %.2f, floor slab underside z = %.2f" % (dm.Z_FLOOR, dm.Z_BASE),
         "- ceiling underside z = %.2f, roof slab top z = %.2f, roof ridges z = %.2f" % (
             dm.Z_CEIL, dm.Z_ROOF, dm.Z_TOP),
-        "- interior walls x = +/-%.2f, wall thickness 3.0" % dm.X_IN,
+        "- interior walls x = +/-%.2f, wall thickness %.1f" % (
+            dm.X_IN, dm.X_OUT - dm.X_IN),
         "- rear wall y = %.1f..%.1f (behind default camera)" % (
             dm.Y_REAR, dm.Y_REAR_IN),
         "- giant hangar door bulkhead y = %.1f..%.1f, opening x = +/-%.2f, z = -16.8..%.1f" % (
@@ -548,12 +555,25 @@ def write_notes(out_dir, parts_count, misses, mod_stats, info, lo, hi,
         "- apron ring: outer x = +/-34.0, y = +/-55.6; inner cutout x = +/-20.15, y = +/-32.3",
         "- apron tiers: outer base top z = -10.2 / -10.24, inner step top z = -8.4 / -8.44",
         "- apron ramps: front/back y = 55.4..71.5 (x +/-8), side x = +/-34..47.5 (y +/-8), top -10.2 to -16.50",
-        "- apron towers: x = +/-31, y = +/-46, top z = 25.9; top frame beams z = 21.6..25.9",
         "- mooring arms at y = -22 / -8 / +8 / +22 both sides, jaws at |x| = 10.45..11.25",
         "- giant portal ribs at y = %s" % ", ".join("%.0f" % v for v in dm.RIBS),
-        "- wall catwalk levels top z = %.1f / %.1f / %.1f, y -235..235" % (
-            dm.CAT_A, dm.CAT_B, dm.CAT_C),
-        "- bridge cranes at y = %s (hooks z = 17.0 / 15.0 / 19.0 / 15.0)" % (
+        "- wall catwalk levels top z = %s, x_in = %s, y -295..295" % (
+            " / ".join("%.0f" % lv[0] for lv in dm.CATWALK_LEVELS),
+            " / ".join("%.0f" % lv[1] for lv in dm.CATWALK_LEVELS)),
+        "- oculus skylight: octagonal opening centered (0, 0), inner across-flats %.1f (circumradius %.1f), collar across-flats %.1f..%.1f, z %.1f..%.1f" % (
+            dm.OCULUS_AF, dm.af_r(dm.OCULUS_AF), dm.OCULUS_AF, dm.OCULUS_RIM_AF,
+            177.0, dm.Z_TOP),
+        "- oculus ring truss across-flats %.1f..%.1f z 165.0..176.6; walk ring across-flats %.1f..%.1f z 158.8..160.2; 8 radial ribs z 166.1..168.9 out to r 180/190/294" % (
+            dm.OCULUS_TRUSS_IN, dm.OCULUS_TRUSS_OUT, dm.OCULUS_WALK_IN,
+            dm.OCULUS_WALK_OUT),
+        "- hanging light rings over the berth (z, across-flats): %s" % ", ".join(
+            "%.0f/%.0f" % (z, af) for z, af in dm.HANG_RINGS),
+        "- wall holo screens: mid tier z 82..112 at y %s; upper tier z 122..146 at y %s (both sides, frame across x %.2f..%.2f)" % (
+            ", ".join("%.0f" % v for v in dm.SCREEN_MID_Y),
+            ", ".join("%.0f" % v for v in dm.SCREEN_UP_Y), 193.66, 196.06),
+        "- energy conduit towers: x = +/-163.5, y %s, base z -16.86..-8.6, shaft to z 152, halo ring across-flats 7..11 at z 104..109, mast to ceiling" % (
+            ", ".join("%.0f" % v for v in dm.TOWER_Y)),
+        "- bridge cranes at y = %s (hooks z = 102 / 98 / 104 / 96)" % (
             ", ".join("%.0f" % v for v in dm.CRANE_Y)),
         "- engine axes: (x, y, z)_engine = (x_blender, z_blender, -y_blender)",
         "",
@@ -572,55 +592,58 @@ def write_notes(out_dir, parts_count, misses, mod_stats, info, lo, hi,
         "Seven local lights + one ambient stay inside the 8-light budget.",
         "",
         "## Modules\n",
-        "- shell: thick closed floor slab (to z=-72), roof slab, 3-thick side walls, rear wall, four corner",
-        "  buttresses, roof ridges to z=+72 and exterior vent stacks; only the far giant doorway is open.",
-        "- apron: replaces the old core floor lane/markings inside x +/-34.3, y +/-56.5 with an integrated",
-        "  two-tier service ring around the unchanged berth platform (outer base top -10.2, inner step top -8.4),",
-        "  walkway plates, light strips, orange edge bands, perimeter railings with ramp gaps, table-wing struts and",
-        "  anchor shoes, fore/aft wing struts, outer face ribs, side ring pipe bundles with junction boxes, downpipes",
-        "  and deck conduits, front/back ring pipe loops, four wide ramps (front, back, left, right) with edge",
-        "  stripes and support piers, four corner towers (top z 25.9) tied by a perimeter portal frame with truss",
-        "  webs, gantry floodlights, winch/hook, cable drums, hoses clamped to the table wings, tank/cabinet/spare",
-        "  boxes/flatbed trolleys, trench covers, corner boundary marks, hazard diagonals, landing chevrons and",
-        "  approach guide lines.",
-        "- deck_outer: outer deck plate bands, lane guides, giant floor transport rails with ties, cross stop bars,",
-        "  central dashed line and lane lines to the giant door, threshold warning bars.",
+        "- shell: thick closed floor slab (to z=-84), roof slab with a real octagonal oculus hole (across-flats 50)",
+        "  over the berth, 4-thick side walls, rear wall, four corner buttresses, roof ridges to z=+190 and exterior",
+        "  vent stacks; only the far giant doorway and the oculus are open to the sky.",
+        "- apron: unchanged two-tier service ring around the berth platform (outer base top -10.2, inner step -8.4),",
+        "  walkways, light strips, orange edge bands, railings, struts, pipes, ramps, tank/cabinet/boxes/trolleys,",
+        "  trench covers, markings and approach guides (no overhead portal frame).",
+        "- deck_outer: outer deck plate bands out to the new walls, lane guides (4 lanes), giant floor transport",
+        "  rails with ties at 15 ribs, cross stop bars, central dashed line and lane lines to the door, zebra bars.",
         "- berth: unchanged platform module (stepped pedestal, table wings, fore/aft wings, 8 mooring arms,",
-        "  4 umbilical masts) with the same geometry and coordinates as the 72 x 120 x 36 version.",
-        "- walls: 12 full-height mega portal ribs per side (66 high) with plinths, brackets, double diagonal",
-        "  braces and orange markers; mega belts and 3-tier bay plates with stripes, warning bands, light strips",
-        "  and vents; three levels of high maintenance catwalks with railings, posts and brackets; three stair",
-        "  flights per side; giant wall pipe bundles, wall duct and clamps; three deep auxiliary berth alcoves",
-        "  per side with drydock support arms; three elevated observation galleries per side.",
-        "- bridges: four elevated transfer bridges (two per side at y=-140 and y=130) linking the wall catwalk",
-        "  level A to the yard apron, with railings, posts and support pylons.",
-        "- ceiling: 12 transverse mega trusses, longitudinal girders with hangers, crane rails on 12 hangers per",
-        "  side, four heavy bridge cranes with trolleys, drums, cables and hooked claw blocks, twin giant vent",
-        "  ducts with collars, four-pipe bundles with clamps, two rows of floodlights per side and six floodlight",
-        "  towers on the yard apron.",
-        "- front: giant hangar bulkhead at y=236.5..240 with a real 72 x 46.8 open doorway (sky visible), chamfered",
-        "  frame, header strip and warning tabs, door track, two retracted giant door leaves with ribs, panels",
-        "  and diagonal hazard stripes, upper sign and conduits, threshold apron and exterior pylons.",
-        "- rear: closed aft wall behind the default camera with four buttresses, lockers, giant hatch, pipe bundle,",
-        "  duct and warning strip.",
+        "  4 umbilical masts) with the same geometry and coordinates as before.",
+        "- walls: 15 full-height mega portal ribs per side (to z 180.3) with plinths, brackets, double diagonal",
+        "  braces in the tier gaps and three accent markers; 7-tier bay plates (low/mid/up/t4/t5/t6/t7) with",
+        "  stripes, warning bands, light strips and vents; 5 catwalk levels (z 4/40/78/116/152) with railings,",
+        "  posts and brackets; 5 stair flights per side; 4-pipe bundles low (z 45..49) and high (z 158..162),",
+        "  wall duct (z 55..61) with collars; 3 expanded berth alcoves per side with drydock support arms;",
+        "  4 observation galleries per side; 6 mid + 5 upper wall holo-screens per side (LIGHT face, PANEL housing",
+        "  and mullions, ACCENT corner tabs); 4 energy conduit towers per side at x +/-163.5 (base, octagonal",
+        "  shaft to z 152, light bands, core spine, cap, mast to ceiling, halo emitter ring at z 104..109).",
+        "- bridges: four elevated transfer bridges (two per side at y=-140 and y=130) extended to the new catwalk",
+        "  level A at x 170.8, with railings, posts and support pylons at x 48/100/150.",
+        "- ceiling: 15 transverse mega trusses split around the oculus opening, 3 longitudinal girders per side with",
+        "  hangers, crane rails with hangers, four heavy bridge cranes (girder z 118..126.5) with trolleys, drums,",
+        "  cables and hooked claws, vent ducts at x 86..96 with 10 collars per side, 4-pipe bundles at x 112..120,",
+        "  3 floodlight rows per side and six enlarged floodlight towers (head z 57) on the yard apron; oculus",
+        "  collar through the roof, concentric ring truss, ring catwalk with rail/posts, 8 radial ribs with hangers,",
+        "  8 inner flood pods; 4 tiers of hanging light rings (HULL frame + LIGHT lip + accent nodes + pods) at",
+        "  z 70/84/100/116 suspended by 4 cables per tier.",
+        "- front: giant hangar bulkhead y=296.5..300 with a real 88 x 66.8 open doorway (sky visible), chamfered",
+        "  frame, header strip/tabs/band, door track, two retracted giant door leaves (to x 175) with ribs, panels",
+        "  and diagonal hazard stripes, upper mega ribs/belts, large backlit sign, octagonal vent grille, threshold",
+        "  apron and pylons.",
+        "- rear: closed aft wall behind the default camera with six buttresses, lockers, upper cabinets, giant",
+        "  hatch, two octagonal vent fans, low+high pipe bundles, ducts and warning strip.",
         "- yard: stacked cargo containers, giant horizontal utility tanks on saddles, large machinery modules,",
         "  drydock cradles and cable reels along the outer floor lanes.",
         "",
         "## Preview\n",
-        "- `engine_ingame.png` -- engine default camera (6.5, -25.5, 4.2) -> origin, fov 45, 16:9, with corvette",
-        "- `wide_hall.png` -- pulled-back high wide view, blender (25, -80, 28) -> origin, fov 55, with corvette",
+        "- `engine_ingame.png` -- engine default camera (blender 6.5, -25.5, 4.2; matches game orbit 27 / yaw 0.25 / pitch 0.16) -> origin, fov 45, 16:9, with corvette",
+        "- `wide_hall.png` -- pulled-back high wide view, blender (70, -210, 86) -> (0, 0, 80), fov 64, with corvette",
         "- `engine_ingame_clear.png` -- default camera view without the corvette",
         "- `front_ortho.png` -- cutaway orthographic view along +Y (1200x600)",
         "- `side_ortho.png` -- cutaway orthographic view from +X (1200x600)",
         "- `top_ortho.png` -- cutaway orthographic view from +Z (640x1000)",
         "- `closeup_berth.png` -- unchanged berth platform, table wings and mooring arms",
-        "- `closeup_platform.png` -- 3/4 side-front close-up: platform + apron ring + corner tower + rails",
+        "- `closeup_platform.png` -- 3/4 side-front close-up: platform + apron ring + rails",
         "- `closeup_apron.png` -- apron ring edge, side ramp, railing, pipes and deck conduits",
         "- `closeup_top_apron.png` -- raised view down onto ring pipes, ramps, markings and platform",
-        "- `closeup_hall.png` -- mega hall interior from the outer lane toward the far dome and door",
-        "- `closeup_wall.png` -- portal ribs, three catwalk levels, wall pipes, containers and alcoves",
-        "- `closeup_door.png` -- giant hangar door opening, frame and parked leaves",
-        "- `closeup_ceiling.png` -- roof trusses, heavy bridge crane, ducts and pipe bundles",
+        "- `closeup_hall.png` -- tall hall interior from the outer lane toward the far door and screens",
+        "- `closeup_wall.png` -- portal ribs, catwalks, wall screens, pipes, towers and alcoves",
+        "- `closeup_door.png` -- giant hangar door opening, frame, bulkhead sign and parked leaves",
+        "- `closeup_ceiling.png` -- ceiling trusses, bridge crane, hanging rings and oculus",
+        "- `closeup_oculus.png` -- upward view from the berth to the oculus skylight and hanging rings",
         "",
     ]
     if misses:

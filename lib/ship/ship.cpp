@@ -490,6 +490,10 @@ void ship::draw_death(const camera_3d& cam, int window_height) const {
     }
 }
 
+bool ship::hull_half_extents(Vector3& half_extents) const {
+    return hull_ && hull_->hull_half_extents(half_extents);
+}
+
 bool ship::blocks_line(const Vector3& from, const Vector3& to) const {
     if (destroyed()) {
         return false;
