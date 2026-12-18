@@ -21,6 +21,7 @@ private:
 
     // settings
     Vector3 velocity_ = { 0.0f, 0.0f, 0.0f };
+    Vector3 relativity_velocity_ = { 0.0f, 0.0f, 0.0f };
     Vector3 view_direction_ = { 0.0f, 0.0f, -1.0f };
     float warp_factor_ = 0.0f;
     Vector2 bubble_center_ = { 0.5f, 0.5f };
@@ -32,8 +33,14 @@ private:
     float exposure_ = 1.0f;
 
 public:
-    void set_velocity(Vector3 velocity) { velocity_ = velocity; }
+    void set_velocity(Vector3 velocity) {
+        velocity_ = velocity;
+        relativity_velocity_ = velocity;
+    }
+    void set_visual_velocity(Vector3 velocity) { velocity_ = velocity; }
+    void set_relativity_velocity(Vector3 velocity) { relativity_velocity_ = velocity; }
     const auto& get_velocity() const { return velocity_; }
+    const auto& get_relativity_velocity() const { return relativity_velocity_; }
     void set_bubble_center(Vector2 center) { bubble_center_ = center; }
     void set_bubble_radius(float bubble_radius) { bubble_radius_ = bubble_radius; }
     void set_bubble_world(Vector3 center, float radius) {

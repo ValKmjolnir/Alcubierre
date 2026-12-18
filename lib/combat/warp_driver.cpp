@@ -132,9 +132,10 @@ warp_driver::event warp_driver::update(float dt, ship& player,
         const float attack = warp_timing::smooth01(elapsed / warp_timing::kAccelSeconds);
         const float envelope = attack
             * (kWarpArrivalResidual + (1.0f - kWarpArrivalResidual) * speed);
+        const Vector3 forward = ship_forward(player);
         warp.set_warp_factor(kWarpPeakFactor * envelope);
-        warp.set_velocity(Vector3Scale(
-            ship_forward(player), kWarpPeakBeta * envelope));
+        warp.set_visual_velocity(Vector3Scale(forward, kWarpPeakBeta * envelope));
+        warp.set_relativity_velocity(Vector3Scale(forward, kWarpPeakBeta * speed));
         player.set_position(Vector3Add(
             start_position_,
             Vector3Scale(
@@ -157,9 +158,10 @@ warp_driver::event warp_driver::update(float dt, ship& player,
     const float s = warp_timing::smooth01(fade_t);
     warp.set_warp_factor(
         kWarpPeakFactor * kWarpArrivalResidual * (1.0f - s));
-    warp.set_velocity(Vector3Scale(
+    warp.set_visual_velocity(Vector3Scale(
         ship_forward(player),
         kWarpPeakBeta * kWarpArrivalResidual * (1.0f - s)));
+    warp.set_relativity_velocity(Vector3 { 0.0f, 0.0f, 0.0f });
 
     if (fade_t < 1.0f) {
         return event::none;
@@ -177,9 +179,10 @@ void warp_driver::begin_arrival(ship& player, warp_renderer& warp) {
     stage_ = stage::arriving;
     stage_time_ = 0.0f;
     warp.set_warp_factor(kWarpPeakFactor * kWarpArrivalResidual);
-    warp.set_velocity(Vector3Scale(
+    warp.set_visual_velocity(Vector3Scale(
         ship_forward(player),
         kWarpPeakBeta * kWarpArrivalResidual));
+    warp.set_relativity_velocity(Vector3 { 0.0f, 0.0f, 0.0f });
 }
 
 float warp_driver::spool_acceleration() const {

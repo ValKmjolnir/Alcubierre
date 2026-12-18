@@ -123,7 +123,7 @@ void game_window::begin_scene_pass() {
         Vector3 bubble_world_center { 0.0f, 0.0f, 0.0f };
         float bubble_world_radius = 0.0f;
         if (warp_pass_ != nullptr) {
-            lorentz_velocity = warp_pass_->get_velocity();
+            lorentz_velocity = warp_pass_->get_relativity_velocity();
             bubble_world_center = warp_pass_->get_bubble_world_center();
             bubble_world_radius = warp_pass_->get_bubble_world_radius();
         }
