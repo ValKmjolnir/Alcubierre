@@ -310,9 +310,10 @@ void game::build_settings_menu() {
 
     const ui_metrics& m = ui_metrics_current();
     const float s = m.menu_scale;
-    const int label_x = ui_scaled(40, s, 16);
-    const int control_x = ui_scaled(180, s, 96);
-    const int control_width = ui_scaled(200, s, 120);
+    int panel_width = int(window_.width() * 0.31f);
+    if (panel_width < m.menu_min_width) {
+        panel_width = m.menu_min_width;
+    }
     const int row_height = ui_scaled(20, s, 16);
     const int row_font = ui_scaled(18, s, 12);
     const int row_step = ui_scaled(25, s, 16);
@@ -321,10 +322,23 @@ void game::build_settings_menu() {
     const int button_width = ui_scaled(240, s, 150);
     const int button_height = ui_scaled(30, s, 22);
     const int row_label_width = ui_scaled(130, s, 80);
+    const int control_width = ui_scaled(200, s, 120);
+    const int label_gap = ui_scaled(12, s, 6);
+    const int content_left =
+        (panel_width - (row_label_width + label_gap + control_width)) / 2;
+    const int label_x = content_left > 0 ? content_left : 0;
+    const int control_x = label_x + row_label_width + label_gap;
+    const int button_x = (panel_width - button_width) / 2;
+    const int back_y = row_y + row_step * 5;
+    const int panel_height = back_y + ui_scaled(40, s, 26)
+        + button_height + ui_scaled(20, s, 10);
+    const char* header = "Press ESC to toggle menu";
+    const int header_x = (panel_width - MeasureText(header, row_font)) / 2;
 
     menu_.reset();
-    menu_.add_new_textbox(label_x, row_y, row_label_width, row_height,
-                          row_font, WHITE, "Press ESC to toggle menu");
+    menu_.set_panel_height(panel_height);
+    menu_.add_new_textbox(header_x, row_y, row_label_width, row_height,
+                          row_font, WHITE, header);
 
     menu_.add_new_textbox(label_x, row_y + row_step, row_label_width,
                           row_height, row_font, GRAY, "Debug hud");
@@ -353,12 +367,11 @@ void game::build_settings_menu() {
         &game_config::get_black_hole_quality,
         &game_config::set_black_hole_quality);
 
-    const int back_y = row_y + row_step * 5;
-    menu_.add_back_button(label_x, back_y, button_width, button_height,
+    menu_.add_back_button(button_x, back_y, button_width, button_height,
                           "back");
 
     menu_.add_new_button(
-        label_x, back_y + ui_scaled(40, s, 26),
+        button_x, back_y + ui_scaled(40, s, 26),
         button_width, button_height,
         button_operation::SET_TRUE,
         "exit game",
@@ -776,7 +789,7 @@ void game::update(float dt) {
         return;
     }
 
-    if (map_.visible()) {
+    if (map_.visible() || menu_.get_show_menu()) {
         simulation_accumulator_ = 0.0;
         return;
     }

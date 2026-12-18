@@ -80,6 +80,7 @@ void menu::check_mouse_press() {
 void menu::reset() {
     panel.clear_children();
     panel.cancel_input();
+    panel.move_to(0, 0);
 }
 
 void menu::draw(bool accept_input) {
@@ -92,7 +93,12 @@ void menu::draw(bool accept_input) {
     if (panel_width < m.menu_min_width) {
         panel_width = m.menu_min_width;
     }
-    panel.set_size(panel_width, window.height());
+    const int panel_height = panel_height_ < window.height()
+        ? panel_height_
+        : window.height();
+    panel.set_size(panel_width, panel_height);
+    panel.move_to((window.width() - panel_width) / 2,
+                  (window.height() - panel_height) / 2);
 
     if (accept_input) {
         check_mouse_press();

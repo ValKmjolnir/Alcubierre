@@ -9,6 +9,7 @@ class menu: public modal_layer {
 private:
     game_window& window;
     ui_window panel;
+    int panel_height_ = 228;
     bool show_menu_ = false;
 
 public:
@@ -58,6 +59,7 @@ public:
 
     void check_mouse_press();
     void reset();
+    void set_panel_height(int height) { panel_height_ = height; }
     void draw(bool accept_input = true);
     void set_show_menu(bool flag);
     bool get_show_menu() const { return show_menu_; }
