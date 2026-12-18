@@ -1009,7 +1009,6 @@ void game::start_undocking() {
     player_ship_->halt_navigation();
     player_ship_->clear_targets();
     player_ship_->set_yaw_deg(0.0f);
-    player_ship_->set_position(Vector3 { 0.0f, 0.0f, 0.0f });
     undocking_ = true;
     dock_phase_ = dock_phase::fade_out;
     dock_timer_ = 0.0f;
