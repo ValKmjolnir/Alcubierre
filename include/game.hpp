@@ -19,7 +19,7 @@
 #include "ui/station_panel.hpp"
 #include "ui/menu.hpp"
 #include "ui/debug_window.hpp"
-#include "ui/grid_toggle.hpp"
+#include "ui/side_bar.hpp"
 #include "ui/location_tag.hpp"
 #include "ui/modal_stack.hpp"
 #include "ui/mouse_cursor.hpp"
@@ -43,7 +43,7 @@ private:
     struct mouse_routing {
         bool camera_orbit = true;
         bool world_pick = true;
-        bool grid_button = true;
+        bool hud_buttons = true;
         bool anchor_menu = true;
         bool menu_input = true;
     };
@@ -60,7 +60,7 @@ private:
     debug_window debug_window_;
     start_screen start_screen_;
     ship_status status_;
-    grid_toggle grid_button_;
+    side_bar side_bar_;
     location_tag location_tag_;
     combat_broadcast broadcast_;
     target_marker marker_;
@@ -120,8 +120,6 @@ private:
 
     Vector2 press_position_ {};
     bool pick_armed_ = false;
-    bool grid_press_armed_ = false;
-    bool list_press_armed_ = false;
     double last_pick_time_ = -1.0;
     Vector2 last_pick_position_ {};
     int settings_layout_width_ = 0;
@@ -151,6 +149,8 @@ private:
     bool docking_active() const { return dock_phase_ != dock_phase::none; }
 
     void handle_input(float dt);
+    void toggle_star_map();
+    void toggle_photo_mode();
     void update(float dt);
     void simulate(float dt);
     void present(float dt);

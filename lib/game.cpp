@@ -405,14 +405,56 @@ game::mouse_routing game::route_mouse() const {
     const bool station_interior = active_scene_
         && active_scene_->id() == scene_id::station_interior;
 
+    const Vector2 mouse = GetMousePosition();
+    const bool over_sidebar = started_ && !photo_mode_ && !map_.visible()
+        && side_bar_.contains(int(mouse.x), int(mouse.y));
+
     mouse_routing routing;
     routing.menu_input = !modals_.settings_input_blocked() && !photo_mode_;
-    routing.camera_orbit = !pointer_blocked;
+    routing.camera_orbit = !pointer_blocked && !over_sidebar;
     routing.world_pick = !pointer_blocked && !warp_active && !photo_mode_
-        && !docking_active() && !station_interior;
-    routing.grid_button = routing.world_pick;
+        && !docking_active() && !station_interior && !over_sidebar;
     routing.anchor_menu = routing.world_pick;
+    routing.hud_buttons = !pointer_blocked && !warp_active && !photo_mode_
+        && !docking_active();
     return routing;
+}
+
+void game::toggle_star_map() {
+    if (map_.visible()) {
+        map_.close();
+        return;
+    }
+    if (!started_ || warp_.active() || docking_active()
+        || !active_scene_ || !player_ship_) {
+        return;
+    }
+    map_.open(active_scene_->collect_map_markers(),
+              player_ship_->position(),
+              active_scene_->system_name(),
+              active_scene_->site_name());
+    menu_.set_show_menu(false);
+    photo_mode_ = false;
+    anchor_menu_.close();
+    close_ship_menu();
+    station_menu_.close();
+    pick_armed_ = false;
+    side_bar_.cancel_input();
+}
+
+void game::toggle_photo_mode() {
+    if (!started_ || map_.visible() || menu_.get_show_menu()
+        || docking_active()) {
+        return;
+    }
+    photo_mode_ = !photo_mode_;
+    if (photo_mode_) {
+        anchor_menu_.close();
+        close_ship_menu();
+        station_menu_.close();
+        pick_armed_ = false;
+        side_bar_.cancel_input();
+    }
 }
 
 void game::handle_input(float dt) {
@@ -426,23 +468,7 @@ void game::handle_input(float dt) {
         }
     }
     if (IsKeyPressed(KEY_M)) {
-        if (map_.visible()) {
-            map_.close();
-        } else if (started_ && !warp_.active() && !docking_active()
-                   && active_scene_ && player_ship_) {
-            map_.open(active_scene_->collect_map_markers(),
-                      player_ship_->position(),
-                      active_scene_->system_name(),
-                      active_scene_->site_name());
-            menu_.set_show_menu(false);
-            photo_mode_ = false;
-            anchor_menu_.close();
-            close_ship_menu();
-            station_menu_.close();
-            pick_armed_ = false;
-            grid_press_armed_ = false;
-            list_press_armed_ = false;
-        }
+        toggle_star_map();
     }
     if (IsKeyPressed(KEY_F1)) {
         config.set_enable_debug_hud(!config.get_enable_debug_hud());
@@ -463,18 +489,7 @@ void game::handle_input(float dt) {
         config.set_enable_fxaa(!config.get_enable_fxaa());
     }
     if (IsKeyPressed(KEY_P)) {
-        if (started_ && !map_.visible() && !menu_.get_show_menu()
-            && !docking_active()) {
-            photo_mode_ = !photo_mode_;
-            if (photo_mode_) {
-                anchor_menu_.close();
-                close_ship_menu();
-                station_menu_.close();
-                pick_armed_ = false;
-                grid_press_armed_ = false;
-                list_press_armed_ = false;
-            }
-        }
+        toggle_photo_mode();
     }
 
     const bool station_interior = active_scene_
@@ -489,8 +504,13 @@ void game::handle_input(float dt) {
                             station_interior ? nullptr : player_ship_);
 
     if (map_.visible()) {
+        side_bar_.cancel_input();
         map_.update_input(window_.width(), window_.height());
         return;
+    }
+
+    if (!started_ || photo_mode_ || docking_active()) {
+        side_bar_.cancel_input();
     }
 
     if (!started_) {
@@ -513,6 +533,29 @@ void game::handle_input(float dt) {
         }
     } else {
         const mouse_routing routing = route_mouse();
+        switch (side_bar_.update(routing.hud_buttons)) {
+        case side_bar_action::map:
+            toggle_star_map();
+            break;
+        case side_bar_action::grid:
+            if (!station_interior) {
+                config.set_enable_grid_draw(!config.get_enable_grid_draw());
+            }
+            break;
+        case side_bar_action::targets:
+            if (!station_interior) {
+                config.set_enable_target_list(!config.get_enable_target_list());
+            }
+            break;
+        case side_bar_action::photo:
+            toggle_photo_mode();
+            break;
+        case side_bar_action::menu:
+            menu_.set_show_menu(true);
+            break;
+        case side_bar_action::none:
+            break;
+        }
 
         if (IsMouseButtonPressed(MOUSE_RIGHT_BUTTON) && !modals_.right_click()) {
             const Vector2 mouse = GetMousePosition();
@@ -560,14 +603,7 @@ void game::handle_input(float dt) {
             press_position_ = GetMousePosition();
             const int mouse_x = int(press_position_.x);
             const int mouse_y = int(press_position_.y);
-            const bool over_grid = grid_button_.contains(status_.bounds(), mouse_x, mouse_y);
-            const bool over_list = target_list_.contains_toggle(
-                status_.bounds(), mouse_x, mouse_y);
-            grid_press_armed_ = over_grid && routing.grid_button;
-            list_press_armed_ = over_list && routing.grid_button;
             pick_armed_ = routing.world_pick
-                && !over_grid
-                && !over_list
                 && !status_.contains(mouse_x, mouse_y)
                 && !target_status_.contains(mouse_x, mouse_y);
 
@@ -589,23 +625,9 @@ void game::handle_input(float dt) {
         }
         if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
             const Vector2 release_position = GetMousePosition();
-            if (grid_press_armed_
-                && grid_button_.contains(status_.bounds(),
-                                         int(release_position.x),
-                                         int(release_position.y))) {
-                config.set_enable_grid_draw(!config.get_enable_grid_draw());
-            }
-            if (list_press_armed_
-                && target_list_.contains_toggle(status_.bounds(),
-                                                int(release_position.x),
-                                                int(release_position.y))) {
-                config.set_enable_target_list(!config.get_enable_target_list());
-            }
             if (pick_armed_ && Vector2Distance(press_position_, release_position) < 4.0f) {
                 select_target_at_mouse();
             }
-            grid_press_armed_ = false;
-            list_press_armed_ = false;
             pick_armed_ = false;
         }
 
@@ -1335,6 +1357,13 @@ void game::render() {
         return;
     }
 
+    const bool docked_interior = active_scene_
+        && active_scene_->id() == scene_id::station_interior;
+    side_bar_.draw(game_config::singleton().get_enable_grid_draw(),
+                   !docked_interior,
+                   game_config::singleton().get_enable_target_list(),
+                   !docked_interior, menu_.get_show_menu());
+
     location_tag_.draw(active_scene_->region_name(),
                        active_scene_->system_name(),
                        active_scene_->site_name());
@@ -1361,9 +1390,6 @@ void game::render() {
                 weapon_rack_.draw(*player_ship_, status_.bounds(),
                                   target_status_.bounds());
             }
-            grid_button_.draw(status_.bounds());
-            target_list_.draw_toggle(status_.bounds());
-
             if (target_ship_ && player_ship_) {
                 const float distance_km = units_to_km(Vector3Distance(
                     player_ship_->position(), target_ship_->aim_point()));

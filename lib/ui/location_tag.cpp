@@ -4,6 +4,8 @@
 
 #include <cstdio>
 
+#include "ui/side_bar.hpp"
+
 namespace {
 
 constexpr int kX = 24;
@@ -33,13 +35,14 @@ void location_tag::draw(const char* region, const char* system,
     char sector[64];
     snprintf(sector, sizeof(sector), "%s GRID", grid ? grid : "");
 
-    draw_shadowed(region, kX, kY, kRegionSize, kMuted);
-    draw_shadowed(system, kX, kSystemY, kSystemSize, kText);
-    draw_shadowed(sector, kX, kSectorY, kSectorSize, kAccent);
+    const int x = left();
+    draw_shadowed(region, x, kY, kRegionSize, kMuted);
+    draw_shadowed(system, x, kSystemY, kSystemSize, kText);
+    draw_shadowed(sector, x, kSectorY, kSectorSize, kAccent);
 }
 
 int location_tag::left() {
-    return kX;
+    return side_bar::width() + kX;
 }
 
 int location_tag::bottom() {

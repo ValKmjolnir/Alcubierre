@@ -1,5 +1,4 @@
 #include "ui/target_list.hpp"
-#include "ui/ui_metrics.hpp"
 
 #include <raymath.h>
 
@@ -12,7 +11,6 @@
 #include "ui/location_tag.hpp"
 #include "ui/relation_style.hpp"
 #include "ui/ship_glyph.hpp"
-#include "utils/game_config.hpp"
 #include "utils/units.hpp"
 
 namespace {
@@ -31,9 +29,6 @@ int visible_rows(int panel_height) {
     const int usable = panel_height - kRowsTop - 6;
     return usable > 0 ? usable / kRowHeight : 0;
 }
-
-constexpr float kToggleSize = 64.0f;
-constexpr float kToggleGap = 8.0f;
 
 const Color kText { 200, 210, 220, 255 };
 const Color kMuted { 130, 140, 152, 255 };
@@ -79,54 +74,6 @@ void target_list::set_visible(bool flag) {
     if (!flag) {
         pressed_ship_ = nullptr;
     }
-}
-
-Rectangle target_list::toggle_rect(const Rectangle& status_bounds) const {
-    const ui_metrics& m = ui_metrics_current();
-    const float size = float(ui_scaled(int(kToggleSize), m.hud_scale));
-    const float gap = float(ui_scaled(int(kToggleGap), m.hud_scale));
-    return {
-        status_bounds.x - gap - size - gap - size,
-        status_bounds.y,
-        size,
-        size
-    };
-}
-
-bool target_list::contains_toggle(const Rectangle& status_bounds, int x, int y) const {
-    return CheckCollisionPointRec(
-        Vector2 { float(x), float(y) }, toggle_rect(status_bounds));
-}
-
-void target_list::draw_toggle(const Rectangle& status_bounds) const {
-    const ui_metrics& m = ui_metrics_current();
-    const int title_font = ui_scaled(11, m.hud_scale, 9);
-    const int state_font = ui_scaled(14, m.hud_scale, 10);
-    const Rectangle rect = toggle_rect(status_bounds);
-    const bool enabled = game_config::singleton().get_enable_target_list();
-    const bool hovered = CheckCollisionPointRec(GetMousePosition(), rect);
-    const Color accent = enabled ? kAccent : Color { 110, 120, 132, 255 };
-
-    DrawRectangleRec(rect, hovered ? Color { 16, 22, 32, 230 } : Color { 10, 14, 20, 205 });
-    DrawRectangleLinesEx(rect, 1.0f,
-                         enabled ? Color { 0x00, 0xdd, 0xff, 180 } : Color { 0x00, 0xdd, 0xff, 60 });
-
-    const char* title = "TARGETS";
-    const char* state = enabled ? "ON" : "OFF";
-
-    const int title_width = MeasureText(title, title_font);
-    DrawText(title,
-             int(rect.x + (rect.width - title_width) * 0.5f),
-             int(rect.y + rect.height * 0.20f),
-             title_font,
-             accent);
-
-    const int state_width = MeasureText(state, state_font);
-    DrawText(state,
-             int(rect.x + (rect.width - state_width) * 0.5f),
-             int(rect.y + rect.height * 0.53f),
-             state_font,
-             accent);
 }
 
 int target_list::row_at(int x, int y) const {

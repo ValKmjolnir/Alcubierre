@@ -11,7 +11,7 @@ class ship;
 
 // Draggable "overview" window listing every lockable ship in the scene, sorted
 // by distance. Clicking a row hands the ship back to the game, which owns the
-// actual lock flow. Also draws its own 64x64 toggle tile next to the grid one.
+// actual lock flow.
 class target_list: public modal_layer {
 public:
     target_list();
@@ -24,10 +24,6 @@ public:
 
     bool visible() const override { return panel.get_visible(); }
     bool captures_pointer() const override { return captures_mouse(); }
-
-    Rectangle toggle_rect(const Rectangle& status_bounds) const;
-    bool contains_toggle(const Rectangle& status_bounds, int x, int y) const;
-    void draw_toggle(const Rectangle& status_bounds) const;
 
     // Refreshes rows and handles row clicks; returns the ship clicked this
     // frame (nullptr when nothing was selected).
