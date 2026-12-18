@@ -419,9 +419,27 @@ grid_def make_cygnus_relay() {
     station.model_length = kStationModelLength;
     def.objects.push_back(station);
 
+    const Vector3 planet_position = Vector3Add(
+        Vector3Add(station_position, Vector3Scale(forward, 7200.0f)),
+        Vector3Add(Vector3Scale(right, -4000.0f),
+                   Vector3 { 0.0f, -1960.0f, 0.0f }));
+    grid_object_spec planet = planet_object(
+        def.id, planet_position, 2400.0f, "assets/planets/saturn.png");
+    planet.atmosphere = Color { 208, 190, 162, 255 };
+    planet.sun_color = Color { 255, 224, 190, 255 };
+    planet.axial_tilt_degrees = 26.7f;
+    planet.ring_inner_radius = 1.24f;
+    planet.ring_outer_radius = 2.32f;
+    planet.ring_color = Color { 228, 210, 174, 255 };
+    planet.sun_direction = Vector3Normalize(
+        Vector3 { -0.30f, 0.60f, -0.74f });
+    def.objects.push_back(planet);
+
     link_cygnus_sites(def);
 
     def.markers.push_back(black_hole_marker(def.id));
+    def.markers.push_back(map_marker {
+        planet_position, "PLANET", map_marker_kind::planet, 0.0f });
     def.markers.push_back(map_marker {
         station_position, "RELAY", map_marker_kind::station, 0.0f });
     return def;

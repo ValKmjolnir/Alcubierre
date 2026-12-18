@@ -1,6 +1,7 @@
 #include "object/planet.hpp"
 
 #include <raymath.h>
+#include <rlgl.h>
 
 #include <cmath>
 
@@ -10,6 +11,7 @@ namespace {
 
 constexpr float kWarpRetreatDistanceFactor = 0.8f;
 constexpr float kWarpRetreatHideThreshold = 0.999f;
+constexpr int kRingSegments = 192;
 
 Vector3 to_unit_color(const Color& color) {
     return Vector3 {
@@ -17,6 +19,56 @@ Vector3 to_unit_color(const Color& color) {
         color.g / 255.0f,
         color.b / 255.0f
     };
+}
+
+Mesh make_ring_mesh(float inner_radius, float outer_radius) {
+    Mesh mesh {};
+    const int vertex_count = (kRingSegments + 1) * 2;
+    mesh.vertexCount = vertex_count;
+    mesh.triangleCount = kRingSegments * 2;
+    mesh.vertices = static_cast<float*>(
+        MemAlloc(sizeof(float) * 3 * vertex_count));
+    mesh.normals = static_cast<float*>(
+        MemAlloc(sizeof(float) * 3 * vertex_count));
+    mesh.texcoords = static_cast<float*>(
+        MemAlloc(sizeof(float) * 2 * vertex_count));
+    mesh.indices = static_cast<unsigned short*>(
+        MemAlloc(sizeof(unsigned short) * 6 * kRingSegments));
+
+    for (int i = 0; i <= kRingSegments; i++) {
+        const float angle = 2.0f * PI * float(i) / float(kRingSegments);
+        const float c = cosf(angle);
+        const float s = sinf(angle);
+        for (int ring = 0; ring < 2; ring++) {
+            const int vi = i * 2 + ring;
+            const float radius = ring == 0 ? inner_radius : outer_radius;
+            mesh.vertices[vi * 3 + 0] = c * radius;
+            mesh.vertices[vi * 3 + 1] = s * radius;
+            mesh.vertices[vi * 3 + 2] = 0.0f;
+            mesh.normals[vi * 3 + 0] = 0.0f;
+            mesh.normals[vi * 3 + 1] = 0.0f;
+            mesh.normals[vi * 3 + 2] = 1.0f;
+            mesh.texcoords[vi * 2 + 0] = float(ring);
+            mesh.texcoords[vi * 2 + 1] = float(i) / float(kRingSegments);
+        }
+    }
+
+    int index = 0;
+    for (int i = 0; i < kRingSegments; i++) {
+        const unsigned short a = static_cast<unsigned short>(i * 2);
+        const unsigned short b = static_cast<unsigned short>((i + 1) * 2);
+        const unsigned short c = static_cast<unsigned short>(i * 2 + 1);
+        const unsigned short d = static_cast<unsigned short>((i + 1) * 2 + 1);
+        mesh.indices[index++] = a;
+        mesh.indices[index++] = b;
+        mesh.indices[index++] = c;
+        mesh.indices[index++] = b;
+        mesh.indices[index++] = d;
+        mesh.indices[index++] = c;
+    }
+
+    UploadMesh(&mesh, false);
+    return mesh;
 }
 
 } // namespace
@@ -30,7 +82,10 @@ planet::planet(const Vector3& position, const Vector3& sun_direction, float radi
     , sun_color_(to_unit_color(style.sun_color))
     , rim_strength_(style.rim_strength)
     , day_seconds_(style.day_seconds)
-    , axial_tilt_degrees_(style.axial_tilt_degrees) {
+    , axial_tilt_degrees_(style.axial_tilt_degrees)
+    , ring_inner_radius_(style.ring_inner_radius)
+    , ring_outer_radius_(style.ring_outer_radius)
+    , ring_color_(to_unit_color(style.ring_color)) {
     if (style.atmosphere.a == 0) {
         atmosphere_color_ = Vector3Lerp(
             albedo_, Vector3 { 1.0f, 1.0f, 1.0f }, 0.55f);
@@ -72,9 +127,37 @@ planet::planet(const Vector3& position, const Vector3& sun_direction, float radi
     loc_ambient_ = GetShaderLocation(shader_, "ambient");
     loc_camera_position_ = GetShaderLocation(shader_, "cameraPosition");
     loc_rim_strength_ = GetShaderLocation(shader_, "rimStrength");
+
+    if (ring_inner_radius_ > 0.0f && ring_outer_radius_ > ring_inner_radius_) {
+        ring_mesh_ = make_ring_mesh(radius_ * ring_inner_radius_,
+                                    radius_ * ring_outer_radius_);
+        ring_mesh_ready_ = true;
+
+        auto ring_result = shader_manager::instance().load(
+            "planet.vs", "planet_ring.fs");
+        ring_shader_ = ring_result.shader;
+        ring_loaded_ = ring_result.success;
+        if (ring_loaded_) {
+            ring_material_ = {};
+            ring_material_.shader = ring_shader_;
+            ring_material_.maps = ring_maps_;
+
+            loc_ring_center_ = GetShaderLocation(ring_shader_, "planetCenter");
+            loc_ring_radius_ = GetShaderLocation(ring_shader_, "planetRadius");
+            loc_ring_inner_ = GetShaderLocation(ring_shader_, "ringInner");
+            loc_ring_outer_ = GetShaderLocation(ring_shader_, "ringOuter");
+            loc_ring_color_ = GetShaderLocation(ring_shader_, "ringColor");
+            loc_ring_sun_direction_ =
+                GetShaderLocation(ring_shader_, "sunDirection");
+            loc_ring_sun_color_ = GetShaderLocation(ring_shader_, "sunColor");
+        }
+    }
 }
 
 planet::~planet() {
+    if (ring_mesh_ready_) {
+        UnloadMesh(ring_mesh_);
+    }
     if (loaded_) {
         UnloadMesh(mesh_);
     }
@@ -161,4 +244,31 @@ void planet::draw(const camera_3d& cam, int window_height) const {
         transform, MatrixTranslate(position_.x, position_.y, position_.z));
 
     DrawMesh(mesh_, material_, transform);
+
+    if (ring_loaded_ && ring_mesh_ready_) {
+        Vector3 center = position_;
+        float planet_radius = radius_ * scale;
+        SetShaderValue(ring_shader_, loc_ring_center_, &center,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(ring_shader_, loc_ring_radius_, &planet_radius,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(ring_shader_, loc_ring_inner_, &ring_inner_radius_,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(ring_shader_, loc_ring_outer_, &ring_outer_radius_,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(ring_shader_, loc_ring_color_, &ring_color_,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(ring_shader_, loc_ring_sun_direction_, &sun_direction_,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(ring_shader_, loc_ring_sun_color_, &sun_color_,
+                       SHADER_UNIFORM_VEC3);
+
+        BeginBlendMode(BLEND_ALPHA);
+        rlDisableDepthMask();
+        rlDisableBackfaceCulling();
+        DrawMesh(ring_mesh_, ring_material_, transform);
+        rlEnableBackfaceCulling();
+        rlEnableDepthMask();
+        EndBlendMode();
+    }
 }

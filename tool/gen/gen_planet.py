@@ -55,6 +55,13 @@ GAS_PALETTES = {
         "band_light": (116, 158, 194),
         "band_bright": (158, 194, 220),
     },
+    "saturn": {
+        "pole": (146, 136, 118),
+        "band_dark": (156, 136, 106),
+        "band_mid": (198, 176, 138),
+        "band_light": (226, 208, 172),
+        "band_bright": (242, 230, 200),
+    },
 }
 
 

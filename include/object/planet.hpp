@@ -13,6 +13,9 @@ struct planet_style {
     float rim_strength = 0.8f;
     float day_seconds = 0.0f;
     float axial_tilt_degrees = 0.0f;
+    float ring_inner_radius = 0.0f;
+    float ring_outer_radius = 0.0f;
+    Color ring_color { 224, 204, 168, 255 };
 };
 
 class planet : public object {
@@ -41,6 +44,9 @@ private:
     float day_seconds_ = 0.0f;
     float spin_time_ = 0.0f;
     float axial_tilt_degrees_ = 0.0f;
+    float ring_inner_radius_ = 0.0f;
+    float ring_outer_radius_ = 0.0f;
+    Vector3 ring_color_ { 1.0f, 1.0f, 1.0f };
     float draw_scale_ = 1.0f;
     float preview_scale_ = 1.0f;
     Vector3 warp_retreat_origin_ {};
@@ -55,6 +61,11 @@ private:
     Material material_ {};
     MaterialMap maps_[8] {};
 
+    Mesh ring_mesh_ {};
+    Shader ring_shader_ {};
+    Material ring_material_ {};
+    MaterialMap ring_maps_[8] {};
+
     int loc_sun_direction_ = -1;
     int loc_sun_color_ = -1;
     int loc_albedo_ = -1;
@@ -63,5 +74,15 @@ private:
     int loc_camera_position_ = -1;
     int loc_rim_strength_ = -1;
 
+    int loc_ring_center_ = -1;
+    int loc_ring_radius_ = -1;
+    int loc_ring_inner_ = -1;
+    int loc_ring_outer_ = -1;
+    int loc_ring_color_ = -1;
+    int loc_ring_sun_direction_ = -1;
+    int loc_ring_sun_color_ = -1;
+
     bool loaded_ = false;
+    bool ring_mesh_ready_ = false;
+    bool ring_loaded_ = false;
 };

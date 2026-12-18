@@ -61,6 +61,9 @@ void grid_scene::build(mesh_renderer& renderer) {
             look.sun_color = spec.sun_color;
             look.day_seconds = spec.day_seconds;
             look.axial_tilt_degrees = spec.axial_tilt_degrees;
+            look.ring_inner_radius = spec.ring_inner_radius;
+            look.ring_outer_radius = spec.ring_outer_radius;
+            look.ring_color = spec.ring_color;
             objects_.add<planet>(
                 spec.position, spec.sun_direction, spec.radius, look);
             break;

@@ -36,6 +36,9 @@ struct grid_object_spec {
     float radius = 0.0f;
     float day_seconds = 0.0f;
     float axial_tilt_degrees = 0.0f;
+    float ring_inner_radius = 0.0f;
+    float ring_outer_radius = 0.0f;
+    Color ring_color { 224, 204, 168, 255 };
     Vector3 sun_direction {};
 
     // asteroid field
