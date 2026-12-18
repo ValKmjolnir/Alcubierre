@@ -119,6 +119,20 @@ bool game_window::set_resolution(int w, int h) {
 void game_window::begin_scene_pass() {
     if (lit_shader_loaded_) {
         lighting_system::instance().apply_to_shader(lit_shader_);
+        Vector3 lorentz_velocity { 0.0f, 0.0f, 0.0f };
+        Vector3 bubble_world_center { 0.0f, 0.0f, 0.0f };
+        float bubble_world_radius = 0.0f;
+        if (warp_pass_ != nullptr) {
+            lorentz_velocity = warp_pass_->get_velocity();
+            bubble_world_center = warp_pass_->get_bubble_world_center();
+            bubble_world_radius = warp_pass_->get_bubble_world_radius();
+        }
+        SetShaderValue(lit_shader_, loc_lorentz_velocity_, &lorentz_velocity,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(lit_shader_, loc_lorentz_bubble_center_, &bubble_world_center,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(lit_shader_, loc_lorentz_bubble_radius_, &bubble_world_radius,
+                       SHADER_UNIFORM_FLOAT);
         lit_lights_uploaded_ = true;
     }
 
@@ -231,6 +245,9 @@ void game_window::init_lit_shader() {
     loc_object_color_ = GetShaderLocation(lit_shader_, "objectColor");
     loc_spec_strength_ = GetShaderLocation(lit_shader_, "specStrength");
     loc_shininess_ = GetShaderLocation(lit_shader_, "shininess");
+    loc_lorentz_velocity_ = GetShaderLocation(lit_shader_, "lorentzVelocity");
+    loc_lorentz_bubble_center_ = GetShaderLocation(lit_shader_, "lorentzBubbleCenter");
+    loc_lorentz_bubble_radius_ = GetShaderLocation(lit_shader_, "lorentzBubbleRadius");
 
     // Create cube mesh (unit cube, will be scaled)
     cube_mesh_ = GenMeshCube(1.0f, 1.0f, 1.0f);

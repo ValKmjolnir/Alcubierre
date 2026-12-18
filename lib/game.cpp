@@ -974,6 +974,10 @@ void game::present(float dt) {
             warp.set_bubble_radius(0.01f);
             warp.set_wall_thickness(0.001f);
         }
+
+        warp.set_bubble_world(player_ship_->position(), world_radius);
+    } else {
+        warp.set_bubble_world(Vector3 { 0.0f, 0.0f, 0.0f }, 0.0f);
     }
 }
 

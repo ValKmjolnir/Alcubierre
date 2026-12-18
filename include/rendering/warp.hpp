@@ -25,6 +25,8 @@ private:
     float warp_factor_ = 0.0f;
     Vector2 bubble_center_ = { 0.5f, 0.5f };
     float bubble_radius_ = 0.5f;
+    Vector3 bubble_world_center_ = { 0.0f, 0.0f, 0.0f };
+    float bubble_world_radius_ = 0.0f;
     float wall_thickness_ = 0.1f;
     float fov_y_ = 45.0f;
     float exposure_ = 1.0f;
@@ -34,6 +36,12 @@ public:
     const auto& get_velocity() const { return velocity_; }
     void set_bubble_center(Vector2 center) { bubble_center_ = center; }
     void set_bubble_radius(float bubble_radius) { bubble_radius_ = bubble_radius; }
+    void set_bubble_world(Vector3 center, float radius) {
+        bubble_world_center_ = center;
+        bubble_world_radius_ = radius;
+    }
+    const auto& get_bubble_world_center() const { return bubble_world_center_; }
+    float get_bubble_world_radius() const { return bubble_world_radius_; }
     void set_wall_thickness(float wall_thickness) { wall_thickness_ = wall_thickness; }
     void set_fov_y(float fov_y) { fov_y_ = fov_y; }
     void set_exposure(float exposure) { exposure_ = exposure; }

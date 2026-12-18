@@ -36,6 +36,9 @@ private:
     int loc_object_color_;
     int loc_spec_strength_;
     int loc_shininess_;
+    int loc_lorentz_velocity_ = -1;
+    int loc_lorentz_bubble_center_ = -1;
+    int loc_lorentz_bubble_radius_ = -1;
 
     // Stand-in albedo for surfaces without a texture
     Texture2D white_texture_ {};
