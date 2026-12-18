@@ -934,8 +934,47 @@ void game::present(float dt) {
     combat_feed::singleton().update(dt);
 
     auto& warp = window_.get_warp_renderer();
-    warp.set_view_direction(camera_.forward());
+    const Vector3 cam_forward = camera_.forward();
+    warp.set_view_direction(cam_forward);
     warp.set_fov_y(camera_.fovy());
+
+    if (player_ship_) {
+        Vector3 half_extents {};
+        float world_radius = 12.0f;
+        if (player_ship_->hull_half_extents(half_extents)) {
+            const float max_extent = fmaxf(
+                half_extents.x, fmaxf(half_extents.y, half_extents.z));
+            world_radius = max_extent * 1.5f;
+        }
+
+        const Vector3 cam_position = camera_.position();
+        const Vector3 world_up { 0.0f, 1.0f, 0.0f };
+        const Vector3 cam_right =
+            Vector3Normalize(Vector3CrossProduct(cam_forward, world_up));
+        const Vector3 cam_up = Vector3CrossProduct(cam_right, cam_forward);
+        const Vector3 rel = Vector3Subtract(player_ship_->position(), cam_position);
+        const float depth = Vector3DotProduct(rel, cam_forward);
+
+        if (depth > 0.1f) {
+            const float aspect =
+                float(window_.width()) / float(window_.height());
+            const float focal =
+                0.5f / tanf(camera_.fovy() * 0.5f * DEG2RAD);
+            const float x = Vector3DotProduct(rel, cam_right);
+            const float y = Vector3DotProduct(rel, cam_up);
+            const float screen_radius = world_radius * focal / depth;
+            warp.set_bubble_center(Vector2 {
+                0.5f + (focal / aspect) * (x / depth),
+                0.5f - focal * (y / depth)
+            });
+            warp.set_bubble_radius(screen_radius);
+            warp.set_wall_thickness(screen_radius * (0.04f / 0.37f));
+        } else {
+            warp.set_bubble_center(Vector2 { 2.0f, 2.0f });
+            warp.set_bubble_radius(0.01f);
+            warp.set_wall_thickness(0.001f);
+        }
+    }
 }
 
 void game::update_target_lock() {

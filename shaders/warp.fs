@@ -1,7 +1,7 @@
 #version 330
 
 // Alcubierre Warp Drive - Gravitational Lensing and Bubble Wall Optics
-// The bubble wall is fixed at screen center (interior observer perspective).
+// The bubble wall follows the ship's projected screen position and size.
 // Velocity direction only affects Doppler shift and relativistic beaming.
 
 in vec2 fragTexCoord;
@@ -10,6 +10,7 @@ uniform sampler2D texture0;       // Input texture (bloomed scene)
 uniform vec3 velocity;            // Velocity direction; magnitude = beta = v/c
 uniform vec3 viewDirection;       // Camera forward direction (normalized)
 uniform float warpFactor;         // Warp factor (1.0 = stationary, >1 = superluminal)
+uniform vec2 bubbleCenter;        // Ship-projected bubble centre in screen UV
 uniform float bubbleRadius;       // Warp bubble radius (screen space, 0.3~0.8)
 uniform float wallThickness;      // Bubble wall thickness
 uniform float aspectRatio;        // Screen aspect ratio (width / height)
@@ -57,10 +58,9 @@ vec3 projectToScreen(vec3 worldDir, vec3 viewDir, float ar) {
 }
 
 // Bubble wall refraction — gravitational lensing distortion.
-// The bubble wall is fixed at screen center and does not follow velocity.
+// The bubble wall is centred on the ship's projected screen position.
 vec2 applyBubbleRefraction(vec2 uv, float warpF) {
-    vec2 center = vec2(0.5);
-    vec2 delta = correctAspect(uv - center, aspectRatio);
+    vec2 delta = correctAspect(uv - bubbleCenter, aspectRatio);
     float dist = length(delta);
 
     if (dist < 0.001) return uv;
@@ -137,9 +137,9 @@ vec3 bowWave(vec2 uv, vec3 velDir, vec3 viewDir, float warpF) {
     return vec3(0.3, 0.5, 0.9) * radialGlow * (warpF - 1.0) * 0.3;
 }
 
-// Bubble wall annular glow — fixed at screen center.
+// Bubble wall annular glow — follows the ship-projected bubble centre.
 float bubbleWallGlow(vec2 uv, float warpF) {
-    float dist = length(correctAspect(uv - 0.5, aspectRatio));
+    float dist = length(correctAspect(uv - bubbleCenter, aspectRatio));
     float wallInner = max(0.01, bubbleRadius - wallThickness);
     float wallOuter = min(0.99, bubbleRadius + wallThickness);
 
@@ -153,7 +153,7 @@ float bubbleWallGlow(vec2 uv, float warpF) {
 
 // Bubble interior — flat spacetime region.
 float bubbleInterior(vec2 uv) {
-    float dist = length(correctAspect(uv - 0.5, aspectRatio));
+    float dist = length(correctAspect(uv - bubbleCenter, aspectRatio));
     float interiorEdge = max(0.01, bubbleRadius - wallThickness - 0.03);
     return 1.0 - smoothstep(interiorEdge - 0.05, interiorEdge, dist);
 }

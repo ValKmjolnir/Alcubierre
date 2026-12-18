@@ -13,6 +13,7 @@ private:
     int loc_velocity_ = -1;
     int loc_view_direction_ = -1;
     int loc_warp_factor_ = -1;
+    int loc_bubble_center_ = -1;
     int loc_bubble_radius_ = -1;
     int loc_wall_thickness_ = -1;
     int loc_aspect_ratio_ = -1;
@@ -22,6 +23,7 @@ private:
     Vector3 velocity_ = { 0.0f, 0.0f, 0.0f };
     Vector3 view_direction_ = { 0.0f, 0.0f, -1.0f };
     float warp_factor_ = 0.0f;
+    Vector2 bubble_center_ = { 0.5f, 0.5f };
     float bubble_radius_ = 0.5f;
     float wall_thickness_ = 0.1f;
     float fov_y_ = 45.0f;
@@ -30,6 +32,7 @@ private:
 public:
     void set_velocity(Vector3 velocity) { velocity_ = velocity; }
     const auto& get_velocity() const { return velocity_; }
+    void set_bubble_center(Vector2 center) { bubble_center_ = center; }
     void set_bubble_radius(float bubble_radius) { bubble_radius_ = bubble_radius; }
     void set_wall_thickness(float wall_thickness) { wall_thickness_ = wall_thickness; }
     void set_fov_y(float fov_y) { fov_y_ = fov_y; }

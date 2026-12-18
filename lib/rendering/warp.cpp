@@ -21,6 +21,7 @@ void warp_renderer::load() {
     loc_velocity_ = GetShaderLocation(warp_shader_, "velocity");
     loc_view_direction_ = GetShaderLocation(warp_shader_, "viewDirection");
     loc_warp_factor_ = GetShaderLocation(warp_shader_, "warpFactor");
+    loc_bubble_center_ = GetShaderLocation(warp_shader_, "bubbleCenter");
     loc_bubble_radius_ = GetShaderLocation(warp_shader_, "bubbleRadius");
     loc_wall_thickness_ = GetShaderLocation(warp_shader_, "wallThickness");
     loc_aspect_ratio_ = GetShaderLocation(warp_shader_, "aspectRatio");
@@ -65,9 +66,11 @@ texture_handle& warp_renderer::apply(const RenderTexture2D& texture, int width, 
     float velocity_vec[3] = { velocity_.x, velocity_.y, velocity_.z };
     float view_dir_vec[3] = { view_direction_.x, view_direction_.y, view_direction_.z };
     float aspect = static_cast<float>(width) / static_cast<float>(height);
+    float bubble_center[2] = { bubble_center_.x, bubble_center_.y };
     SetShaderValue(warp_shader_, loc_velocity_, velocity_vec, SHADER_UNIFORM_VEC3);
     SetShaderValue(warp_shader_, loc_view_direction_, view_dir_vec, SHADER_UNIFORM_VEC3);
     SetShaderValue(warp_shader_, loc_warp_factor_, &warp_factor_, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(warp_shader_, loc_bubble_center_, bubble_center, SHADER_UNIFORM_VEC2);
     SetShaderValue(warp_shader_, loc_bubble_radius_, &bubble_radius_, SHADER_UNIFORM_FLOAT);
     SetShaderValue(warp_shader_, loc_wall_thickness_, &wall_thickness_, SHADER_UNIFORM_FLOAT);
     SetShaderValue(warp_shader_, loc_aspect_ratio_, &aspect, SHADER_UNIFORM_FLOAT);
