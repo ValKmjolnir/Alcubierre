@@ -8,6 +8,7 @@ struct ui_metrics {
     int start_button_height;
     int start_button_gap;
     int target_pin_top;
+    int broadcast_max_lines;
 };
 
 const ui_metrics& ui_metrics_current();

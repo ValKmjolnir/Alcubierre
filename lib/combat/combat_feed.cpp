@@ -8,7 +8,7 @@ namespace {
 
 constexpr float kMergeWindow = 0.6f;
 constexpr float kMergeMaxAge = 2.0f;
-constexpr int kMaxLines = 8;
+constexpr int kMaxLines = 6;
 
 int quality_rank(hit_quality quality) {
     switch (quality) {

@@ -10,6 +10,7 @@
 #include "combat/weapon_def.hpp"
 #include "ship/ship.hpp"
 #include "ui/relation_style.hpp"
+#include "ui/ui_metrics.hpp"
 
 namespace {
 
@@ -23,8 +24,8 @@ const char* ship_name(const ship* unit) {
     return unit ? unit->ship_class().name : "Unknown";
 }
 
-int text_width(const char* text) {
-    return MeasureText(text, kFontSize);
+int text_width(const char* text, int font_size) {
+    return MeasureText(text, font_size);
 }
 
 } // namespace
@@ -36,8 +37,17 @@ void combat_broadcast::draw(int window_width, int,
         return;
     }
 
-    int y = kTop;
-    for (const combat_line& line : feed.lines()) {
+    const ui_metrics& m = ui_metrics_current();
+    const int font_size = ui_scaled(kFontSize, m.hud_scale, 9);
+    const int line_height = ui_scaled(kLineHeight, m.hud_scale, 12);
+    const int top = ui_scaled(kTop, m.hud_scale, 12);
+    const std::vector<combat_line>& lines = feed.lines();
+    const size_t max_lines = static_cast<size_t>(m.broadcast_max_lines);
+    const size_t first = lines.size() > max_lines ? lines.size() - max_lines : 0;
+
+    int y = top;
+    for (size_t i = first; i < lines.size(); i++) {
+        const combat_line& line = lines[i];
         const char* weapon = line.weapon ? line.weapon->name : "Weapon";
         const bool incoming = line.victim == player;
 
@@ -66,10 +76,10 @@ void combat_broadcast::draw(int window_width, int,
         Color shadow = kShadow;
         shadow.a = static_cast<unsigned char>(shadow.a * fade);
 
-        const int x = (window_width - text_width(text)) / 2;
-        DrawText(text, x + 1, y + 1, kFontSize, shadow);
-        DrawText(text, x, y, kFontSize, color);
+        const int x = (window_width - text_width(text, font_size)) / 2;
+        DrawText(text, x + 1, y + 1, font_size, shadow);
+        DrawText(text, x, y, font_size, color);
 
-        y += kLineHeight;
+        y += line_height;
     }
 }
