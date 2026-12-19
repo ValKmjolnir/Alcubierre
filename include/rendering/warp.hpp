@@ -56,7 +56,6 @@ public:
     void set_view_direction(Vector3 direction) { view_direction_ = direction; }
     void set_warp_factor(float warp_factor);
     const auto get_warp_factor() const { return warp_factor_; }
-    void update_warp_factor(float dt);
 
 public:
     warp_renderer(const char* n, int w, int h): render_pass(n, w, h) {}

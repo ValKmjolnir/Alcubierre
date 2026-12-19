@@ -527,7 +527,7 @@ void game::toggle_photo_mode() {
     }
 }
 
-void game::handle_input(float dt) {
+void game::handle_input() {
     auto& config = game_config::singleton();
 
     if (return_to_title_pending_) {
@@ -795,43 +795,6 @@ void game::handle_input(float dt) {
                 && IsKeyPressed(KEY_SPACE)) {
                 player_ship_->order_stop();
             }
-        }
-    }
-
-    if (started_) {
-        auto& warp = window_.get_warp_renderer();
-
-        if (!warp_.active()) {
-            warp.update_warp_factor(dt);
-
-            // Velocity: beta (UP/DOWN), direction (LEFT/RIGHT)
-            Vector3 vel = warp.get_velocity();
-            float beta = Vector3Length(vel);
-            float dirX = 0.0f, dirZ = 1.0f;
-            if (beta > 0.001f) {
-                dirX = vel.x / beta;
-                dirZ = vel.z / beta;
-            }
-            float beta_step = 0.0025f * dt * 120.0f;
-            if (IsKeyDown(KEY_UP)) {
-                beta = fminf(beta + beta_step, 10.0f);
-            }
-            if (IsKeyDown(KEY_DOWN)) {
-                beta = fmaxf(beta - beta_step, 0.0f);
-            }
-            if (IsKeyDown(KEY_RIGHT) && beta > 0.001f) {
-                float angle = atan2f(dirX, dirZ) + 0.0025f * dt * 120.0f;
-                dirX = sinf(angle);
-                dirZ = cosf(angle);
-            }
-            if (IsKeyDown(KEY_LEFT) && beta > 0.001f) {
-                float angle = atan2f(dirX, dirZ) - 0.0025f * dt * 120.0f;
-                dirX = sinf(angle);
-                dirZ = cosf(angle);
-            }
-            vel.x = dirX * beta;
-            vel.z = dirZ * beta;
-            warp.set_velocity(vel);
         }
     }
 }
@@ -1584,7 +1547,7 @@ void game::run() {
         window_.begin_drawing();
 
         const float dt = fminf(GetFrameTime(), kMaxFrameTime);
-        handle_input(dt);
+        handle_input();
         update(dt);
         render();
 

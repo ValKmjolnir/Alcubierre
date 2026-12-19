@@ -158,7 +158,7 @@ private:
     void clamp_undock_camera();
     bool docking_active() const { return dock_phase_ != dock_phase::none; }
 
-    void handle_input(float dt);
+    void handle_input();
     void toggle_star_map();
     void toggle_photo_mode();
     void update(float dt);

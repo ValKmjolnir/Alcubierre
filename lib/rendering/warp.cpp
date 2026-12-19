@@ -38,22 +38,6 @@ void warp_renderer::set_warp_factor(float factor) {
     enabled = (warp_factor_ > 0.0f);
 }
 
-void warp_renderer::update_warp_factor(float dt) {
-    float warp_step = 0.01f * (7.0f - warp_factor_) * dt * 120.0f;
-
-    if (IsKeyDown(KEY_PAGE_UP)) {
-        warp_factor_ = fminf(warp_factor_ + warp_step, 6.0f);
-    }
-    if (IsKeyDown(KEY_PAGE_DOWN)) {
-        warp_factor_ = fmaxf(warp_factor_ - warp_step, 0.0f);
-    }
-    if (warp_factor_ == 0.0f) {
-        enabled = false;
-    } else {
-        enabled = true;
-    }
-}
-
 texture_handle& warp_renderer::apply(const RenderTexture2D& texture, int width, int height) {
     if (!ready()) {
         BeginTextureMode(output.get());

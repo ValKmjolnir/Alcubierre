@@ -1,7 +1,6 @@
 #include <cstdio>
 
 #include "ui/debug_window.hpp"
-#include "ui/text_wrap.hpp"
 #include "utils/game_config.hpp"
 #include "window.hpp"
 
@@ -26,11 +25,7 @@ debug_window::debug_window(game_window& window) :
     warp_ = &panel.add_new_textbox(12, 114, 350, 20, 16, WHITE, "");
     velocity_ = &panel.add_new_textbox(12, 136, 350, 20, 16, WHITE, "");
     camera_ = &panel.add_new_textbox(12, 158, 350, 20, 16, WHITE, "");
-    panel.add_new_textbox(
-        12, 180, 356, 20, 12, WHITE,
-        wrap_text("UP/DOWN = beta, LEFT/RIGHT = direction, PgUp/PgDn = warp, click = lock target",
-                  12, 356).c_str());
-    timings_ = &panel.add_new_textbox(12, 232, 356, 110, 12, WHITE, "");
+    timings_ = &panel.add_new_textbox(12, 180, 356, 168, 16, WHITE, "");
 
     panel.add_new_button(380 - 26, 3, 20, 20,
         button_operation::SET_FALSE,
