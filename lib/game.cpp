@@ -330,9 +330,11 @@ void game::build_settings_menu() {
     const int control_x = label_x + row_label_width + label_gap;
     const int button_x = (panel_width - button_width) / 2;
     const int back_y = row_y + row_step * 5;
-    const int panel_height = back_y + ui_scaled(40, s, 26)
+    const int button_gap = ui_scaled(40, s, 26);
+    const bool title_style = settings_context_ == settings_context::title;
+    const int button_count = title_style ? 1 : 3;
+    const int panel_height = back_y + button_gap * (button_count - 1)
         + button_height + ui_scaled(20, s, 10);
-    const bool title_style = settings_title_style_;
     const ui_theme theme = title_style ? ui_theme::title : ui_theme::game;
     const char* header = title_style ? "SETTINGS" : "Press ESC to toggle menu";
     const Color header_color = title_style ? ui_title_style::accent : WHITE;
@@ -379,23 +381,52 @@ void game::build_settings_menu() {
     menu_.add_back_button(button_x, back_y, button_width, button_height,
                           title_style ? "BACK" : "back");
 
-    menu_.add_new_button(
-        button_x, back_y + ui_scaled(40, s, 26),
-        button_width, button_height,
-        button_operation::SET_TRUE,
-        title_style ? "EXIT GAME" : "exit game",
-        &game_config::set_should_exit);
+    if (!title_style) {
+        menu_.add_action_button(
+            button_x, back_y + button_gap,
+            button_width, button_height,
+            "back to title",
+            [this] { return_to_title_pending_ = true; });
+
+        menu_.add_new_button(
+            button_x, back_y + button_gap * 2,
+            button_width, button_height,
+            button_operation::SET_TRUE,
+            "exit game",
+            &game_config::set_should_exit);
+    }
 
     settings_layout_width_ = window_.width();
     settings_layout_height_ = window_.height();
 }
 
-void game::open_settings(bool title_style) {
-    if (settings_title_style_ != title_style) {
-        settings_title_style_ = title_style;
+void game::open_settings(settings_context context) {
+    if (settings_context_ != context) {
+        settings_context_ = context;
         build_settings_menu();
     }
     menu_.set_show_menu(true);
+}
+
+void game::return_to_title() {
+    menu_.set_show_menu(false);
+    map_.close();
+    photo_mode_ = false;
+    anchor_menu_.close();
+    close_ship_menu();
+    station_menu_.close();
+    station_panel_.set_visible(false);
+    side_bar_.cancel_input();
+    pick_armed_ = false;
+    pending_scene_.reset();
+    pending_corridor_offset_ = {};
+    undocking_ = false;
+    dock_phase_ = dock_phase::none;
+    dock_timer_ = 0.0f;
+    transition_amount_ = 0.0f;
+    window_.get_transition_renderer().set_amount(0.0f);
+    enter_scene(make_scene(scene_id::fleet));
+    started_ = false;
 }
 
 void game::setup_ui() {
@@ -490,6 +521,11 @@ void game::toggle_photo_mode() {
 void game::handle_input(float dt) {
     auto& config = game_config::singleton();
 
+    if (return_to_title_pending_) {
+        return_to_title_pending_ = false;
+        return_to_title();
+    }
+
     if (IsKeyPressed(KEY_ESCAPE)) {
         if (photo_mode_) {
             photo_mode_ = false;
@@ -497,7 +533,8 @@ void game::handle_input(float dt) {
             if (menu_.get_show_menu()) {
                 menu_.set_show_menu(false);
             } else {
-                open_settings(!started_);
+                open_settings(started_ ? settings_context::in_game
+                                       : settings_context::title);
             }
         }
     }
@@ -554,7 +591,7 @@ void game::handle_input(float dt) {
                 started_ = true;
                 break;
             case start_action::settings:
-                open_settings(true);
+                open_settings(settings_context::title);
                 break;
             case start_action::quit:
                 config.set_should_exit(true);
@@ -585,7 +622,7 @@ void game::handle_input(float dt) {
             toggle_photo_mode();
             break;
         case side_bar_action::menu:
-            open_settings(false);
+            open_settings(settings_context::in_game);
             break;
         case side_bar_action::none:
             break;

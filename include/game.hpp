@@ -48,6 +48,11 @@ private:
         bool menu_input = true;
     };
 
+    enum class settings_context {
+        title,
+        in_game
+    };
+
     game_window window_;
     std::unique_ptr<game_scene> active_scene_;
     std::unique_ptr<game_scene> pending_scene_;
@@ -124,7 +129,8 @@ private:
     Vector2 last_pick_position_ {};
     int settings_layout_width_ = 0;
     int settings_layout_height_ = 0;
-    bool settings_title_style_ = false;
+    settings_context settings_context_ = settings_context::title;
+    bool return_to_title_pending_ = false;
 
 public:
     game();
@@ -139,7 +145,8 @@ private:
     void prepare_pending_scene(scene_id destination, const Vector3& destination_end);
     void setup_ui();
     void build_settings_menu();
-    void open_settings(bool title_style);
+    void open_settings(settings_context context);
+    void return_to_title();
     void setup_post_processing();
     void start_docking_request();
     void advance_docking(float dt);

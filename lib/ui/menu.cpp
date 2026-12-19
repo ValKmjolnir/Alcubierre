@@ -24,6 +24,17 @@ void menu::add_back_button(int x, int y, int width, int height, const char* text
     back.set_action([this] { set_show_menu(false); });
 }
 
+void menu::add_action_button(int x,
+                             int y,
+                             int width,
+                             int height,
+                             const char* text,
+                             std::function<void()> action) {
+    button& target = panel.add_new_button(
+        x, y, width, height, button_operation::NONE, text, nullptr);
+    target.set_action(std::move(action));
+}
+
 void menu::add_new_checkbox(int x,
                             int y,
                             int size,
