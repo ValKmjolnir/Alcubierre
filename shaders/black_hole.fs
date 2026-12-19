@@ -80,7 +80,8 @@ vec3 sky_color(vec3 dir, vec3 beam_dir) {
         ? velDir * ctStar + (perp / plen) * sqrt(max(0.0, 1.0 - ctStar * ctStar))
         : dir;
 
-    vec3 color = texture(skybox, sampleDir).rgb;
+    vec3 color = textureGrad(skybox, sampleDir,
+                             dFdx(sampleDir) * 0.5, dFdy(sampleDir) * 0.5).rgb;
 
     float beam_ct = dot(beam_dir, velDir);
     float beam_ct_star = clamp(

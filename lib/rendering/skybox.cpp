@@ -2,6 +2,7 @@
 #include <raymath.h>
 #include <rlgl.h>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 #include "rendering/skybox.hpp"
@@ -12,8 +13,17 @@ TextureCubemap skybox::shared_texture_ {};
 
 namespace {
 
-constexpr int kCubemapSize = 1024;
+constexpr int kCubemapSize = 2048;
 constexpr int kSplatSamples = 3;
+
+constexpr const char* kCubemapFaceFiles[6] = {
+    "assets/skybox/px.png",
+    "assets/skybox/nx.png",
+    "assets/skybox/py.png",
+    "assets/skybox/ny.png",
+    "assets/skybox/pz.png",
+    "assets/skybox/nz.png",
+};
 
 struct star_layer {
     float grid_scale;
@@ -202,6 +212,55 @@ void splat_star(unsigned char* pixels, const Vector3& star, float grid_scale, fl
     }
 }
 
+std::vector<unsigned char> build_cubemap_mip_chain(const unsigned char* base, int size, int levels) {
+    size_t total = 0;
+    for (int level = 0, dim = size; level < levels; level++, dim >>= 1) {
+        total += static_cast<size_t>(6) * dim * dim * 4;
+    }
+
+    std::vector<unsigned char> chain(total);
+    const size_t base_bytes = static_cast<size_t>(6) * size * size * 4;
+    memcpy(chain.data(), base, base_bytes);
+
+    size_t src_offset = 0;
+    size_t dst_offset = base_bytes;
+    int src_dim = size;
+    for (int level = 1; level < levels; level++) {
+        const int dst_dim = src_dim >> 1;
+        const size_t src_face_bytes = static_cast<size_t>(src_dim) * src_dim * 4;
+        const size_t dst_face_bytes = static_cast<size_t>(dst_dim) * dst_dim * 4;
+        for (int face = 0; face < 6; face++) {
+            const unsigned char* src = chain.data() + src_offset + face * src_face_bytes;
+            unsigned char* dst = chain.data() + dst_offset + face * dst_face_bytes;
+            for (int y = 0; y < dst_dim; y++) {
+                for (int x = 0; x < dst_dim; x++) {
+                    unsigned int sum[4] = { 0, 0, 0, 0 };
+                    for (int oy = 0; oy < 2; oy++) {
+                        for (int ox = 0; ox < 2; ox++) {
+                            const unsigned char* p =
+                                src + ((y * 2 + oy) * src_dim + (x * 2 + ox)) * 4;
+                            sum[0] += p[0];
+                            sum[1] += p[1];
+                            sum[2] += p[2];
+                            sum[3] += p[3];
+                        }
+                    }
+                    unsigned char* q = dst + (y * dst_dim + x) * 4;
+                    q[0] = static_cast<unsigned char>(sum[0] / 4);
+                    q[1] = static_cast<unsigned char>(sum[1] / 4);
+                    q[2] = static_cast<unsigned char>(sum[2] / 4);
+                    q[3] = static_cast<unsigned char>(sum[3] / 4);
+                }
+            }
+        }
+        src_offset = dst_offset;
+        src_dim = dst_dim;
+        dst_offset += static_cast<size_t>(6) * dst_dim * dst_dim * 4;
+    }
+
+    return chain;
+}
+
 }
 
 skybox::skybox() :
@@ -261,7 +320,10 @@ void skybox::load_shader() {
     material_.shader = shader_;
     shader_.locs[SHADER_LOC_MAP_CUBEMAP] = GetShaderLocation(shader_, "skybox");
 
-    build_cubemap();
+    if (!load_cubemap_from_assets()) {
+        TraceLog(LOG_DEBUG, "skybox: baked cubemap assets missing, generating procedurally");
+        build_cubemap();
+    }
 
     is_loaded_ = true;
 }
@@ -312,13 +374,69 @@ void skybox::build_cubemap() {
         }
     }
 
+    upload_cubemap(pixels.data(), kCubemapSize);
+}
+
+bool skybox::load_cubemap_from_assets() {
+    Image faces[6] {};
+    int size = 0;
+    bool ok = true;
+
+    for (int i = 0; i < 6; i++) {
+        faces[i] = LoadImage(kCubemapFaceFiles[i]);
+        if (faces[i].data == nullptr) {
+            ok = false;
+            break;
+        }
+        if (faces[i].width <= 0 || faces[i].width != faces[i].height
+            || (i > 0 && faces[i].width != size)) {
+            ok = false;
+            break;
+        }
+        if (i == 0) {
+            size = faces[i].width;
+        }
+        ImageFormat(&faces[i], PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    }
+
+    if (ok) {
+        const size_t face_bytes = static_cast<size_t>(size) * size * 4;
+        std::vector<unsigned char> pixels(face_bytes * 6);
+        for (int i = 0; i < 6; i++) {
+            memcpy(pixels.data() + face_bytes * i, faces[i].data, face_bytes);
+        }
+        upload_cubemap(pixels.data(), size);
+    }
+
+    for (int i = 0; i < 6; i++) {
+        if (faces[i].data != nullptr) {
+            UnloadImage(faces[i]);
+        }
+    }
+
+    return ok;
+}
+
+void skybox::upload_cubemap(const unsigned char* pixels, int size) {
     unload_cubemap();
 
-    cubemap_.id = rlLoadTextureCubemap(pixels.data(), kCubemapSize,
-                                       RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1);
-    cubemap_.width = kCubemapSize;
-    cubemap_.height = kCubemapSize;
-    cubemap_.mipmaps = 1;
+    int mip_count = 1;
+    for (int m = size; m > 1; m >>= 1) {
+        mip_count++;
+    }
+
+    std::vector<unsigned char> chain;
+    const unsigned char* upload = pixels;
+    if (mip_count > 1) {
+        chain = build_cubemap_mip_chain(pixels, size, mip_count);
+        upload = chain.data();
+    }
+
+    cubemap_.id = rlLoadTextureCubemap(upload, size,
+                                       RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, mip_count);
+    cubemap_.width = size;
+    cubemap_.height = size;
+    cubemap_.mipmaps = mip_count;
     cubemap_.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
 
     material_.maps[MATERIAL_MAP_CUBEMAP].texture = cubemap_;

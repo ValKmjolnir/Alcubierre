@@ -25,6 +25,8 @@ private:
     void init_mesh();
     void load_shader();
     void build_cubemap();
+    bool load_cubemap_from_assets();
+    void upload_cubemap(const unsigned char* pixels, int size);
     void unload_cubemap();
 
     Mesh mesh_;
