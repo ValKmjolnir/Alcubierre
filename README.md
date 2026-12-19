@@ -72,7 +72,7 @@ ctest --test-dir build_cmake_unix -R simulation --output-on-failure
 
 On headless Linux, run the tests under `xvfb-run -a` with
 `LIBGL_ALWAYS_SOFTWARE=1`. GitHub Actions builds all three platforms and runs
-the test suite on Linux and macOS.
+the test suite on Linux.
 
 ## Todo
 

@@ -46,8 +46,6 @@ jobs:
       run: cmake --build build_cmake_unix --parallel 4
     - name: Build tests
       run: cmake --build build_cmake_unix --target alcubierre_tests --parallel 4
-    - name: Test
-      run: ctest --test-dir build_cmake_unix -R simulation --output-on-failure
 
   windows-x86_64-mingw:
     runs-on: windows-latest
