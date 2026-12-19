@@ -16,6 +16,13 @@ void ui_window::set_visible(bool flag) {
     }
 }
 
+void ui_window::set_theme(ui_theme theme) {
+    theme_ = theme;
+    for (auto& child : children_) {
+        child->set_theme(theme);
+    }
+}
+
 Rectangle ui_window::title_rect() const {
     return { float(x_), float(y_), float(width_), float(kTitleHeight) };
 }
@@ -157,14 +164,20 @@ void ui_window::draw() {
         return;
     }
 
-    DrawRectangle(x_, y_, width_, height_, background_);
+    if (theme_ == ui_theme::title) {
+        const Rectangle rec { float(x_), float(y_), float(width_), float(height_) };
+        DrawRectangleRec(rec, ui_title_style::fill);
+        DrawRectangleLinesEx(rec, 1.0f, ui_title_style::border);
+    } else {
+        DrawRectangle(x_, y_, width_, height_, background_);
 
-    if (!title_.empty()) {
-        DrawRectangle(x_, y_, width_, kTitleHeight, Color { 0x00, 0xdd, 0xff, 110 });
-        DrawText(title_.c_str(), x_ + 8, y_ + 6, 16, WHITE);
+        if (!title_.empty()) {
+            DrawRectangle(x_, y_, width_, kTitleHeight, Color { 0x00, 0xdd, 0xff, 110 });
+            DrawText(title_.c_str(), x_ + 8, y_ + 6, 16, WHITE);
+        }
+
+        DrawRectangleLines(x_, y_, width_, height_, border_);
     }
-
-    DrawRectangleLines(x_, y_, width_, height_, border_);
 
     BeginScissorMode(x_ + 1, y_ + 1, width_ - 2, height_ - 2);
     for (auto& child : children_) {
@@ -188,6 +201,7 @@ button& ui_window::add_new_button(int x,
         text,
         cb
     ));
+    children_.back()->set_theme(theme_);
     return static_cast<button&>(*children_.back());
 }
 
@@ -198,6 +212,7 @@ checkbox& ui_window::add_new_checkbox(int x,
                                       config_set_funcptr cf) {
     children_.push_back(std::make_unique<checkbox>(
         x_ + x, y_ + y, size, Color { 0x00, 0xdd, 0xff, 200 }, gf, cf));
+    children_.back()->set_theme(theme_);
     return static_cast<checkbox&>(*children_.back());
 }
 
@@ -215,6 +230,7 @@ slider& ui_window::add_new_slider(int x,
         min_value, max_value,
         gf, cf
     ));
+    children_.back()->set_theme(theme_);
     return static_cast<slider&>(*children_.back());
 }
 
@@ -227,6 +243,7 @@ textbox& ui_window::add_new_textbox(int x,
                                     const char* text) {
     children_.push_back(std::make_unique<textbox>(
         x_ + x, y_ + y, width, height, fontsize, color, text));
+    children_.back()->set_theme(theme_);
     return static_cast<textbox&>(*children_.back());
 }
 
@@ -243,6 +260,7 @@ selector& ui_window::add_new_selector(int x,
         options, option_count,
         window
     ));
+    children_.back()->set_theme(theme_);
     return static_cast<selector&>(*children_.back());
 }
 
@@ -260,5 +278,6 @@ int_selector& ui_window::add_new_int_selector(int x,
         options, option_count,
         gf, cf
     ));
+    children_.back()->set_theme(theme_);
     return static_cast<int_selector&>(*children_.back());
 }

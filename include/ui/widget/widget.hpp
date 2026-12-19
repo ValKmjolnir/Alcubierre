@@ -1,11 +1,16 @@
 #pragma once
 
+#include "ui/ui_theme.hpp"
+
 class widget {
 protected:
     bool mouse_pressed = false;
+    ui_theme theme_ = ui_theme::game;
 
 public:
     virtual ~widget() = default;
+    void set_theme(ui_theme theme) { theme_ = theme; }
+    ui_theme get_theme() const { return theme_; }
     virtual bool is_hovered(int, int) const { return false; }
     // True for widgets whose drag owns the mouse until release, e.g. a slider
     // that keeps tracking the cursor after it leaves the track.

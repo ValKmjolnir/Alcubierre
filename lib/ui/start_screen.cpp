@@ -2,6 +2,7 @@
 
 #include "ui/start_screen.hpp"
 #include "ui/ui_metrics.hpp"
+#include "ui/ui_theme.hpp"
 #include "window.hpp"
 
 namespace {
@@ -88,7 +89,17 @@ start_action start_screen::update() {
     }
 }
 
-void start_screen::draw() const {
+int start_screen::content_top() const {
+    const int height = window_.height();
+    const int title_size = clamp_int(int(height * 0.09f), 36, 72);
+    const int title_y = int(height * 0.26f);
+    const int subtitle_size = clamp_int(int(height * 0.024f), 12, 20);
+    const int subtitle_y = title_y + title_size + 6;
+    const int divider_y = subtitle_y + subtitle_size + 14;
+    return divider_y + 13;
+}
+
+void start_screen::draw(bool settings_open) const {
     const int width = window_.width();
     const int height = window_.height();
 
@@ -124,33 +135,35 @@ void start_screen::draw() const {
     const int label_size = clamp_int(int(height * 0.0225f), 14, 20);
     const Vector2 mouse = GetMousePosition();
 
-    for (int i = 0; i < kButtonCount; i++) {
-        const Rectangle rect = button_rect(i);
-        const bool hovered = CheckCollisionPointRec(mouse, rect);
-        const bool pressed = (pressed_button_ == i);
+    if (!settings_open) {
+        for (int i = 0; i < kButtonCount; i++) {
+            const Rectangle rect = button_rect(i);
+            const bool hovered = CheckCollisionPointRec(mouse, rect);
+            const bool pressed = (pressed_button_ == i);
 
-        Color background { 10, 14, 20, 215 };
-        if (pressed) {
-            background = Color { 24, 32, 44, 235 };
-        } else if (hovered) {
-            background = Color { 16, 22, 32, 230 };
+            Color background = ui_title_style::fill;
+            if (pressed) {
+                background = ui_title_style::fill_pressed;
+            } else if (hovered) {
+                background = ui_title_style::fill_hover;
+            }
+
+            DrawRectangleRec(rect, background);
+            DrawRectangleLinesEx(rect, 1.0f,
+                                 (hovered || pressed)
+                                     ? ui_title_style::border_active
+                                     : ui_title_style::border);
+
+            const char* label = button_label(i);
+            const int label_width = MeasureText(label, label_size);
+            DrawText(label,
+                     int(rect.x + (rect.width - label_width) * 0.5f),
+                     int(rect.y + (rect.height - label_size) * 0.5f),
+                     label_size,
+                     (hovered || pressed) ? WHITE : ui_title_style::text);
         }
-
-        DrawRectangleRec(rect, background);
-        DrawRectangleLinesEx(rect, 1.0f,
-                             (hovered || pressed)
-                                 ? Color { 0x00, 0xdd, 0xff, 220 }
-                                 : Color { 0x00, 0xdd, 0xff, 90 });
-
-        const char* label = button_label(i);
-        const int label_width = MeasureText(label, label_size);
-        DrawText(label,
-                 int(rect.x + (rect.width - label_width) * 0.5f),
-                 int(rect.y + (rect.height - label_size) * 0.5f),
-                 label_size,
-                 (hovered || pressed) ? WHITE : Color { 200, 210, 220, 255 });
     }
 
-    draw_centered("LEFT CLICK TO SELECT", width, height - 26, 10,
-                  Color { 110, 120, 132, 255 });
+    draw_centered(settings_open ? "ESC TO GO BACK" : "LEFT CLICK TO SELECT",
+                  width, height - 26, 10, ui_title_style::text_dim);
 }

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "ui/ui_theme.hpp"
 #include "ui/widget/button.hpp"
 #include "ui/widget/checkbox.hpp"
 #include "ui/widget/int_selector.hpp"
@@ -28,6 +29,7 @@ private:
     int height_ = 0;
     Color background_ { 0, 0, 0, 150 };
     Color border_ { 0, 0, 0, 0 };
+    ui_theme theme_ = ui_theme::game;
     std::string title_;
     bool draggable_ = false;
     bool visible_ = true;
@@ -49,6 +51,7 @@ public:
     void set_title(const char* title);
     void set_draggable(bool flag) { draggable_ = flag; }
     void set_border(Color color) { border_ = color; }
+    void set_theme(ui_theme theme);
     void set_visible(bool flag);
     bool get_visible() const { return visible_; }
 

@@ -83,7 +83,7 @@ void menu::reset() {
     panel.move_to(0, 0);
 }
 
-void menu::draw(bool accept_input) {
+void menu::draw(bool accept_input, int top, int bottom) {
     if (!show_menu_) {
         return;
     }
@@ -96,9 +96,15 @@ void menu::draw(bool accept_input) {
     const int panel_height = panel_height_ < window.height()
         ? panel_height_
         : window.height();
+    int area_top = top > 0 ? top : 0;
+    int area_bottom = bottom > area_top ? bottom : window.height();
+    int area_height = area_bottom - area_top;
+    if (area_height < panel_height) {
+        area_height = panel_height;
+    }
     panel.set_size(panel_width, panel_height);
     panel.move_to((window.width() - panel_width) / 2,
-                  (window.height() - panel_height) / 2);
+                  area_top + (area_height - panel_height) / 2);
 
     if (accept_input) {
         check_mouse_press();

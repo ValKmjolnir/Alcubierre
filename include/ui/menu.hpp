@@ -59,8 +59,9 @@ public:
 
     void check_mouse_press();
     void reset();
+    void set_theme(ui_theme theme) { panel.set_theme(theme); }
     void set_panel_height(int height) { panel_height_ = height; }
-    void draw(bool accept_input = true);
+    void draw(bool accept_input = true, int top = 0, int bottom = -1);
     void set_show_menu(bool flag);
     bool get_show_menu() const { return show_menu_; }
 

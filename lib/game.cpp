@@ -332,35 +332,44 @@ void game::build_settings_menu() {
     const int back_y = row_y + row_step * 5;
     const int panel_height = back_y + ui_scaled(40, s, 26)
         + button_height + ui_scaled(20, s, 10);
-    const char* header = "Press ESC to toggle menu";
+    const bool title_style = settings_title_style_;
+    const ui_theme theme = title_style ? ui_theme::title : ui_theme::game;
+    const char* header = title_style ? "SETTINGS" : "Press ESC to toggle menu";
+    const Color header_color = title_style ? ui_title_style::accent : WHITE;
+    const Color label_color = title_style ? ui_title_style::text : GRAY;
     const int header_x = (panel_width - MeasureText(header, row_font)) / 2;
 
     menu_.reset();
+    menu_.set_theme(theme);
     menu_.set_panel_height(panel_height);
     menu_.add_new_textbox(header_x, row_y, row_label_width, row_height,
-                          row_font, WHITE, header);
+                          row_font, header_color, header);
 
     menu_.add_new_textbox(label_x, row_y + row_step, row_label_width,
-                          row_height, row_font, GRAY, "Debug hud");
+                          row_height, row_font, label_color,
+                          title_style ? "DEBUG HUD" : "Debug hud");
     menu_.add_new_checkbox(control_x, row_y + row_step, checkbox_size,
         &game_config::get_enable_debug_hud,
         &game_config::set_enable_debug_hud);
 
     menu_.add_new_textbox(label_x, row_y + row_step * 2, row_label_width,
-                          row_height, row_font, GRAY, "Max FPS");
+                          row_height, row_font, label_color,
+                          title_style ? "MAX FPS" : "Max FPS");
     menu_.add_new_slider(control_x, row_y + row_step * 2,
                          control_width, row_height, 10, 240,
         &game_config::get_max_fps,
         &game_config::set_max_fps);
 
     menu_.add_new_textbox(label_x, row_y + row_step * 3, row_label_width,
-                          row_height, row_font, GRAY, "Resolution");
+                          row_height, row_font, label_color,
+                          title_style ? "RESOLUTION" : "Resolution");
     menu_.add_new_selector(control_x, row_y + row_step * 3,
         control_width, row_height, resolutions,
         int(sizeof(resolutions) / sizeof(resolutions[0])));
 
     menu_.add_new_textbox(label_x, row_y + row_step * 4, row_label_width,
-                          row_height, row_font, GRAY, "Black hole");
+                          row_height, row_font, label_color,
+                          title_style ? "BLACK HOLE" : "Black hole");
     menu_.add_new_int_selector(control_x, row_y + row_step * 4,
         control_width, row_height, black_hole_levels,
         int(sizeof(black_hole_levels) / sizeof(black_hole_levels[0])),
@@ -368,17 +377,25 @@ void game::build_settings_menu() {
         &game_config::set_black_hole_quality);
 
     menu_.add_back_button(button_x, back_y, button_width, button_height,
-                          "back");
+                          title_style ? "BACK" : "back");
 
     menu_.add_new_button(
         button_x, back_y + ui_scaled(40, s, 26),
         button_width, button_height,
         button_operation::SET_TRUE,
-        "exit game",
+        title_style ? "EXIT GAME" : "exit game",
         &game_config::set_should_exit);
 
     settings_layout_width_ = window_.width();
     settings_layout_height_ = window_.height();
+}
+
+void game::open_settings(bool title_style) {
+    if (settings_title_style_ != title_style) {
+        settings_title_style_ = title_style;
+        build_settings_menu();
+    }
+    menu_.set_show_menu(true);
 }
 
 void game::setup_ui() {
@@ -477,7 +494,11 @@ void game::handle_input(float dt) {
         if (photo_mode_) {
             photo_mode_ = false;
         } else if (!modals_.escape()) {
-            menu_.set_show_menu(!menu_.get_show_menu());
+            if (menu_.get_show_menu()) {
+                menu_.set_show_menu(false);
+            } else {
+                open_settings(!started_);
+            }
         }
     }
     if (IsKeyPressed(KEY_M)) {
@@ -533,7 +554,7 @@ void game::handle_input(float dt) {
                 started_ = true;
                 break;
             case start_action::settings:
-                menu_.set_show_menu(true);
+                open_settings(true);
                 break;
             case start_action::quit:
                 config.set_should_exit(true);
@@ -564,7 +585,7 @@ void game::handle_input(float dt) {
             toggle_photo_mode();
             break;
         case side_bar_action::menu:
-            menu_.set_show_menu(true);
+            open_settings(false);
             break;
         case side_bar_action::none:
             break;
@@ -1351,8 +1372,8 @@ void game::render() {
         bloom_pass.set_streak_origin(Vector2 { -1.0f, -1.0f });
 
         window_.apply();
-        start_screen_.draw();
-        menu_.draw(true);
+        start_screen_.draw(menu_.get_show_menu());
+        menu_.draw(true, start_screen_.content_top(), window_.height() - 30);
         cursor_.draw();
         return;
     }

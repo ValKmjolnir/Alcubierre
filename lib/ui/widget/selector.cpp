@@ -79,6 +79,42 @@ void selector::draw_text_centered(const Rectangle& target,
 void selector::draw() {
     const int index = current_index();
 
+    if (theme_ == ui_theme::title) {
+        const Rectangle left = arrow_left();
+        const Rectangle right = arrow_right();
+        const Rectangle center = middle();
+        const bool left_enabled = index > 0;
+        const bool right_enabled = index >= 0 && index < option_count - 1;
+        const Vector2 mouse = GetMousePosition();
+
+        draw_title_box(left, left_enabled,
+                       left_enabled && CheckCollisionPointRec(mouse, left));
+        draw_title_box(right, right_enabled,
+                       right_enabled && CheckCollisionPointRec(mouse, right));
+        draw_title_box(center, true, false);
+
+        draw_text_centered(left, "<", 16,
+                           left_enabled ? ui_title_style::text
+                                        : ui_title_style::text_dim);
+        draw_text_centered(right, ">", 16,
+                           right_enabled ? ui_title_style::text
+                                         : ui_title_style::text_dim);
+
+        char actual[32];
+        const char* label = "n/a";
+        if (index >= 0) {
+            label = options[index].label;
+        } else if (window) {
+            snprintf(actual, sizeof(actual), "%dx%d",
+                     window->width(), window->height());
+            label = actual;
+        }
+        draw_text_centered(center, label, 16,
+                           index >= 0 ? ui_title_style::text
+                                      : ui_title_style::text_dim);
+        return;
+    }
+
     Color left_color = color;
     Color right_color = color;
     if (index <= 0) {

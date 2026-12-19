@@ -26,6 +26,7 @@ public:
     explicit start_screen(game_window& window);
 
     start_action update();
-    void draw() const;
+    void draw(bool settings_open = false) const;
+    int content_top() const;
     void cancel_input() { pressed_button_ = -1; }
 };
