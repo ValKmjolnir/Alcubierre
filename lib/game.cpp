@@ -197,7 +197,16 @@ void game::setup_scene() {
     ambient_.set_intensity(1.0f);
     lighting_system::instance().add(&ambient_);
 
-    enter_scene(make_scene(scene_id::fleet));
+    enter_initial_scene();
+}
+
+void game::enter_initial_scene() {
+    const grid_def& station = grid_def_for(scene_id::station);
+    dock_origin_scene_ = scene_id::station;
+    dock_origin_region_ = station.region;
+    dock_origin_system_ = station.system;
+    enter_scene(make_station_interior_scene(
+        station.ship_class, station.region, station.system));
 }
 
 void game::enter_scene(std::unique_ptr<game_scene> next) {
@@ -425,7 +434,7 @@ void game::return_to_title() {
     dock_timer_ = 0.0f;
     transition_amount_ = 0.0f;
     window_.get_transition_renderer().set_amount(0.0f);
-    enter_scene(make_scene(scene_id::fleet));
+    enter_initial_scene();
     started_ = false;
 }
 

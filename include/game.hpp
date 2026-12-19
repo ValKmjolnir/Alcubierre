@@ -140,6 +140,7 @@ public:
 private:
     mouse_routing route_mouse() const;
     void setup_scene();
+    void enter_initial_scene();
     void enter_scene(std::unique_ptr<game_scene> next);
     void adopt_scene(std::unique_ptr<game_scene> next);
     void prepare_pending_scene(scene_id destination, const Vector3& destination_end);
