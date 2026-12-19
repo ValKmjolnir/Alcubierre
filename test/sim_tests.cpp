@@ -2,6 +2,7 @@
 #include <raymath.h>
 
 #include "test_check.hpp"
+#include "test_suites.hpp"
 
 #include "combat/combat_feed.hpp"
 #include "combat/target_lock.hpp"
@@ -189,6 +190,11 @@ int main() {
         test_capacitor(*cls, renderer);
         test_weapon_cycle(*cls, renderer);
     }
+    run_scene_tests();
+    run_warp_tests();
+    run_combat_tests();
+    run_ui_tests();
+    run_core_tests();
 
     effect_visuals::unload();
     shader_manager::instance().unload_all();

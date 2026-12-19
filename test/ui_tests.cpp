@@ -1,0 +1,200 @@
+#include <raylib.h>
+
+#include <string>
+
+#include "test_check.hpp"
+
+#include "ui/modal_stack.hpp"
+#include "ui/text_wrap.hpp"
+#include "ui/ui_metrics.hpp"
+
+namespace {
+
+class fake_layer: public modal_layer {
+public:
+    bool vis = true;
+    bool capture = true;
+    bool blocks = false;
+    bool consume_escape = false;
+    bool consume_right_click = false;
+    int escape_calls = 0;
+    int right_click_calls = 0;
+
+    bool visible() const override { return vis; }
+    bool captures_pointer() const override { return capture; }
+    bool blocks_settings_input() const override { return blocks; }
+    bool on_escape() override {
+        escape_calls++;
+        return consume_escape;
+    }
+    bool on_right_click() override {
+        right_click_calls++;
+        return consume_right_click;
+    }
+};
+
+void test_modal_stack() {
+    {
+        modal_stack stack;
+        check(!stack.pointer_blocked(), "empty modal stack does not block pointer");
+        check(!stack.settings_input_blocked(),
+              "empty modal stack does not block settings input");
+        check(!stack.escape(), "empty modal stack does not consume escape");
+        check(!stack.right_click(),
+              "empty modal stack does not consume right click");
+    }
+
+    {
+        modal_stack stack;
+        fake_layer layer;
+        layer.capture = true;
+        layer.vis = false;
+        stack.add(layer);
+        check(!stack.pointer_blocked(),
+              "hidden layer does not block the pointer");
+
+        layer.vis = true;
+        check(stack.pointer_blocked(),
+              "visible pointer-capturing layer blocks the pointer");
+
+        layer.capture = false;
+        check(!stack.pointer_blocked(),
+              "visible layer without pointer capture does not block");
+
+        layer.blocks = true;
+        check(stack.settings_input_blocked(),
+              "visible blocking layer blocks settings input");
+        layer.vis = false;
+        check(!stack.settings_input_blocked(),
+              "hidden blocking layer does not block settings input");
+    }
+
+    {
+        modal_stack stack;
+        fake_layer bottom;
+        fake_layer top;
+        stack.add(bottom);
+        stack.add(top);
+
+        bottom.consume_escape = true;
+        top.consume_escape = true;
+        check(stack.escape(), "escape consumed by the top layer returns true");
+        check(top.escape_calls == 1 && bottom.escape_calls == 0,
+              "escape is delivered only to the top consuming layer");
+
+        top.consume_escape = false;
+        check(stack.escape(),
+              "escape falls through to a lower consuming layer");
+        check(top.escape_calls == 2 && bottom.escape_calls == 1,
+              "escape reaches the lower layer when the top declines");
+
+        bottom.consume_escape = false;
+        check(!stack.escape(), "escape returns false when no layer consumes it");
+        check(top.escape_calls == 3 && bottom.escape_calls == 2,
+              "every layer is asked when none consumes escape");
+
+        top.consume_right_click = true;
+        bottom.consume_right_click = true;
+        check(stack.right_click(), "right click consumed by the top layer");
+        check(top.right_click_calls == 1 && bottom.right_click_calls == 0,
+              "right click stops at the top consuming layer");
+
+        top.consume_right_click = false;
+        check(stack.right_click(),
+              "right click falls through to a lower consuming layer");
+        check(top.right_click_calls == 2 && bottom.right_click_calls == 1,
+              "right click reaches the lower layer when the top declines");
+    }
+}
+
+void test_text_wrap() {
+    const int font = 12;
+    check(wrap_text("alpha\nbeta", font, 1000) == "alpha\nbeta",
+          "text wrap preserves hard newlines");
+    check(wrap_text("", font, 100) == "", "text wrap preserves empty text");
+
+    const std::string long_word = "supercalifragilisticexpialidocious";
+    check(wrap_text(long_word, font, 20) == long_word,
+          "text wrap does not split a word longer than the width");
+
+    const std::string text = "alpha beta gamma delta epsilon";
+    const int width = MeasureText("alpha beta", font);
+    const std::string wrapped = wrap_text(text, font, width);
+    check(wrapped.find('\n') != std::string::npos,
+          "text wrap breaks a line wider than the limit");
+
+    std::string flattened;
+    bool lines_fit = true;
+    size_t start = 0;
+    while (start <= wrapped.size()) {
+        const size_t end = wrapped.find('\n', start);
+        const size_t length = end == std::string::npos
+            ? wrapped.size() - start
+            : end - start;
+        const std::string line = wrapped.substr(start, length);
+        if (!line.empty() && MeasureText(line.c_str(), font) > width
+            && line.find(' ') != std::string::npos) {
+            lines_fit = false;
+        }
+        if (!flattened.empty()) {
+            flattened += ' ';
+        }
+        flattened += line;
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    check(lines_fit, "wrapped lines fit the width unless they are one word");
+    check(flattened == text, "text wrap keeps every word in order");
+
+    const std::string orphan_text = "WWWWWWWWW BBB CCC";
+    const int orphan_width = MeasureText("WWWWWWWWW BBB", font);
+    const std::string orphan_wrapped = wrap_text(
+        orphan_text, font, orphan_width);
+    const size_t last_break = orphan_wrapped.rfind('\n');
+    check(last_break != std::string::npos,
+          "orphan reflow still wraps the paragraph");
+    const std::string last_line = last_break == std::string::npos
+        ? std::string()
+        : orphan_wrapped.substr(last_break + 1);
+    check(last_line.find(' ') != std::string::npos,
+          "text wrap reflows to avoid a single orphan word on the last line");
+}
+
+void test_ui_metrics() {
+    const ui_metrics& m = ui_metrics_current();
+    check_near(m.hud_scale, 0.68f, 1e-4f,
+               "hidden 320x180 window selects the compact profile");
+    check_near(m.menu_scale, 0.72f, 1e-4f,
+               "compact profile keeps its menu scale");
+    check(m.menu_min_width == 300,
+          "compact profile keeps its minimum menu width");
+    check(m.start_button_width == 220,
+          "compact profile keeps its start button width");
+    check(m.start_button_height == 30,
+          "compact profile keeps its start button height");
+    check(m.start_button_gap == 10,
+          "compact profile keeps its start button gap");
+    check(m.target_pin_top == 1,
+          "compact profile pins target cards to the top");
+    check(m.broadcast_max_lines == 4,
+          "compact profile limits broadcast lines");
+
+    check(ui_scaled(240, 1.0f) == 240,
+          "ui_scaled rounds base by scale");
+    check(ui_scaled(20, 0.68f) == 14,
+          "ui_scaled rounds to the nearest integer");
+    check(ui_scaled(1, 0.4f, 5) == 5,
+          "ui_scaled enforces the minimum");
+    check(ui_scaled(0, 1.0f) == 1,
+          "ui_scaled defaults to a minimum of one");
+}
+
+}
+
+void run_ui_tests() {
+    test_modal_stack();
+    test_text_wrap();
+    test_ui_metrics();
+}

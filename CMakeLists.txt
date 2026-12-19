@@ -147,6 +147,11 @@ list(REMOVE_ITEM TEST_SOURCES lib/main.cpp)
 add_library(alcubierre_test_support STATIC EXCLUDE_FROM_ALL test/test_check.cpp)
 add_executable(alcubierre_tests EXCLUDE_FROM_ALL
     test/sim_tests.cpp
+    test/scene_tests.cpp
+    test/warp_tests.cpp
+    test/combat_tests.cpp
+    test/ui_tests.cpp
+    test/core_tests.cpp
     ${TEST_SOURCES}
 )
 target_link_libraries(alcubierre_tests alcubierre_test_support)

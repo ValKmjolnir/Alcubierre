@@ -1,0 +1,749 @@
+#include <raylib.h>
+#include <raymath.h>
+
+#include <cmath>
+
+#include "test_check.hpp"
+
+#include "combat/combat_feed.hpp"
+#include "combat/weapon_def.hpp"
+#include "combat/weapon_mount.hpp"
+#include "rendering/mesh_renderer.hpp"
+#include "ship/ship.hpp"
+#include "ship/ship_class.hpp"
+
+namespace {
+
+constexpr float kStep = 1.0f / 60.0f;
+
+struct null_renderer: mesh_renderer {
+    void draw_lit_mesh(const Mesh&, const Matrix&, const lit_surface&) override {}
+};
+
+void run_steps(ship& unit, int steps) {
+    for (int i = 0; i < steps; i++) {
+        unit.update(kStep);
+    }
+}
+
+void test_damage_and_repair(const ship_class_def& cls,
+                            null_renderer& renderer) {
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        const ship_durability max = unit.max_health();
+        unit.take_damage(max.shield + 50.0f);
+        check_near(unit.health().shield, 0.0f, 0.01f,
+                   "shield absorbs damage first");
+        check_near(unit.health().armor, max.armor - 50.0f, 0.01f,
+                   "overflow damage spills into armor");
+        check_near(unit.health().structure, max.structure, 0.01f,
+                   "armor still covers the structure");
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        const ship_durability max = unit.max_health();
+        unit.take_damage(
+            max.shield + max.armor + max.structure - 100.0f);
+        check_near(unit.health().structure, 100.0f, 0.01f,
+                   "large damage leaves the remaining structure");
+        check(!unit.destroyed(), "ship survives with positive structure");
+        unit.take_damage(200.0f);
+        check(unit.destroyed(), "ship is destroyed when structure reaches zero");
+        check_near(unit.health().structure, 0.0f, 0.01f,
+                   "structure does not go below zero");
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        const ship_durability max = unit.max_health();
+        unit.take_damage(-50.0f);
+        check_near(unit.health().shield, max.shield, 0.01f,
+                   "negative damage is ignored");
+        check_near(unit.health().armor, max.armor, 0.01f,
+                   "negative damage leaves armor unchanged");
+        check_near(unit.health().structure, max.structure, 0.01f,
+                   "negative damage leaves structure unchanged");
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        const ship_durability max = unit.max_health();
+        unit.take_damage(max.shield + max.armor + 200.0f);
+        unit.repair_shield(10000.0f);
+        unit.repair_armor(10000.0f);
+        check_near(unit.health().shield, max.shield, 0.01f,
+                   "shield repair caps at the class maximum");
+        check_near(unit.health().armor, max.armor, 0.01f,
+                   "armor repair caps at the class maximum");
+    }
+}
+
+void test_shield_geometry(const ship_class_def& cls,
+                          null_renderer& renderer) {
+    ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    Vector3 half_extents {};
+    const bool has_extents = unit.hull_half_extents(half_extents);
+    check(has_extents, "corvette hull reports half extents");
+    if (!has_extents) {
+        return;
+    }
+
+    Vector3 hit {};
+    check(unit.shield_impact(
+              Vector3 { 0.0f, 0.0f, -100.0f },
+              Vector3 { 0.0f, 0.0f, 100.0f }, hit),
+          "ray through the ship hits the shield");
+    check(hit.z < 0.0f && hit.z > -100.0f,
+          "shield hit lands on the near face of the ellipsoid");
+
+    Vector3 reverse_hit {};
+    check(unit.shield_impact(
+              Vector3 { 0.0f, 0.0f, 100.0f },
+              Vector3 { 0.0f, 0.0f, -100.0f }, reverse_hit),
+          "ray from the opposite side also hits the shield");
+    check(reverse_hit.z > 0.0f,
+          "opposite-side hit lands on that side of the ellipsoid");
+
+    check(!unit.shield_impact(
+              Vector3 { 0.0f, 0.0f, -100.0f },
+              Vector3 { 0.0f, 0.0f, -200.0f }, hit),
+          "ray moving away from the ship misses the shield");
+    check(!unit.shield_impact(
+              Vector3 { 0.0f, half_extents.y * 2.0f, -100.0f },
+              Vector3 { 0.0f, half_extents.y * 2.0f, 100.0f }, hit),
+          "ray passing above the shield ellipsoid misses");
+    check(unit.shield_impact(
+              Vector3 { 0.0f, half_extents.y * 1.2f, -100.0f },
+              Vector3 { 0.0f, half_extents.y * 1.2f, 100.0f }, hit),
+          "ray inside the shield padding hits the ellipsoid");
+
+    unit.take_damage(unit.max_health().shield);
+    check(!unit.shield_impact(
+              Vector3 { 0.0f, 0.0f, -100.0f },
+              Vector3 { 0.0f, 0.0f, 100.0f }, hit),
+          "depleted shield no longer registers impacts");
+}
+
+void test_weapon_fitting_and_gating(const ship_class_def& cls,
+                                    null_renderer& renderer) {
+    const weapon_def* laser = find_weapon("pulse_laser_s");
+    const weapon_def* capital = find_weapon("beam_lance_c");
+    check(laser != nullptr, "pulse laser is in the catalog");
+    check(capital != nullptr, "beam lance is in the catalog");
+    if (!laser || !capital) {
+        return;
+    }
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        check(!owner.install_weapon(-1, *laser),
+              "weapon install rejects a negative slot");
+        check(!owner.install_weapon(owner.hardpoint_count(), *laser),
+              "weapon install rejects a slot past the hardpoint list");
+        check(!owner.install_weapon(0, *capital),
+              "capital weapon does not fit a small hardpoint");
+        check(owner.mount_at(0) == nullptr,
+              "failed install leaves the hardpoint empty");
+    }
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+        check(owner.install_weapon(0, *laser), "pulse laser fits slot zero");
+        weapon_mount* mount = owner.mount_at(0);
+        check(mount != nullptr, "mounted laser is reachable");
+        if (!mount) {
+            return;
+        }
+        owner.aim_at(target);
+        run_steps(owner, 30);
+        check(!owner.is_locked(&target),
+              "lock is still acquiring at half a second");
+        check(!mount->cycling(),
+              "weapon does not cycle before the lock completes");
+        check_near(target.health().shield, target.max_health().shield, 0.01f,
+                   "weapon deals no damage before the lock completes");
+        run_steps(owner, 40);
+        check(owner.is_locked(&target), "lock completes in flight");
+        check(target.health().shield < target.max_health().shield,
+              "weapon fires once the lock completes");
+    }
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target(renderer, cls, { 0.0f, 0.0f, -1200.0f }, 0.0f);
+        check(owner.install_weapon(0, *laser), "laser installs for range check");
+        owner.aim_at(target);
+        run_steps(owner, 120);
+        check(owner.is_locked(&target),
+              "out-of-range target still completes the lock");
+        check(!owner.mount_at(0)->cycling(),
+              "weapon does not cycle when the target is out of range");
+        check_near(target.health().shield, target.max_health().shield, 0.01f,
+                   "out-of-range target takes no damage");
+    }
+}
+
+void test_capacitor_gating(const ship_class_def& cls,
+                           null_renderer& renderer) {
+    const weapon_def* laser = find_weapon("pulse_laser_s");
+    if (!laser) {
+        return;
+    }
+    ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    ship target(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+    check(owner.install_weapon(0, *laser), "laser installs for capacitor check");
+    weapon_mount* mount = owner.mount_at(0);
+    if (!mount) {
+        return;
+    }
+    owner.aim_at(target);
+
+    bool unpowered_cycle_kept = false;
+    for (int i = 0; i < 60; i++) {
+        owner.update(kStep);
+        owner.consume_capacitor(owner.capacitor());
+        if (owner.is_locked(&target) && mount->cycling()
+            && target.health().shield == target.max_health().shield) {
+            unpowered_cycle_kept = true;
+        }
+    }
+    check(unpowered_cycle_kept,
+          "unpowered beam stays in its cycle while waiting for capacitor");
+    check_near(target.health().shield, target.max_health().shield, 0.01f,
+               "unpowered beam does not damage the target");
+
+    run_steps(owner, 40);
+    check(target.health().shield < target.max_health().shield,
+          "beam fires once the capacitor recharges");
+}
+
+void test_repair_modules(const ship_class_def& cls,
+                         null_renderer& renderer) {
+    const weapon_def* shield_restorer = find_weapon("shield_restorer_s");
+    const weapon_def* armor_repairer = find_weapon("armor_repairer_s");
+    check(shield_restorer != nullptr, "shield restorer is in the catalog");
+    check(armor_repairer != nullptr, "armor repairer is in the catalog");
+    if (!shield_restorer || !armor_repairer) {
+        return;
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        check(unit.install_weapon(0, *shield_restorer),
+              "shield restorer fits slot zero");
+        unit.take_damage(200.0f);
+        const float damaged = unit.health().shield;
+        unit.update(kStep);
+        check_near(unit.health().shield, damaged + shield_restorer->repair_amount,
+                   0.01f, "shield restorer repairs the shield layer");
+        check_near(unit.capacitor(),
+                   unit.capacitor_max() - shield_restorer->capacitor_cost,
+                   0.01f, "shield restorer spends its capacitor cost");
+        const float after_repair = unit.health().shield;
+        run_steps(unit, 10);
+        check_near(unit.health().shield, after_repair, 0.01f,
+                   "repair module waits for its cooldown");
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        check(unit.install_weapon(0, *shield_restorer),
+              "shield restorer fits an undamaged ship");
+        unit.update(kStep);
+        check_near(unit.health().shield, unit.max_health().shield, 0.01f,
+                   "undamaged ship is not repaired past its shield");
+        check_near(unit.capacitor(), unit.capacitor_max(), 0.01f,
+                   "undamaged ship does not spend capacitor on repair");
+        check(!unit.mount_at(0)->cycling(),
+              "repair module is idle when its layer is full");
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        check(unit.install_weapon(0, *armor_repairer),
+              "armor repairer fits slot zero");
+        unit.take_damage(unit.max_health().shield + 100.0f);
+        const float damaged = unit.health().armor;
+        unit.update(kStep);
+        check_near(unit.health().armor, damaged + armor_repairer->repair_amount,
+                   0.01f, "armor repairer repairs the armor layer");
+        check_near(unit.capacitor(),
+                   unit.capacitor_max() - armor_repairer->capacitor_cost,
+                   0.01f, "armor repairer spends its capacitor cost");
+    }
+}
+
+void test_overload_burnout(const ship_class_def& cls,
+                           null_renderer& renderer) {
+    const weapon_def* laser = find_weapon("pulse_laser_s");
+    if (!laser) {
+        return;
+    }
+    ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    ship target(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+    check(owner.install_weapon(0, *laser), "laser installs for overload test");
+    weapon_mount* mount = owner.mount_at(0);
+    if (!mount) {
+        return;
+    }
+    mount->toggle_overload();
+    check(mount->overloaded(), "overload toggles on while online");
+    owner.aim_at(target);
+
+    int steps = 0;
+    while (mount->online() && !mount->burned_out() && steps < 12000) {
+        owner.update(kStep);
+        target.repair_shield(10000.0f);
+        target.repair_armor(10000.0f);
+        steps++;
+    }
+    check(!mount->online(), "overload eventually burns the mount offline");
+    check_near(mount->heat(), 1.0f, 0.001f,
+               "burnout happens at full heat");
+    check_near(mount->integrity(), 0.75f, 0.001f,
+               "burnout removes one integrity step");
+    check(!mount->burned_out(),
+          "first burnout leaves the mount repairable");
+
+    mount->toggle_online();
+    check(!mount->online(),
+          "hot mount cannot restart above the heat threshold");
+    owner.clear_targets();
+    run_steps(owner, 500);
+    check(mount->heat() < 0.4f,
+          "idle mount cools below the restart threshold");
+    mount->toggle_online();
+    check(mount->online(), "cooled mount can go online again");
+}
+
+void test_weapon_catalog_contracts() {
+    const weapon_def* catalog = weapon_catalog();
+    const int count = weapon_catalog_size();
+    bool ids_valid = true;
+    bool projectile_contract = true;
+    bool beam_contract = true;
+    bool utility_contract = true;
+
+    for (int i = 0; i < count; i++) {
+        const weapon_def& weapon = catalog[i];
+        ids_valid = ids_valid
+            && weapon.id != nullptr && weapon.id[0] != '\0'
+            && weapon.name != nullptr && weapon.name[0] != '\0';
+        switch (weapon.delivery) {
+        case weapon_delivery::projectile:
+            projectile_contract = projectile_contract
+                && weapon.damage > 0.0f
+                && weapon.range > 0.0f
+                && weapon.cooldown > 0.0f
+                && weapon.projectile_speed > 0.0f
+                && weapon.projectile_radius > 0.0f
+                && weapon.projectile_lifetime > 0.0f
+                && weapon.projectile_lifetime * weapon.projectile_speed
+                    >= weapon.range - 1e-3f;
+            break;
+        case weapon_delivery::beam:
+            beam_contract = beam_contract
+                && weapon.damage > 0.0f
+                && weapon.range > 0.0f
+                && weapon.cooldown > 0.0f
+                && weapon.beam_width > 0.0f
+                && weapon.barrel_count > 0;
+            break;
+        case weapon_delivery::utility:
+            utility_contract = utility_contract
+                && weapon.range > 0.0f
+                && weapon.cooldown > 0.0f
+                && (weapon.repair == repair_layer::none
+                    || weapon.repair_amount > 0.0f);
+            break;
+        }
+    }
+
+    check(count > 0 && ids_valid,
+          "weapon catalog entries carry non-empty ids and names");
+    check(projectile_contract,
+          "projectile weapons cover their range before their shots expire");
+    check(beam_contract, "beam weapons declare valid beam and barrel fields");
+    check(utility_contract,
+          "utility weapons declare valid range, cooldown and repair fields");
+}
+
+void test_projectile_weapon(const ship_class_def& cls,
+                            null_renderer& renderer) {
+    const weapon_def* cannon = find_weapon("autocannon_s");
+    check(cannon != nullptr, "autocannon is in the catalog");
+    if (!cannon) {
+        return;
+    }
+
+    ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    ship target(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+    check(owner.install_weapon(0, *cannon),
+          "autocannon fits the first small hardpoint");
+    weapon_mount* mount = owner.mount_at(0);
+    check(mount != nullptr, "mounted autocannon is reachable");
+    if (!mount) {
+        return;
+    }
+    check(mount->def().delivery == weapon_delivery::projectile,
+          "autocannon uses projectile delivery");
+
+    owner.aim_at(target);
+    run_steps(owner, 30);
+    check(!mount->cycling(),
+          "projectile weapon does not cycle before the lock completes");
+    check_near(target.health().shield, target.max_health().shield, 0.01f,
+               "projectile deals no damage before the lock completes");
+
+    run_steps(owner, 150);
+    check(mount->cycling(),
+          "projectile weapon cycles while its target is engaged");
+    check(target.health().shield < target.max_health().shield,
+          "projectile fire reaches and damages the shield");
+    check_near(target.health().armor, target.max_health().armor, 0.01f,
+               "shield absorbs the projectile hit before armor");
+}
+
+void test_self_destruction_cleanup(const ship_class_def& cls,
+                                   null_renderer& renderer) {
+    ship hunter(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    ship target_a(renderer, cls, { 100.0f, 0.0f, -200.0f }, 0.0f);
+    ship target_b(renderer, cls, { -100.0f, 0.0f, -200.0f }, 0.0f);
+    hunter.aim_at(target_a);
+    hunter.aim_at(target_b);
+    check(hunter.lock_count() == 2 && hunter.current_target() == &target_b,
+          "ship holds locks and a current target before destruction");
+
+    const ship_durability max = hunter.max_health();
+    hunter.take_damage(max.shield + max.armor + max.structure + 10.0f);
+    check(hunter.destroyed(), "ship is destroyed by lethal damage");
+    const Vector3 resting = hunter.position();
+
+    hunter.update(kStep);
+    check(hunter.lock_count() == 0,
+          "destroyed ship clears all outgoing locks");
+    check(hunter.current_target() == nullptr,
+          "destroyed ship clears its current target");
+    check(hunter.destroyed(),
+          "destroyed ship remains destroyed after update");
+    for (int i = 0; i < 30; i++) {
+        hunter.update(kStep);
+    }
+    check(hunter.lock_count() == 0 && hunter.current_target() == nullptr,
+          "destroyed ship does not regain targets over time");
+    check(Vector3Distance(hunter.position(), resting) < 1e-4f,
+          "destroyed ship does not move under idle navigation");
+}
+
+void test_turret_arc_and_online_gating(const ship_class_def& cls,
+                                       null_renderer& renderer) {
+    const weapon_def* laser = find_weapon("pulse_laser_s");
+    if (!laser) {
+        return;
+    }
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target(renderer, cls, { 0.0f, 200.0f, 0.0f }, 0.0f);
+        check(owner.install_weapon(0, *laser),
+              "laser installs for pitch arc check");
+        weapon_mount* mount = owner.mount_at(0);
+        if (!mount) {
+            return;
+        }
+        owner.aim_at(target);
+        run_steps(owner, 90);
+        check(owner.is_locked(&target),
+              "overhead target lock still completes");
+        check(!mount->cycling(),
+              "weapon does not cycle when target is outside its pitch arc");
+        check_near(target.health().shield, target.max_health().shield, 0.01f,
+                   "out-of-arc target takes no damage");
+    }
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+        check(owner.install_weapon(0, *laser),
+              "laser installs for online toggle check");
+        weapon_mount* mount = owner.mount_at(0);
+        if (!mount) {
+            return;
+        }
+        owner.aim_at(target);
+        run_steps(owner, 90);
+        check(mount->cycling(),
+              "weapon cycles while engaged and online");
+        const float damaged_shield = target.health().shield;
+        check(damaged_shield < target.max_health().shield,
+              "online weapon damages the target");
+
+        mount->toggle_online();
+        check(!mount->online(), "toggle_online takes the mount offline");
+        check(!mount->overloaded(), "offline mount clears overload state");
+        mount->toggle_overload();
+        check(!mount->overloaded(),
+              "offline mount cannot enable overload");
+        owner.update(kStep);
+        check(!mount->cycling(), "offline mount stops cycling");
+        run_steps(owner, 120);
+        check_near(target.health().shield, damaged_shield, 0.01f,
+                   "offline mount deals no further damage");
+
+        mount->toggle_online();
+        check(mount->online(),
+              "toggle_online brings the mount back online");
+        run_steps(owner, 5);
+        check(target.health().shield < damaged_shield,
+              "restarted mount fires again once online");
+    }
+}
+
+void test_shield_bubble_lifecycle() {
+    {
+        shield_bubble bubble;
+        check(!bubble.active(), "shield bubble starts inactive");
+        bubble.update(1.0f);
+        check(!bubble.active(),
+              "unused shield bubble stays inactive after update");
+
+        bubble.hit(Vector3 { 1.0f, 0.0f, 0.0f },
+                   Vector3 { 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f);
+        check(bubble.active(), "shield bubble becomes active after a hit");
+        bubble.update(0.45f);
+        check(bubble.active(), "shield bubble is active at half its lifetime");
+        bubble.update(0.44f);
+        check(bubble.active(),
+              "shield bubble is active just under its lifetime");
+        bubble.update(0.02f);
+        check(!bubble.active(), "shield bubble expires after its lifetime");
+    }
+
+    {
+        shield_bubble bubble;
+        bubble.hit(Vector3 { 0.0f, 0.0f, 0.0f },
+                   Vector3 { 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f);
+        check(!bubble.active(), "hit at the shield center is ignored");
+
+        bubble.set_half_extents(Vector3 { 2.0f, 4.0f, 6.0f });
+        check_near(bubble.radii().x, 3.1f, 1e-3f,
+                   "shield padding scales the x radius");
+        check_near(bubble.radii().y, 6.2f, 1e-3f,
+                   "shield padding scales the y radius");
+        check_near(bubble.radii().z, 9.3f, 1e-3f,
+                   "shield padding scales the z radius");
+
+        bubble.set_half_extents(Vector3 { 0.0f, 0.0f, 0.0f });
+        check_near(bubble.radii().x, 0.5f, 1e-3f,
+                   "shield radius has a minimum on x");
+        check_near(bubble.radii().y, 0.5f, 1e-3f,
+                   "shield radius has a minimum on y");
+        check_near(bubble.radii().z, 0.5f, 1e-3f,
+                   "shield radius has a minimum on z");
+    }
+}
+
+void test_locks_yaw_and_align(const ship_class_def& cls,
+                              null_renderer& renderer) {
+    {
+        ship hunter(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target_a(renderer, cls, { 100.0f, 0.0f, -200.0f }, 0.0f);
+        ship target_b(renderer, cls, { -100.0f, 0.0f, -200.0f }, 0.0f);
+
+        hunter.aim_at(target_a);
+        check(hunter.lock_count() == 1,
+              "aiming at a ship creates one outgoing lock");
+        hunter.aim_at(target_a);
+        check(hunter.lock_count() == 1,
+              "aiming at the same ship does not duplicate the lock");
+        hunter.aim_at(target_b);
+        check(hunter.lock_count() == 2,
+              "a second ship adds another outgoing lock");
+        check(hunter.current_target() == &target_b,
+              "aiming switches the current target");
+
+        run_steps(hunter, 24);
+        check_near(hunter.lock_progress(&target_a), 0.5f, 0.02f,
+                   "first lock reaches half progress");
+        check_near(hunter.lock_progress(&target_b), 0.5f, 0.02f,
+                   "second lock acquires in parallel");
+        check(!hunter.is_locked(&target_a) && !hunter.is_locked(&target_b),
+              "locks are still open at half a second");
+        run_steps(hunter, 30);
+        check(hunter.is_locked(&target_a) && hunter.is_locked(&target_b),
+              "both locks complete after the acquire time");
+
+        hunter.aim_at(target_a);
+        const ship_durability max_a = target_a.max_health();
+        target_a.take_damage(
+            max_a.shield + max_a.armor + max_a.structure + 10.0f);
+        check(target_a.destroyed(), "target is destroyed by lethal damage");
+        hunter.update(kStep);
+        check(hunter.lock_count() == 1,
+              "destroyed target's lock is removed");
+        check(hunter.lock_target(0) == &target_b,
+              "remaining lock still points at the live target");
+        check(hunter.current_target() == nullptr,
+              "current target clears when its lock target dies");
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        unit.set_yaw_deg(190.0f);
+        check_near(unit.yaw_deg(), -170.0f, 1e-4f,
+                   "yaw wraps above 180 degrees");
+        unit.set_yaw_deg(-190.0f);
+        check_near(unit.yaw_deg(), 170.0f, 1e-4f,
+                   "yaw wraps below -180 degrees");
+
+        unit.set_yaw_deg(170.0f);
+        check(unit.align_yaw_to(-170.0f, 30.0f, 1.0f),
+              "yaw alignment takes the short path across the wrap");
+        check_near(unit.yaw_deg(), -170.0f, 1e-4f,
+                   "yaw alignment lands on the wrapped target");
+
+        unit.set_yaw_deg(175.0f);
+        const bool aligned = unit.align_yaw_to(-175.0f, 30.0f, 0.25f);
+        check(!aligned, "partial yaw alignment does not snap early");
+        check_near(unit.yaw_deg(), -177.5f, 1e-3f,
+                   "partial yaw alignment steps across 180 degrees");
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target(renderer, cls, { 100.0f, 0.0f, 0.0f }, 0.0f);
+        unit.order_align_to(target);
+        check(unit.navigation_mode() == nav_mode::fly_to,
+              "align_to issues a fly_to course");
+        const float start_distance =
+            Vector3Distance(unit.position(), target.aim_point());
+        const float goal_distance =
+            Vector3Distance(unit.position(), unit.navigation().point);
+        check_near(goal_distance, start_distance + cls.length * 10.0f, 0.05f,
+                   "align_to overshoots by ten hull lengths");
+        check(Vector3Distance(unit.navigation().point, target.aim_point())
+                  > 100.0f,
+              "align_to aim point lies beyond the target");
+
+        ship nearby(renderer, cls, target.aim_point(), 0.0f);
+        nearby.order_align_to(target);
+        check(nearby.navigation_mode() == nav_mode::idle,
+              "align_to ignores a coincident target");
+    }
+}
+
+void test_combat_feed(const ship_class_def& cls, null_renderer& renderer) {
+    const weapon_def* laser = find_weapon("pulse_laser_s");
+    const weapon_def* autocannon = find_weapon("autocannon_s");
+    if (!laser || !autocannon) {
+        return;
+    }
+
+    combat_feed& feed = combat_feed::singleton();
+    ship player(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    ship npc_a(renderer, cls, { 100.0f, 0.0f, 0.0f }, 0.0f);
+    ship npc_b(renderer, cls, { 200.0f, 0.0f, 0.0f }, 0.0f);
+    ship npc_c(renderer, cls, { 300.0f, 0.0f, 0.0f }, 0.0f);
+    feed.clear();
+    feed.set_player(&player);
+
+    auto hit = [](const ship* attacker, const ship* victim,
+                  const weapon_def* weapon, float damage,
+                  hit_quality quality) {
+        return combat_hit { attacker, victim, weapon, damage, quality };
+    };
+
+    feed.report(hit(&npc_a, &npc_b, laser, 10.0f, hit_quality::normal));
+    check(feed.lines().empty(), "combat feed ignores NPC-versus-NPC hits");
+    feed.report(hit(nullptr, &player, laser, 10.0f, hit_quality::normal));
+    feed.report(hit(&player, nullptr, laser, 10.0f, hit_quality::normal));
+    feed.report(hit(&player, &npc_a, laser, 0.0f, hit_quality::normal));
+    check(feed.lines().empty(),
+          "combat feed ignores null participants and zero damage");
+
+    feed.report(hit(&player, &npc_a, laser, 10.0f, hit_quality::lightly));
+    feed.report(hit(&player, &npc_b, laser, 20.0f, hit_quality::normal));
+    feed.report(hit(&player, &npc_a, laser, 5.0f, hit_quality::heavily));
+    check(feed.lines().size() == 2,
+          "repeated hit merges instead of adding a line");
+    check(feed.lines()[0].victim == &npc_b,
+          "merged line moves to the newest position");
+    const combat_line& merged = feed.lines()[1];
+    check(merged.victim == &npc_a && merged.count == 2
+              && merged.damage > 14.9f && merged.damage < 15.1f,
+          "merged line accumulates count and damage");
+    check(merged.quality == hit_quality::heavily,
+          "merged line keeps the strongest hit quality");
+
+    feed.clear();
+    feed.report(hit(&player, &npc_a, laser, 10.0f, hit_quality::normal));
+    feed.update(0.7f);
+    feed.report(hit(&player, &npc_a, laser, 10.0f, hit_quality::normal));
+    check(feed.lines().size() == 2,
+          "hit after the merge window starts a new line");
+
+    feed.clear();
+    feed.report(hit(&player, &npc_a, laser, 10.0f, hit_quality::normal));
+    for (int i = 0; i < 4; i++) {
+        feed.update(0.4f);
+        feed.report(hit(&player, &npc_a, laser, 10.0f, hit_quality::normal));
+    }
+    check(feed.lines().size() == 1 && feed.lines()[0].count == 5,
+          "recent hits keep merging under the age cap");
+    feed.update(0.5f);
+    feed.report(hit(&player, &npc_a, laser, 10.0f, hit_quality::normal));
+    check(feed.lines().size() == 2,
+          "hits stop merging once the line exceeds max age");
+
+    feed.clear();
+    feed.report(hit(&player, &npc_a, laser, 10.0f, hit_quality::normal));
+    feed.report(hit(&player, &npc_b, laser, 10.0f, hit_quality::normal));
+    feed.report(hit(&player, &npc_c, laser, 10.0f, hit_quality::normal));
+    feed.report(hit(&npc_a, &player, laser, 10.0f, hit_quality::normal));
+    feed.report(hit(&npc_b, &player, laser, 10.0f, hit_quality::normal));
+    feed.report(hit(&npc_c, &player, laser, 10.0f, hit_quality::normal));
+    feed.report(hit(&player, &npc_a, autocannon, 10.0f, hit_quality::normal));
+    check(feed.lines().size() == 6, "combat feed caps at six lines");
+    check(feed.lines().front().victim == &npc_b
+              && feed.lines().front().attacker == &player
+              && feed.lines().back().weapon == autocannon,
+          "combat feed drops the oldest line when full");
+
+    feed.clear();
+    feed.report(hit(&player, &npc_a, laser, 10.0f, hit_quality::normal));
+    feed.report(hit(&npc_a, &player, autocannon, 10.0f, hit_quality::normal));
+    feed.update(2.9f);
+    check(feed.lines().size() == 2,
+          "combat lines survive just under their lifetime");
+    feed.update(0.2f);
+    check(feed.lines().empty(), "combat lines expire after their lifetime");
+
+    feed.set_player(nullptr);
+    feed.clear();
+}
+
+}
+
+void run_combat_tests() {
+    test_weapon_catalog_contracts();
+    test_shield_bubble_lifecycle();
+    const ship_class_def* cls = find_ship_class("corvette_glb");
+    check(cls != nullptr, "combat tests find the corvette class");
+    if (!cls) {
+        return;
+    }
+    null_renderer renderer;
+    test_damage_and_repair(*cls, renderer);
+    test_shield_geometry(*cls, renderer);
+    test_weapon_fitting_and_gating(*cls, renderer);
+    test_projectile_weapon(*cls, renderer);
+    test_capacitor_gating(*cls, renderer);
+    test_repair_modules(*cls, renderer);
+    test_overload_burnout(*cls, renderer);
+    test_locks_yaw_and_align(*cls, renderer);
+    test_combat_feed(*cls, renderer);
+    test_self_destruction_cleanup(*cls, renderer);
+    test_turret_arc_and_online_gating(*cls, renderer);
+}
