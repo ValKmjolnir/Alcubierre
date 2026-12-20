@@ -505,6 +505,18 @@ bool ship::hull_half_extents(Vector3& half_extents) const {
     return hull_ && hull_->hull_half_extents(half_extents);
 }
 
+float ship::camera_min_distance() const {
+    Vector3 half_extents {};
+    if (!hull_half_extents(half_extents)) {
+        half_extents = {
+            class_->length * 0.30f,
+            class_->length * 0.12f,
+            class_->length * 0.50f,
+        };
+    }
+    return Vector3Length(half_extents) * 1.05f + 0.5f;
+}
+
 bool ship::blocks_line(const Vector3& from, const Vector3& to) const {
     if (destroyed()) {
         return false;

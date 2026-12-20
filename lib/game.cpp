@@ -45,6 +45,11 @@ constexpr float kDefaultCameraMaxDistance = 6000.0f;
 constexpr float kDefaultCameraMinPitch = -1.5f;
 constexpr float kDefaultCameraMaxPitch = 1.5f;
 
+float camera_min_distance_for(const ship* player) {
+    return fmaxf(kDefaultCameraMinDistance,
+                 player ? player->camera_min_distance() : 0.0f);
+}
+
 // Safe exterior around the station's forward docking harbour: inside the
 // recessed bore behind the mouth, or in open space once clear of the rails.
 bool dock_exit_free(const Vector3& p, const Vector3& origin,
@@ -272,6 +277,11 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
             camera_.set_orbit_limits(12.0f, 180.0f, -0.06f, 0.80f);
             camera_.set_orbit(27.0f, 0.25f, 0.16f);
             camera_.set_target(player_ship_->position());
+        } else {
+            camera_.set_orbit_limits(
+                camera_min_distance_for(player_ship_),
+                kDefaultCameraMaxDistance,
+                kDefaultCameraMinPitch, kDefaultCameraMaxPitch);
         }
         camera_.update(0.0f, false);
     }
@@ -1175,13 +1185,15 @@ void game::begin_exterior_undock() {
     player_ship_->clear_targets();
     player_ship_->set_yaw_deg(yaw_deg);
     player_ship_->set_position(origin);
+    const float undock_min = fmaxf(
+        kUndockExitCameraMinDistance, camera_min_distance_for(player_ship_));
+    const float undock_max = fmaxf(kUndockExitCameraMaxDistance, undock_min);
     camera_.set_orbit_limits(
-        kUndockExitCameraMinDistance, kUndockExitCameraMaxDistance,
+        undock_min, undock_max,
         kUndockExitCameraMinPitch, kUndockExitCameraMaxPitch);
     camera_.set_target(origin);
     camera_.set_orbit(
-        Clamp(orbit_distance,
-              kUndockExitCameraMinDistance, kUndockExitCameraMaxDistance),
+        Clamp(orbit_distance, undock_min, undock_max),
         undock_exit_yaw_rad_ + orbit_yaw,
         Clamp(orbit_pitch,
               kUndockExitCameraMinPitch, kUndockExitCameraMaxPitch));
@@ -1273,7 +1285,7 @@ void game::advance_docking(float dt) {
             dock_timer_ = 0.0f;
             transition_amount_ = 0.0f;
             camera_.set_orbit_limits(
-                kDefaultCameraMinDistance, kDefaultCameraMaxDistance,
+                camera_min_distance_for(player_ship_), kDefaultCameraMaxDistance,
                 kDefaultCameraMinPitch, kDefaultCameraMaxPitch);
         }
         break;

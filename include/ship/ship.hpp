@@ -47,6 +47,7 @@ public:
     void set_preview_scale(float scale) override;
     bool blocks_line(const Vector3& from, const Vector3& to) const override;
     bool hull_half_extents(Vector3& half_extents) const override;
+    float camera_min_distance() const;
 
     const ship_class_def& ship_class() const { return *class_; }
     Vector3 position() const { return position_; }
