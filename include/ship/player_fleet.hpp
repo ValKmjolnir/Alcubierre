@@ -10,6 +10,12 @@ struct player_ship_state {
     std::vector<std::string> weapons;
 };
 
+// Fit or clear one slot of a ship state. Fitting rejects unknown weapons,
+// out-of-range slots and weapons that do not fit the hardpoint size.
+bool player_fleet_fit_weapon(player_ship_state& state, int slot_index,
+                             const char* weapon_id);
+bool player_fleet_clear_weapon(player_ship_state& state, int slot_index);
+
 // The player's hangar. Scene entry points build the player's ship from the
 // active entry so fittings survive docking, undocking and warp.
 class player_fleet {

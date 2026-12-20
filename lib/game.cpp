@@ -763,9 +763,14 @@ void game::handle_input() {
         if (hangar_.visible() && !docking_active()) {
             const hangar_window_result hangar_action =
                 hangar_.update(fleet_, station_panel_.bounds());
-            if (hangar_action.action == hangar_window_action::select_ship
-                && fleet_.set_active(hangar_action.ship_index)) {
-                enter_station_interior();
+            if (hangar_action.action == hangar_window_action::select_ship) {
+                if (fleet_.set_active(hangar_action.ship_index)) {
+                    enter_station_interior();
+                }
+            } else if (hangar_action.action == hangar_window_action::fit_weapon) {
+                fit_weapon(hangar_action.slot_index, hangar_action.weapon_id);
+            } else if (hangar_action.action == hangar_window_action::clear_slot) {
+                clear_slot(hangar_action.slot_index);
             }
         }
 
@@ -1277,6 +1282,48 @@ void game::advance_docking(float dt) {
         break;
     }
     window_.get_transition_renderer().set_amount(transition_amount_);
+}
+
+bool game::fitting_allowed() const {
+    return active_scene_ != nullptr
+        && active_scene_->id() == scene_id::station_interior
+        && !docking_active()
+        && player_ship_ != nullptr
+        && !player_ship_->destroyed();
+}
+
+bool game::fit_weapon(int slot_index, const char* weapon_id) {
+    if (!fitting_allowed()) {
+        return false;
+    }
+    player_ship_state& state = fleet_.active();
+    if (state.class_id != player_ship_->ship_class().id) {
+        return false;
+    }
+    if (!player_fleet_fit_weapon(state, slot_index, weapon_id)) {
+        return false;
+    }
+    const weapon_def* weapon = find_weapon(weapon_id);
+    if (weapon && player_ship_->install_weapon(slot_index, *weapon)) {
+        return true;
+    }
+    player_fleet_clear_weapon(state, slot_index);
+    return false;
+}
+
+bool game::clear_slot(int slot_index) {
+    if (!fitting_allowed()) {
+        return false;
+    }
+    player_ship_state& state = fleet_.active();
+    if (state.class_id != player_ship_->ship_class().id) {
+        return false;
+    }
+    if (!player_fleet_clear_weapon(state, slot_index)) {
+        return false;
+    }
+    player_ship_->remove_weapon(slot_index);
+    return true;
 }
 
 void game::enter_station_interior() {

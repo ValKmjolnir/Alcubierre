@@ -8,16 +8,21 @@ class player_fleet;
 
 enum class hangar_window_action {
     none,
-    select_ship
+    select_ship,
+    fit_weapon,
+    clear_slot
 };
 
 struct hangar_window_result {
     hangar_window_action action = hangar_window_action::none;
     int ship_index = -1;
+    int slot_index = -1;
+    const char* weapon_id = nullptr;
 };
 
-// Station-only browse window. The first page lists every ship in the player's
-// hangar; picking one switches to its fitting page. Fitting edits come later.
+// Station-only fitting browser. The first page lists every ship in the
+// player's hangar; picking one opens its fitting page where a hardpoint and
+// a compatible module can be selected.
 class hangar_window: public modal_layer {
 public:
     void open(const Rectangle& avoid);
@@ -34,22 +39,35 @@ public:
               const Rectangle& avoid) const;
 
 private:
+    enum class press_kind {
+        none,
+        button,
+        ship_row,
+        slot_row,
+        weapon_row
+    };
+
     struct layout {
         Rectangle panel {};
         Rectangle button {};
+        Rectangle slots_area {};
+        Rectangle weapons_area {};
         int header_height = 0;
+        int column_header_height = 0;
         int rows_top = 0;
         int row_height = 0;
         int rows_visible = 0;
     };
 
     layout compute_layout(const Rectangle& avoid) const;
-    int row_at(const layout& l, Vector2 mouse, int row_count) const;
+    int row_at(const Rectangle& area, const layout& l,
+               Vector2 mouse, int row_count) const;
 
     bool visible_ = false;
     bool fitting_ = false;
     int selected_ = 0;
-    int pressed_row_ = -1;
-    bool pressed_button_ = false;
+    int selected_slot_ = 0;
+    press_kind pressed_kind_ = press_kind::none;
+    int pressed_index_ = -1;
     Rectangle rect_ {};
 };

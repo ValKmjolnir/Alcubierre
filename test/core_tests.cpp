@@ -204,9 +204,65 @@ void test_player_fleet() {
           "hangar entries keep independent loadouts");
 }
 
+void test_player_fleet_fitting() {
+    player_fleet fleet;
+    player_ship_state& corvette = fleet.at(0);
+    check(corvette.class_id == "corvette_glb", "slot tests start on the corvette");
+
+    check(player_fleet_fit_weapon(corvette, 0, "autocannon_s"),
+          "a fitting weapon replaces the slot");
+    check(corvette.weapons[0] == "autocannon_s",
+          "fitted weapon id is stored in the ship state");
+    check(!player_fleet_fit_weapon(corvette, 0, "railgun_m"),
+          "a medium weapon is rejected by a small hardpoint");
+    check(corvette.weapons[0] == "autocannon_s",
+          "a rejected fit leaves the slot unchanged");
+    check(!player_fleet_fit_weapon(corvette, 0, "no_such_weapon"),
+          "unknown weapon ids are rejected");
+    check(!player_fleet_fit_weapon(corvette, -1, "pulse_laser_s"),
+          "negative slot indices are rejected");
+    const ship_class_def* corvette_class = find_ship_class("corvette_glb");
+    const int corvette_slots = corvette_class
+        ? static_cast<int>(corvette_class->hardpoints.size())
+        : 0;
+    check(!player_fleet_fit_weapon(corvette, corvette_slots, "pulse_laser_s"),
+          "slot index at the hardpoint count is rejected");
+
+    check(player_fleet_clear_weapon(corvette, 0), "clearing a fitted slot works");
+    check(corvette.weapons[0].empty(), "cleared slot becomes empty");
+    check(!player_fleet_clear_weapon(corvette, corvette_slots),
+          "clearing an out-of-range slot is rejected");
+
+    player_ship_state& destroyer = fleet.at(1);
+    check(player_fleet_fit_weapon(destroyer, 0, "railgun_m"),
+          "a medium weapon fits a destroyer's medium hardpoint");
+    check(player_fleet_fit_weapon(destroyer, 2, "autocannon_s"),
+          "a small weapon fits a larger hardpoint");
+    check(!player_fleet_fit_weapon(destroyer, 0, "beam_lance_c"),
+          "a capital weapon is rejected by a medium hardpoint");
+    check(destroyer.weapons[0] == "railgun_m",
+          "rejected capital fit keeps the destroyer's loadout");
+
+    player_ship_state short_state;
+    short_state.class_id = "corvette_glb";
+    check(player_fleet_fit_weapon(short_state, 5, "pulse_laser_s"),
+          "fitting into a slot past a short weapons list works");
+    check(short_state.weapons.size() == static_cast<size_t>(corvette_slots),
+          "weapons list grows to the full hardpoint count");
+    bool earlier_empty = true;
+    for (int i = 0; i < 5; i++) {
+        earlier_empty = earlier_empty && short_state.weapons[i].empty();
+    }
+    check(earlier_empty, "grown slots before the fitted one stay empty");
+    check(player_fleet_clear_weapon(short_state, 5),
+          "clearing a grown slot works");
+    check(short_state.weapons[5].empty(), "grown slot becomes empty after clear");
+}
+
 void run_core_tests() {
     test_game_config();
     test_scene_rebase();
     test_screen_projection();
     test_player_fleet();
+    test_player_fleet_fitting();
 }

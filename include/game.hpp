@@ -155,6 +155,9 @@ private:
     void setup_post_processing();
     void start_docking_request();
     void advance_docking(float dt);
+    bool fitting_allowed() const;
+    bool fit_weapon(int slot_index, const char* weapon_id);
+    bool clear_slot(int slot_index);
     void enter_station_interior();
     void start_undocking();
     void begin_exterior_undock();
