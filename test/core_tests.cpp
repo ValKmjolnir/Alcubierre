@@ -237,9 +237,11 @@ void test_player_fleet_fitting() {
     check(player_fleet_fit_weapon(destroyer, 0, "railgun_m"),
           "a medium weapon fits a destroyer's medium hardpoint");
     check(player_fleet_fit_weapon(destroyer, 2, "autocannon_s"),
-          "a small weapon fits a larger hardpoint");
+          "a small weapon fits a small hardpoint");
     check(!player_fleet_fit_weapon(destroyer, 0, "beam_lance_c"),
           "a capital weapon is rejected by a medium hardpoint");
+    check(!player_fleet_fit_weapon(destroyer, 0, "autocannon_s"),
+          "a small weapon is rejected by a larger hardpoint");
     check(destroyer.weapons[0] == "railgun_m",
           "rejected capital fit keeps the destroyer's loadout");
 
