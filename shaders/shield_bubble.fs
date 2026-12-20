@@ -12,14 +12,13 @@ uniform float hitStrength[MAX_HITS];
 uniform int hitCount;
 uniform vec3 shieldColor;
 uniform vec3 shieldRadii;           // half axes of the bubble, world units
+uniform float cellSize;             // hex cell size in hull-local world units
 uniform vec3 viewPos;
 
 out vec4 fragColor;
 
-// Hex cell size is in world units (1 unit = 10 m): the ellipsoid is about
-// 4.5:1 on a corvette, so measuring hexagons on the normalized unit sphere
-// would squash them into long ellipses.
-const float kCellSizeWorld = 0.55;
+// Measured in hull-local world units so cells are not squashed into long
+// ellipses by the ellipsoid's aspect ratio; cellSize scales it with hull size.
 const float kSpotRadius = 0.42;
 const float kRingReach = 1.60;
 
@@ -73,7 +72,7 @@ void main()
         vec3 offset = dir * shieldRadii - hitPoint;
         offset -= surfaceNormal * dot(offset, surfaceNormal);
 
-        vec2 p = vec2(dot(offset, tangent), dot(offset, bitangent)) / kCellSizeWorld;
+        vec2 p = vec2(dot(offset, tangent), dot(offset, bitangent)) / cellSize;
         float edge = hex_edge(p);
         float aa = max(fwidth(edge) * 1.5, 0.002);
         float lines = smoothstep(0.5 - aa, 0.5, edge);

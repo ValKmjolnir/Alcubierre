@@ -20,6 +20,13 @@ constexpr float kShieldColor[3] = { 88.0f / 255.0f, 180.0f / 255.0f, 1.0f };
 constexpr float kMergeRadius = 0.34f;
 constexpr float kMaxHitStrength = 3.0f;
 
+// Corvette's bubbled half-length and the former fixed hex cell edge: the
+// scaling is normalised here so small hulls keep their look, while large hulls
+// grow sublinearly (a linear scale makes cells larger than the impact patch on
+// thin cross-sections of elongated capital ships).
+constexpr float kCorvetteLongestHalfAxis = 11.625f;
+constexpr float kBaseCellSize = 0.55f;
+
 } // namespace
 
 shield_bubble::shield_bubble() {
@@ -47,6 +54,7 @@ shield_bubble::shield_bubble() {
     loc_hit_count_ = GetShaderLocation(shader_, "hitCount");
     loc_shield_color_ = GetShaderLocation(shader_, "shieldColor");
     loc_shield_radii_ = GetShaderLocation(shader_, "shieldRadii");
+    loc_cell_size_ = GetShaderLocation(shader_, "cellSize");
     loc_view_pos_ = GetShaderLocation(shader_, "viewPos");
 }
 
@@ -66,6 +74,8 @@ void shield_bubble::set_half_extents(const Vector3& half_extents) {
     radii_.x = fmaxf(radii_.x, 0.5f);
     radii_.y = fmaxf(radii_.y, 0.5f);
     radii_.z = fmaxf(radii_.z, 0.5f);
+    const float longest = fmaxf(radii_.x, fmaxf(radii_.y, radii_.z));
+    cell_size_ = kBaseCellSize * sqrtf(longest / kCorvetteLongestHalfAxis);
 }
 
 void shield_bubble::hit(const Vector3& world_point, const Vector3& ship_position,
@@ -153,6 +163,7 @@ void shield_bubble::draw(const camera_3d& cam, const Vector3& position,
     SetShaderValue(shader_, loc_hit_count_, &count, SHADER_UNIFORM_INT);
     SetShaderValue(shader_, loc_shield_color_, kShieldColor, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, loc_shield_radii_, &radii_, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, loc_cell_size_, &cell_size_, SHADER_UNIFORM_FLOAT);
 
     const Vector3 eye = cam.position();
     const float view_pos[3] = { eye.x, eye.y, eye.z };

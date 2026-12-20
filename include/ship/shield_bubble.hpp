@@ -41,6 +41,7 @@ private:
     std::array<hit_slot, kHitSlots> hits_ {};
     int next_slot_ = 0;
     Vector3 radii_ { 1.0f, 1.0f, 1.0f };
+    float cell_size_ = 0.55f;
 
     Mesh mesh_ {};
     Shader shader_ {};
@@ -55,5 +56,6 @@ private:
     int loc_hit_count_ = -1;
     int loc_shield_color_ = -1;
     int loc_shield_radii_ = -1;
+    int loc_cell_size_ = -1;
     int loc_view_pos_ = -1;
 };
