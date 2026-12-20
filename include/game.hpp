@@ -55,6 +55,12 @@ private:
         in_game
     };
 
+    enum class docked_berth {
+        none,
+        interior,
+        exterior
+    };
+
     game_window window_;
     std::unique_ptr<game_scene> active_scene_;
     std::unique_ptr<game_scene> pending_scene_;
@@ -100,6 +106,7 @@ private:
     bool started_ = false;
     bool photo_mode_ = false;
     dock_phase dock_phase_ = dock_phase::none;
+    docked_berth docked_ = docked_berth::none;
     bool undocking_ = false;
     float undock_exit_elapsed_ = 0.0f;
     Vector3 undock_exit_origin_ {};
@@ -158,12 +165,14 @@ private:
     bool fitting_allowed() const;
     bool fit_weapon(int slot_index, const char* weapon_id);
     bool clear_slot(int slot_index);
-    void enter_station_interior();
+    void enter_docked_scene();
+    void switch_active_ship(int index);
     void start_undocking();
     void begin_exterior_undock();
     void advance_exterior_undock();
     void clamp_undock_camera();
     bool docking_active() const { return dock_phase_ != dock_phase::none; }
+    bool station_docked() const { return docked_ != docked_berth::none; }
 
     void handle_input();
     void toggle_star_map();

@@ -228,6 +228,10 @@ void test_ship_class_catalog() {
           "glb ship classes carry a model path and target length");
     check(hardpoints_valid,
           "ship class hardpoints declare valid axes, sizes and arcs");
+    check(!ship_size_is_capital(ship_size::battleship)
+              && ship_size_is_capital(ship_size::carrier)
+              && ship_size_is_capital(ship_size::titan),
+          "carrier and above use the exterior capital berth");
 }
 
 void test_grid_definitions() {

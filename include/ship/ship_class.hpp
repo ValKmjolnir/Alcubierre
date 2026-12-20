@@ -63,3 +63,4 @@ struct ship_class_def {
 const ship_class_def* ship_class_catalog();
 int ship_class_catalog_size();
 const ship_class_def* find_ship_class(const char* id);
+bool ship_size_is_capital(ship_size size);

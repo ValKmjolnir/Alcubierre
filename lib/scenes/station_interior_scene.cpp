@@ -1,5 +1,7 @@
 #include "scenes/station_interior_scene.hpp"
 
+#include <cmath>
+
 #include "light_base.hpp"
 #include "object/model_object.hpp"
 #include "rendering/mesh_renderer.hpp"
@@ -13,6 +15,9 @@ constexpr float kDockBayLongest = 600.0f;
 constexpr float kBerthPedestalTopY = -60.02f;
 constexpr float kBerthShipClearanceY = 3.0f;
 constexpr const char* kDefaultShipClass = "corvette_glb";
+constexpr float kBerthClearHalfWidth = 180.0f;
+constexpr float kBerthClearHalfLength = 260.0f;
+constexpr float kBerthClearHeight = 185.0f;
 
 struct dock_light_spec {
     Vector3 position;
@@ -62,9 +67,23 @@ void station_interior_scene::build(mesh_renderer& renderer) {
         unit.apply_loadout(player_state_.weapons);
         Vector3 half_extents {};
         if (unit.hull_half_extents(half_extents)) {
+            float scale = 1.0f;
+            if (half_extents.x > 1e-3f) {
+                scale = fminf(scale, kBerthClearHalfWidth / half_extents.x);
+            }
+            if (half_extents.z > 1e-3f) {
+                scale = fminf(scale, kBerthClearHalfLength / half_extents.z);
+            }
+            if (half_extents.y > 1e-3f) {
+                scale = fminf(scale, kBerthClearHeight / (2.0f * half_extents.y));
+            }
+            display_scale_ = fmaxf(0.01f, fminf(scale, 1.0f));
             unit.set_position(Vector3 {
-                0.0f, kBerthPedestalTopY + half_extents.y + kBerthShipClearanceY,
+                0.0f,
+                kBerthPedestalTopY + half_extents.y * display_scale_
+                    + kBerthShipClearanceY,
                 0.0f });
+            unit.set_preview_scale(display_scale_);
         }
         unit.set_relation(ship_relation::friendly);
         player_ = &unit;

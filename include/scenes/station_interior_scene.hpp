@@ -20,9 +20,11 @@ public:
     const char* region_name() const override { return region_.c_str(); }
     const char* system_name() const override { return system_.c_str(); }
     const char* site_name() const override { return "DOCK"; }
+    float player_display_scale() const override { return display_scale_; }
 
 private:
     player_ship_state player_state_;
     std::string region_;
     std::string system_;
+    float display_scale_ = 1.0f;
 };

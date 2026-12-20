@@ -223,3 +223,7 @@ const ship_class_def* find_ship_class(const char* id) {
     }
     return nullptr;
 }
+
+bool ship_size_is_capital(ship_size size) {
+    return static_cast<int>(size) >= static_cast<int>(ship_size::carrier);
+}

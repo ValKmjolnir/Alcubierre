@@ -50,6 +50,10 @@ float camera_min_distance_for(const ship* player) {
                  player ? player->camera_min_distance() : 0.0f);
 }
 
+bool ship_uses_exterior_berth(const ship_class_def* cls) {
+    return cls && ship_size_is_capital(cls->size);
+}
+
 // Safe exterior around the station's forward docking harbour: inside the
 // recessed bore behind the mouth, or in open space once clear of the rails.
 bool dock_exit_free(const Vector3& p, const Vector3& origin,
@@ -211,8 +215,7 @@ void game::enter_initial_scene() {
     dock_origin_scene_ = scene_id::station;
     dock_origin_region_ = station.region;
     dock_origin_system_ = station.system;
-    enter_scene(make_station_interior_scene(
-        fleet_.active(), station.region, station.system));
+    enter_docked_scene();
 }
 
 void game::enter_scene(std::unique_ptr<game_scene> next) {
@@ -231,6 +234,11 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     hole_turn_to_ = {};
 
     active_scene_ = std::move(next);
+    if (active_scene_->id() == scene_id::station_interior) {
+        docked_ = docked_berth::interior;
+    } else if (docked_ != docked_berth::exterior) {
+        docked_ = docked_berth::none;
+    }
 
     player_ship_ = active_scene_->player();
     hostiles_ = active_scene_->hostiles();
@@ -246,8 +254,8 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
 
     const bool station_interior =
         active_scene_->id() == scene_id::station_interior;
-    station_panel_.set_visible(station_interior);
-    if (station_interior) {
+    station_panel_.set_visible(station_docked());
+    if (station_docked()) {
         station_panel_.set_ship_name(
             player_ship_ ? player_ship_->ship_class().name : "");
     } else {
@@ -273,9 +281,16 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
             player_ship_->position(),
             Vector3 { 0.0f, 1.0f, 0.0f },
             45.0f);
-        if (active_scene_->id() == scene_id::station_interior) {
-            camera_.set_orbit_limits(12.0f, 180.0f, -0.06f, 0.80f);
-            camera_.set_orbit(27.0f, 0.25f, 0.16f);
+        if (station_interior) {
+            const float min_distance = fmaxf(
+                12.0f,
+                camera_min_distance_for(player_ship_)
+                    * active_scene_->player_display_scale());
+            const float max_distance = fmaxf(180.0f, min_distance * 1.25f);
+            camera_.set_orbit_limits(
+                min_distance, max_distance, -0.06f, 0.80f);
+            camera_.set_orbit(
+                fmaxf(27.0f, min_distance * 1.35f), 0.25f, 0.16f);
             camera_.set_target(player_ship_->position());
         } else {
             camera_.set_orbit_limits(
@@ -488,8 +503,7 @@ void game::setup_post_processing() {
 game::mouse_routing game::route_mouse() const {
     const bool pointer_blocked = modals_.pointer_blocked();
     const bool warp_active = warp_.active();
-    const bool station_interior = active_scene_
-        && active_scene_->id() == scene_id::station_interior;
+    const bool docked = station_docked();
 
     const Vector2 mouse = GetMousePosition();
     const bool over_sidebar = started_ && !photo_mode_ && !map_.visible()
@@ -499,7 +513,7 @@ game::mouse_routing game::route_mouse() const {
     routing.menu_input = !modals_.settings_input_blocked() && !photo_mode_;
     routing.camera_orbit = !pointer_blocked && !over_sidebar;
     routing.world_pick = !pointer_blocked && !warp_active && !photo_mode_
-        && !docking_active() && !station_interior && !over_sidebar;
+        && !docking_active() && !docked && !over_sidebar;
     routing.anchor_menu = routing.world_pick;
     routing.hud_buttons = !pointer_blocked && !warp_active && !photo_mode_
         && !docking_active();
@@ -588,16 +602,15 @@ void game::handle_input() {
         toggle_photo_mode();
     }
 
-    const bool station_interior = active_scene_
-        && active_scene_->id() == scene_id::station_interior;
+    const bool docked = station_docked();
 
     debug_window_.set_visible(config.get_enable_debug_hud());
     target_list_.set_visible(
-        config.get_enable_target_list() && !station_interior);
+        config.get_enable_target_list() && !docked);
 
     input_.hide_mouse();
     weapon_rack_.set_layout(status_.bounds(), target_status_.bounds(),
-                            station_interior ? nullptr : player_ship_);
+                            docked ? nullptr : player_ship_);
 
     if (map_.visible()) {
         side_bar_.cancel_input();
@@ -634,12 +647,12 @@ void game::handle_input() {
             toggle_star_map();
             break;
         case side_bar_action::grid:
-            if (!station_interior) {
+            if (!docked) {
                 config.set_enable_grid_draw(!config.get_enable_grid_draw());
             }
             break;
         case side_bar_action::targets:
-            if (!station_interior) {
+            if (!docked) {
                 config.set_enable_target_list(!config.get_enable_target_list());
             }
             break;
@@ -774,9 +787,7 @@ void game::handle_input() {
             const hangar_window_result hangar_action =
                 hangar_.update(fleet_, station_panel_.bounds());
             if (hangar_action.action == hangar_window_action::select_ship) {
-                if (fleet_.set_active(hangar_action.ship_index)) {
-                    enter_station_interior();
-                }
+                switch_active_ship(hangar_action.ship_index);
             } else if (hangar_action.action == hangar_window_action::fit_weapon) {
                 fit_weapon(hangar_action.slot_index, hangar_action.weapon_id);
             } else if (hangar_action.action == hangar_window_action::clear_slot) {
@@ -954,12 +965,11 @@ void game::present(float dt) {
                        player_ship_->capacitor(), player_ship_->capacitor_max());
     }
 
-    const bool station_interior = active_scene_
-        && active_scene_->id() == scene_id::station_interior;
+    const bool docked = station_docked();
 
     if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()
         && !ship_menu_.visible() && !station_menu_.visible() && !photo_mode_
-        && !station_interior) {
+        && !docked) {
         if (ship* picked = target_list_.update(
                 active_scene_->ships(), target_ship_,
                 player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
@@ -971,7 +981,7 @@ void game::present(float dt) {
     if (player_ship_ && !warp_.active() && !menu_.get_show_menu()
         && !anchor_menu_.visible() && !ship_menu_.visible()
         && !station_menu_.visible() && !photo_mode_
-        && !station_interior) {
+        && !docked) {
         weapon_rack_.update(*player_ship_, status_.bounds(),
                             target_status_.bounds());
     }
@@ -1137,7 +1147,7 @@ void game::start_docking_request() {
 
 void game::start_undocking() {
     if (!player_ship_ || warp_.active() || docking_active()
-        || !active_scene_ || active_scene_->id() != scene_id::station_interior) {
+        || !active_scene_ || !station_docked()) {
         return;
     }
     clear_target();
@@ -1151,6 +1161,18 @@ void game::start_undocking() {
     hangar_.close();
     player_ship_->halt_navigation();
     player_ship_->clear_targets();
+    if (docked_ == docked_berth::exterior) {
+        docked_ = docked_berth::none;
+        camera_.set_orbit_limits(
+            camera_min_distance_for(player_ship_), kDefaultCameraMaxDistance,
+            kDefaultCameraMinPitch, kDefaultCameraMaxPitch);
+        undocking_ = false;
+        dock_phase_ = dock_phase::none;
+        dock_timer_ = 0.0f;
+        transition_amount_ = 0.0f;
+        window_.get_transition_renderer().set_amount(0.0f);
+        return;
+    }
     player_ship_->set_yaw_deg(0.0f);
     undocking_ = true;
     dock_phase_ = dock_phase::fade_out;
@@ -1164,6 +1186,7 @@ void game::begin_exterior_undock() {
     const float orbit_yaw = camera_.yaw();
     const float orbit_pitch = camera_.pitch();
 
+    docked_ = docked_berth::none;
     enter_scene(make_scene(dock_origin_scene_, fleet_.active()));
 
     Vector3 origin {};
@@ -1261,7 +1284,7 @@ void game::advance_docking(float dt) {
                 begin_exterior_undock();
             } else {
                 dock_phase_ = dock_phase::fade_in;
-                enter_station_interior();
+                enter_docked_scene();
             }
         }
         break;
@@ -1298,7 +1321,7 @@ void game::advance_docking(float dt) {
 
 bool game::fitting_allowed() const {
     return active_scene_ != nullptr
-        && active_scene_->id() == scene_id::station_interior
+        && station_docked()
         && !docking_active()
         && player_ship_ != nullptr
         && !player_ship_->destroyed();
@@ -1338,11 +1361,63 @@ bool game::clear_slot(int slot_index) {
     return true;
 }
 
-void game::enter_station_interior() {
+void game::enter_docked_scene() {
     pending_scene_.reset();
     pending_corridor_offset_ = {};
-    enter_scene(make_station_interior_scene(
-        fleet_.active(), dock_origin_region_, dock_origin_system_));
+    const ship_class_def* cls =
+        find_ship_class(fleet_.active().class_id.c_str());
+    if (ship_uses_exterior_berth(cls)) {
+        docked_ = docked_berth::exterior;
+        enter_scene(make_scene(dock_origin_scene_, fleet_.active()));
+        Vector3 berth {};
+        Vector3 forward {};
+        if (active_scene_ && active_scene_->station_capital_berth(berth, forward)) {
+            const float yaw_deg = atan2f(-forward.x, -forward.z) * RAD2DEG;
+            if (player_ship_) {
+                player_ship_->halt_navigation();
+                player_ship_->clear_targets();
+                player_ship_->set_yaw_deg(yaw_deg);
+                player_ship_->set_position(berth);
+            }
+            const float min_distance = camera_min_distance_for(player_ship_);
+            camera_.set_orbit_limits(
+                min_distance, kDefaultCameraMaxDistance,
+                kDefaultCameraMinPitch, kDefaultCameraMaxPitch);
+            camera_.set_target(berth);
+            camera_.set_orbit(
+                fmaxf(min_distance * 2.4f, 160.0f),
+                yaw_deg * DEG2RAD + 0.65f, 0.32f);
+            camera_.update(0.0f, false);
+        } else if (player_ship_) {
+            camera_.set_target(player_ship_->position());
+        }
+    } else {
+        docked_ = docked_berth::interior;
+        enter_scene(make_station_interior_scene(
+            fleet_.active(), dock_origin_region_, dock_origin_system_));
+    }
+}
+
+void game::switch_active_ship(int index) {
+    if (!fleet_.set_active(index)) {
+        return;
+    }
+    const ship_class_def* cls =
+        find_ship_class(fleet_.active().class_id.c_str());
+    if (cls) {
+        station_panel_.set_ship_name(cls->name);
+    }
+    const bool new_exterior = ship_uses_exterior_berth(cls);
+    const bool old_exterior = docked_ == docked_berth::exterior;
+    if (station_docked() && new_exterior != old_exterior) {
+        undocking_ = false;
+        dock_phase_ = dock_phase::fade_out;
+        dock_timer_ = 0.0f;
+        transition_amount_ = 0.0f;
+        window_.get_transition_renderer().set_amount(0.0f);
+        return;
+    }
+    enter_docked_scene();
 }
 
 ship* game::raycast_ship(const Ray& ray,
@@ -1494,7 +1569,7 @@ void game::render() {
     if (!warp_active && !photo_mode_
         && game_config::singleton().get_enable_grid_draw()
         && player_ship_
-        && active_scene_->id() != scene_id::station_interior) {
+        && !station_docked()) {
         grid_.draw(player_ship_->position());
     }
 
@@ -1521,19 +1596,18 @@ void game::render() {
         return;
     }
 
-    const bool docked_interior = active_scene_
-        && active_scene_->id() == scene_id::station_interior;
+    const bool docked = station_docked();
     side_bar_.draw(game_config::singleton().get_enable_grid_draw(),
-                   !docked_interior,
+                   !docked,
                    game_config::singleton().get_enable_target_list(),
-                   !docked_interior, menu_.get_show_menu());
+                   !docked, menu_.get_show_menu());
 
     location_tag_.draw(active_scene_->region_name(),
                        active_scene_->system_name(),
-                       active_scene_->site_name());
+                       docked ? "DOCK" : active_scene_->site_name());
 
     if (!warp_active) {
-        if (active_scene_->id() == scene_id::station_interior) {
+        if (docked) {
             station_panel_.draw(active_scene_->region_name(),
                                 active_scene_->system_name());
             hangar_.draw(fleet_, station_panel_.bounds());

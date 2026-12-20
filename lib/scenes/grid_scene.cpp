@@ -172,6 +172,16 @@ bool grid_scene::station_dock_exit(Vector3& position, Vector3& forward) const {
     return false;
 }
 
+bool grid_scene::station_capital_berth(Vector3& position,
+                                        Vector3& forward) const {
+    for (const station_object* station : stations_) {
+        if (station && station->capital_berth_pose(position, forward)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 ship* grid_scene::nearest_opponent(const ship& seeker) const {
     if (seeker.relation() == ship_relation::neutral) {
         return nullptr;

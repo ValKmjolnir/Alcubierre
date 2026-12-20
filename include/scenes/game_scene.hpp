@@ -58,12 +58,15 @@ public:
     virtual bool hits_station(const Ray& ray) const;
     // World-space pose of the main station's undock mouth; false without one.
     virtual bool station_dock_exit(Vector3& position, Vector3& forward) const;
+    // World-space pose of the open capital berth when one is present.
+    virtual bool station_capital_berth(Vector3& position, Vector3& forward) const;
     virtual scene_id id() const = 0;
     const std::vector<warp_anchor>& anchors() const { return anchors_; }
 
     virtual const char* region_name() const { return "VERGE"; }
     virtual const char* system_name() const { return "KEPLER"; }
     virtual const char* site_name() const { return "GRID"; }
+    virtual float player_display_scale() const { return 1.0f; }
 
     // Static markers registered at build time plus the live player and hostile
     // ships. The map is frozen while open, so one snapshot per open is enough.

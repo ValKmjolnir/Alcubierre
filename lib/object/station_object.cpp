@@ -22,6 +22,8 @@ const Color kCoreColor { 126, 134, 146, 255 };
 // glTF); the point sits inside the collar basin and the direction faces out.
 const Vector3 kDockExitModelPoint { 10.0f, 0.0f, -11.0f };
 const Vector3 kDockExitModelForward { 0.0f, 0.0f, -1.0f };
+const Vector3 kCapitalBerthModelPoint { 59.0f, 4.8f, -3.2f };
+const Vector3 kCapitalBerthModelForward { 1.0f, 0.0f, 0.0f };
 
 struct station_meshes {
     Mesh ring;
@@ -78,6 +80,17 @@ bool station_object::dock_exit_pose(Vector3& out_position,
     out_position = model_->model_to_world(kDockExitModelPoint);
     out_forward = Vector3Normalize(
         model_->model_direction_to_world(kDockExitModelForward));
+    return true;
+}
+
+bool station_object::capital_berth_pose(Vector3& out_position,
+                                        Vector3& out_forward) const {
+    if (!model_ || !model_->loaded()) {
+        return false;
+    }
+    out_position = model_->model_to_world(kCapitalBerthModelPoint);
+    out_forward = Vector3Normalize(
+        model_->model_direction_to_world(kCapitalBerthModelForward));
     return true;
 }
 

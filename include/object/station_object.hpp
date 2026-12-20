@@ -28,6 +28,8 @@ public:
 
     // World-space pose of the forward docking harbour, inside its collar.
     bool dock_exit_pose(Vector3& out_position, Vector3& out_forward) const;
+    // World-space pose of the open capital berth alongside the outer spine.
+    bool capital_berth_pose(Vector3& out_position, Vector3& out_forward) const;
 
 private:
     mesh_renderer* renderer_;
