@@ -148,6 +148,27 @@ void test_weapon_cycle(const ship_class_def& cls, null_renderer& renderer) {
     check(mount->cycling(), "mount reports an active cycle while engaged");
     check(target.health().shield < max_shield, "beam fire damages the target");
     check(mount->heat() > 0.02f, "overload accumulates heat per cycle");
+
+    ship killer(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    ship victim(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+    const ship_durability victim_max = victim.max_health();
+    victim.take_damage(victim_max.shield + victim_max.armor
+                       + victim_max.structure - 1.0f);
+    check(killer.install_weapon(0, *laser),
+          "pulse laser installs for lethal-first-shot cooldown check");
+    weapon_mount* lethal = killer.mount_at(0);
+    if (lethal) {
+        killer.aim_at(victim);
+        for (int i = 0; i < 300 && !victim.destroyed(); i++) {
+            killer.update(kStep);
+            victim.update(kStep);
+        }
+        check(victim.destroyed(),
+              "first beam pulse destroys the weakened target");
+        run_steps(killer, 2);
+        check(lethal->cycle_progress() < 0.5f,
+              "beam enters cooldown after a lethal first pulse");
+    }
 }
 
 void test_player_loadout(const ship_class_def& cls, null_renderer& renderer) {

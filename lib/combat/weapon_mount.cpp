@@ -324,32 +324,27 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             beam.set_firing(true);
         }
 
-        if (engaged_conditions) {
-            beam_damage_timer_ -= dt;
-            if (beam_damage_timer_ <= 0.0f) {
-                beam_damage_timer_ = 0.0f;
-                if (target_in_range && target_ship_
-                    && (owner_ == nullptr || owner_->consume_capacitor(cap_cost))) {
-                    for (auto& beam : beams_) {
-                        beam->trigger_flash();
-                    }
-                    Vector3 shield_point;
-                    const bool has_muzzle = !barrel_offsets_.empty();
-                    const combat_damage_roll roll = roll_combat_damage(effective_damage());
-                    if (has_muzzle
-                        && target_ship_->shield_impact(
-                            muzzle_position(0), target_, shield_point)) {
-                        target_ship_->take_damage(roll.damage, shield_point);
-                    } else {
-                        target_ship_->take_damage(roll.damage);
-                    }
-                    report_hit(roll);
-                    beam_damage_timer_ += effective_cooldown();
-                    cycled = true;
+        beam_damage_timer_ = fmaxf(beam_damage_timer_ - dt, 0.0f);
+        if (engaged_conditions && beam_damage_timer_ <= 0.0f) {
+            if (target_in_range && target_ship_
+                && (owner_ == nullptr || owner_->consume_capacitor(cap_cost))) {
+                for (auto& beam : beams_) {
+                    beam->trigger_flash();
                 }
+                Vector3 shield_point;
+                const bool has_muzzle = !barrel_offsets_.empty();
+                const combat_damage_roll roll = roll_combat_damage(effective_damage());
+                if (has_muzzle
+                    && target_ship_->shield_impact(
+                        muzzle_position(0), target_, shield_point)) {
+                    target_ship_->take_damage(roll.damage, shield_point);
+                } else {
+                    target_ship_->take_damage(roll.damage);
+                }
+                report_hit(roll);
+                beam_damage_timer_ = effective_cooldown();
+                cycled = true;
             }
-        } else {
-            beam_damage_timer_ = 0.0f;
         }
     } else if (def_->delivery == weapon_delivery::projectile) {
         active = can_fire && engaged;

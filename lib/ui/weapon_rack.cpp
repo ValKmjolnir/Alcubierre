@@ -279,7 +279,7 @@ void weapon_rack::draw(const ship& player, const Rectangle& status_bounds,
                           ColorLerp(kHeatCold, kHeatHot, mount->heat()));
         }
 
-        if (mount->cycling()) {
+        if (mount->cycling() || mount->cycle_progress() < 0.999f) {
             const float top = 2.0f + float(damage_strip);
             const float bottom = 2.0f + float(heat_strip);
             const float radius = (metrics.tile - top - bottom) * 0.5f - 1.5f;
