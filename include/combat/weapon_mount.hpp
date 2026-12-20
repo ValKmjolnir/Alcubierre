@@ -35,6 +35,7 @@ public:
     void clear_target();
 
     void update(float dt, const Matrix& ship_model);
+    void sync_pose(const Matrix& ship_model);
     void set_preview_scale(float scale, const Vector3& pivot);
     void draw(mesh_renderer& renderer, const camera_3d& cam, int window_height) const;
 
@@ -50,6 +51,7 @@ public:
     void toggle_overload();
 
 private:
+    void update_transforms(const Matrix& ship_model, bool& in_arc);
     Vector3 fire_direction() const;
     Vector3 muzzle_position(int barrel) const;
     float effective_damage() const;

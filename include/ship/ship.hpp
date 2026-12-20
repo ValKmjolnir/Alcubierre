@@ -124,6 +124,7 @@ private:
     };
 
     int lock_index(const ship* target) const;
+    void sync_mounts();
     void remove_dead_locks();
     void update_navigation(float dt);
     void draw_hull(const camera_3d& cam, int window_height) const;

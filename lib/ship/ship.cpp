@@ -87,11 +87,21 @@ Matrix ship::model_matrix() const {
         MatrixTranslate(position_.x, position_.y, position_.z));
 }
 
+void ship::sync_mounts() {
+    const Matrix model = model_matrix();
+    for (auto& mount : mounts_) {
+        if (mount) {
+            mount->sync_pose(model);
+        }
+    }
+}
+
 void ship::set_position(const Vector3& position) {
     position_ = position;
     if (hull_) {
         hull_->set_pose(position_, yaw_deg_);
     }
+    sync_mounts();
 }
 
 void ship::translate(const Vector3& delta) {
@@ -110,6 +120,7 @@ void ship::set_yaw_deg(float yaw_deg) {
     if (hull_) {
         hull_->set_pose(position_, yaw_deg_);
     }
+    sync_mounts();
 }
 
 bool ship::align_yaw_to(float target_yaw_deg, float max_turn_deg_per_sec, float dt) {
@@ -625,6 +636,7 @@ bool ship::install_weapon(int slot_index, const weapon_def& def) {
     } else if (has_target_) {
         mounts_[slot_index]->set_target(target_);
     }
+    mounts_[slot_index]->sync_pose(model_matrix());
     return true;
 }
 

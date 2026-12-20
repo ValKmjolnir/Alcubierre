@@ -194,7 +194,7 @@ Vector3 weapon_mount::fire_direction() const {
     return Vector3Normalize(dir_transform(Vector3 { 0.0f, 0.0f, -1.0f }, gun_transform_));
 }
 
-void weapon_mount::update(float dt, const Matrix& ship_model) {
+void weapon_mount::update_transforms(const Matrix& ship_model, bool& in_arc) {
     const float scale = def_->turret_scale;
 
     const Vector3 rest = Vector3Normalize(slot_->forward);
@@ -208,7 +208,7 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
     up_ortho = Vector3Normalize(up_ortho);
     const Vector3 rest_right = Vector3Normalize(Vector3CrossProduct(rest, up_ortho));
 
-    bool in_arc = true;
+    in_arc = true;
     Vector3 local_aim = rest;
     if (has_target_) {
         const Vector3 mount_world = Vector3Transform(slot_->position, ship_model);
@@ -263,6 +263,16 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
         gun_transform_, basis(gun_right, gun_up, Vector3Scale(local_aim, -1.0f)));
     gun_transform_ = MatrixMultiply(gun_transform_, to_ship);
     gun_transform_ = MatrixMultiply(gun_transform_, ship_model);
+}
+
+void weapon_mount::sync_pose(const Matrix& ship_model) {
+    bool in_arc = true;
+    update_transforms(ship_model, in_arc);
+}
+
+void weapon_mount::update(float dt, const Matrix& ship_model) {
+    bool in_arc = true;
+    update_transforms(ship_model, in_arc);
 
     const Vector3 fire_dir = fire_direction();
 
