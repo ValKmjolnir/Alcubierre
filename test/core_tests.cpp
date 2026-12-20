@@ -6,7 +6,10 @@
 #include "test_check.hpp"
 
 #include "camera.hpp"
+#include "combat/weapon_def.hpp"
 #include "scenes/scene_rebase.hpp"
+#include "ship/player_fleet.hpp"
+#include "ship/ship_class.hpp"
 #include "utils/game_config.hpp"
 #include "utils/screen_projection.hpp"
 
@@ -145,8 +148,65 @@ void test_screen_projection() {
 
 }
 
+void test_player_fleet() {
+    player_fleet fleet;
+    check(fleet.size() == ship_class_catalog_size(),
+          "player fleet starts with one ship per catalog class");
+    check(fleet.active_index() == 0,
+          "player fleet starts on the first ship");
+    check(fleet.active().class_id == "corvette_glb",
+          "initial active ship is the corvette");
+    check(!fleet.active().weapons.empty(),
+          "corvette carries the default loadout");
+
+    bool default_loadout_fits = true;
+    const ship_class_def* corvette = find_ship_class("corvette_glb");
+    if (corvette) {
+        for (size_t i = 0; i < fleet.active().weapons.size(); i++) {
+            const weapon_def* weapon =
+                find_weapon(fleet.active().weapons[i].c_str());
+            default_loadout_fits = default_loadout_fits
+                && weapon != nullptr
+                && i < corvette->hardpoints.size()
+                && weapon_fits(corvette->hardpoints[i].size, weapon->size);
+        }
+    }
+    check(default_loadout_fits,
+          "corvette default loadout fits its hardpoints in order");
+
+    bool others_empty = true;
+    bool unique_classes = true;
+    for (int i = 0; i < fleet.size(); i++) {
+        if (fleet.at(i).class_id == "corvette_glb") {
+            continue;
+        }
+        if (!fleet.at(i).weapons.empty()) {
+            others_empty = false;
+        }
+        for (int j = 0; j < i; j++) {
+            if (fleet.at(i).class_id == fleet.at(j).class_id) {
+                unique_classes = false;
+            }
+        }
+    }
+    check(others_empty, "other hangar ships start with empty loadouts");
+    check(unique_classes, "hangar ships have distinct class ids");
+
+    check(!fleet.set_active(-1), "negative active index is rejected");
+    check(!fleet.set_active(fleet.size()), "out of range active index is rejected");
+    check(fleet.set_active(1), "valid active index switches ships");
+    check(fleet.active_index() == 1, "active index reflects the switch");
+    check(fleet.active().class_id == fleet.at(1).class_id,
+          "active ship follows the selected entry");
+
+    fleet.at(0).weapons = { "autocannon_s" };
+    check(fleet.at(1).weapons.empty() && fleet.at(0).weapons.size() == 1,
+          "hangar entries keep independent loadouts");
+}
+
 void run_core_tests() {
     test_game_config();
     test_scene_rebase();
     test_screen_projection();
+    test_player_fleet();
 }

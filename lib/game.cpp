@@ -101,17 +101,18 @@ void clamp_camera_to_free(camera_3d& camera, FreePoint is_free) {
         target, Vector3Scale(delta, safe / length)));
 }
 
-std::unique_ptr<game_scene> make_scene(scene_id id) {
+std::unique_ptr<game_scene> make_scene(
+    scene_id id, const player_ship_state& player_state) {
     return std::make_unique<grid_scene>(
-        lighting_system::instance(), grid_def_for(id));
+        lighting_system::instance(), grid_def_for(id), &player_state);
 }
 
 std::unique_ptr<game_scene> make_station_interior_scene(
-    const std::string& ship_class_id,
+    const player_ship_state& player_state,
     const std::string& region,
     const std::string& system) {
     return std::make_unique<station_interior_scene>(
-        lighting_system::instance(), ship_class_id, region, system);
+        lighting_system::instance(), player_state, region, system);
 }
 
 float smooth_transition(float t) {
@@ -206,7 +207,7 @@ void game::enter_initial_scene() {
     dock_origin_region_ = station.region;
     dock_origin_system_ = station.system;
     enter_scene(make_station_interior_scene(
-        station.ship_class, station.region, station.system));
+        fleet_.active(), station.region, station.system));
 }
 
 void game::enter_scene(std::unique_ptr<game_scene> next) {
@@ -244,6 +245,8 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     if (station_interior) {
         station_panel_.set_ship_name(
             player_ship_ ? player_ship_->ship_class().name : "");
+    } else {
+        hangar_.close();
     }
 
     if (station_interior) {
@@ -275,7 +278,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
 }
 
 void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_end) {
-    std::unique_ptr<game_scene> next = make_scene(destination);
+    std::unique_ptr<game_scene> next = make_scene(destination, fleet_.active());
     next->build(window_);
 
     const Vector3 player_position = next->player()
@@ -410,6 +413,7 @@ void game::build_settings_menu() {
 }
 
 void game::open_settings(settings_context context) {
+    hangar_.close();
     if (settings_context_ != context) {
         settings_context_ = context;
         build_settings_menu();
@@ -425,6 +429,7 @@ void game::return_to_title() {
     close_ship_menu();
     station_menu_.close();
     station_panel_.set_visible(false);
+    hangar_.close();
     side_bar_.cancel_input();
     pick_armed_ = false;
     pending_scene_.reset();
@@ -444,6 +449,7 @@ void game::setup_ui() {
     // Bottom-to-top: ESC closes the map first, then the popups, then settings.
     modals_.add(menu_);
     modals_.add(station_panel_);
+    modals_.add(hangar_);
     modals_.add(debug_window_);
     modals_.add(target_list_);
     modals_.add(weapon_rack_);
@@ -746,8 +752,21 @@ void game::handle_input() {
         }
 
         if (station_panel_.visible() && !docking_active()
-            && station_panel_.update() == station_panel_action::undock) {
-            start_undocking();
+            && !hangar_.visible()) {
+            const station_panel_action panel_action = station_panel_.update();
+            if (panel_action == station_panel_action::hangar) {
+                hangar_.open(station_panel_.bounds());
+            } else if (panel_action == station_panel_action::undock) {
+                start_undocking();
+            }
+        }
+        if (hangar_.visible() && !docking_active()) {
+            const hangar_window_result hangar_action =
+                hangar_.update(fleet_, station_panel_.bounds());
+            if (hangar_action.action == hangar_window_action::select_ship
+                && fleet_.set_active(hangar_action.ship_index)) {
+                enter_station_interior();
+            }
         }
 
         const ship_action action = ship_menu_.update();
@@ -848,7 +867,7 @@ void game::simulate(float dt) {
         respawn_delay_ += dt;
         if (respawn_delay_ >= kPlayerRespawnSeconds) {
             respawn_delay_ = -1.0f;
-            enter_scene(make_scene(scene_id::fleet));
+            enter_scene(make_scene(scene_id::fleet, fleet_.active()));
             return;
         }
     }
@@ -1114,6 +1133,7 @@ void game::start_undocking() {
     station_menu_.close();
     map_.close();
     station_panel_.set_visible(false);
+    hangar_.close();
     player_ship_->halt_navigation();
     player_ship_->clear_targets();
     player_ship_->set_yaw_deg(0.0f);
@@ -1129,7 +1149,7 @@ void game::begin_exterior_undock() {
     const float orbit_yaw = camera_.yaw();
     const float orbit_pitch = camera_.pitch();
 
-    enter_scene(make_scene(dock_origin_scene_));
+    enter_scene(make_scene(dock_origin_scene_, fleet_.active()));
 
     Vector3 origin {};
     Vector3 forward {};
@@ -1260,13 +1280,10 @@ void game::advance_docking(float dt) {
 }
 
 void game::enter_station_interior() {
-    const std::string ship_class = player_ship_
-        ? player_ship_->ship_class().id
-        : "corvette_glb";
     pending_scene_.reset();
     pending_corridor_offset_ = {};
     enter_scene(make_station_interior_scene(
-        ship_class, dock_origin_region_, dock_origin_system_));
+        fleet_.active(), dock_origin_region_, dock_origin_system_));
 }
 
 ship* game::raycast_ship(const Ray& ray,
@@ -1460,6 +1477,7 @@ void game::render() {
         if (active_scene_->id() == scene_id::station_interior) {
             station_panel_.draw(active_scene_->region_name(),
                                 active_scene_->system_name());
+            hangar_.draw(fleet_, station_panel_.bounds());
         } else {
             broadcast_.draw(window_.width(), window_.height(),
                             combat_feed::singleton());

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "combat/target_lock.hpp"
@@ -87,6 +88,7 @@ public:
 
     bool install_weapon(int slot_index, const weapon_def& def);
     void remove_weapon(int slot_index);
+    void apply_loadout(const std::vector<std::string>& weapons);
     int hardpoint_count() const { return static_cast<int>(class_->hardpoints.size()); }
     weapon_mount* mount_at(int slot_index);
     const weapon_mount* mount_at(int slot_index) const;

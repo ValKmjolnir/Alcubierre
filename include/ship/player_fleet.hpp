@@ -1,0 +1,30 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+// Persistent state of one ship owned by the player. `weapons` is indexed by
+// hardpoint slot; an empty string leaves that slot unfitted.
+struct player_ship_state {
+    std::string class_id;
+    std::vector<std::string> weapons;
+};
+
+// The player's hangar. Scene entry points build the player's ship from the
+// active entry so fittings survive docking, undocking and warp.
+class player_fleet {
+public:
+    player_fleet();
+
+    int size() const { return static_cast<int>(ships_.size()); }
+    int active_index() const { return active_; }
+    const player_ship_state& active() const { return ships_[active_]; }
+    player_ship_state& active() { return ships_[active_]; }
+    const player_ship_state& at(int index) const { return ships_[index]; }
+    player_ship_state& at(int index) { return ships_[index]; }
+    bool set_active(int index);
+
+private:
+    std::vector<player_ship_state> ships_;
+    int active_ = 0;
+};

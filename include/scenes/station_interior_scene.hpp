@@ -3,13 +3,14 @@
 #include <string>
 
 #include "scenes/game_scene.hpp"
+#include "ship/player_fleet.hpp"
 
 // Interior docking bay shown after the station accepts a dock request. The
 // player's current ship sits at the origin of a station-built hangar model.
 class station_interior_scene: public game_scene {
 public:
     station_interior_scene(lighting_system& lights,
-                           const std::string& ship_class_id,
+                           const player_ship_state& player_state,
                            const std::string& region,
                            const std::string& system);
 
@@ -21,7 +22,7 @@ public:
     const char* site_name() const override { return "DOCK"; }
 
 private:
-    std::string ship_class_id_;
+    player_ship_state player_state_;
     std::string region_;
     std::string system_;
 };

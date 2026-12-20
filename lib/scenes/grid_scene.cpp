@@ -37,9 +37,12 @@ void install_weapons(ship& target, const std::vector<const char*>& weapons) {
 
 }
 
-grid_scene::grid_scene(lighting_system& lights, const grid_def& def)
+grid_scene::grid_scene(lighting_system& lights, const grid_def& def,
+                       const player_ship_state* player_state)
     : game_scene(lights)
-    , def_(&def) {}
+    , def_(&def)
+    , has_player_state_(player_state != nullptr)
+    , player_state_(player_state ? *player_state : player_ship_state {}) {}
 
 void grid_scene::build(mesh_renderer& renderer) {
     for (const grid_object_spec& spec : def_->objects) {
@@ -98,12 +101,19 @@ void grid_scene::build(mesh_renderer& renderer) {
         map_static_.push_back(marker);
     }
 
+    const char* player_class = has_player_state_
+        ? player_state_.class_id.c_str()
+        : def_->ship_class;
     auto& player = objects_.add<ship>(
-        renderer, ship_class_of(def_->ship_class), def_->spawn,
+        renderer, ship_class_of(player_class), def_->spawn,
         def_->spawn_yaw_deg);
     player_ = &player;
     player.set_relation(ship_relation::friendly);
-    install_weapons(player, def_->player_weapons);
+    if (has_player_state_) {
+        player.apply_loadout(player_state_.weapons);
+    } else {
+        install_weapons(player, def_->player_weapons);
+    }
 
     for (const grid_ship_spec& spec : def_->ships) {
         ship* unit = nullptr;

@@ -34,11 +34,11 @@ const dock_light_spec kDockLights[] = {
 }
 
 station_interior_scene::station_interior_scene(lighting_system& lights,
-                                               const std::string& ship_class_id,
+                                               const player_ship_state& player_state,
                                                const std::string& region,
                                                const std::string& system)
     : game_scene(lights)
-    , ship_class_id_(ship_class_id)
+    , player_state_(player_state)
     , region_(region)
     , system_(system) {}
 
@@ -51,13 +51,15 @@ void station_interior_scene::build(mesh_renderer& renderer) {
         add_light<point_light>(spec.position, spec.color, spec.intensity);
     }
 
-    const ship_class_def* ship_class = find_ship_class(ship_class_id_.c_str());
+    const ship_class_def* ship_class =
+        find_ship_class(player_state_.class_id.c_str());
     if (!ship_class) {
         ship_class = find_ship_class(kDefaultShipClass);
     }
     if (ship_class) {
         auto& unit = objects_.add<ship>(
             renderer, *ship_class, Vector3 { 0.0f, 0.0f, 0.0f }, 0.0f);
+        unit.apply_loadout(player_state_.weapons);
         Vector3 half_extents {};
         if (unit.hull_half_extents(half_extents)) {
             unit.set_position(Vector3 {

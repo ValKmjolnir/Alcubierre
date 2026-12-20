@@ -8,12 +8,13 @@
 namespace {
 
 constexpr float kPanelWidth = 360.0f;
-constexpr float kPanelHeight = 420.0f;
+constexpr float kPanelHeight = 520.0f;
 constexpr float kMargin = 24.0f;
 constexpr float kPadding = 16.0f;
 constexpr float kHeaderHeight = 72.0f;
 constexpr float kButtonHeight = 48.0f;
-constexpr float kRowHeight = 28.0f;
+constexpr float kButtonGap = 10.0f;
+constexpr float kRowHeight = 24.0f;
 
 const Color kBackground { 10, 14, 20, 220 };
 const Color kHeaderFill { 0, 221, 255, 28 };
@@ -48,7 +49,7 @@ void draw_row(const Rectangle& panel, int y, const char* label,
 void station_panel::set_visible(bool flag) {
     visible_ = flag;
     if (!flag) {
-        pressed_ = 0;
+        pressed_ = -1;
     }
 }
 
@@ -80,13 +81,17 @@ Rectangle station_panel::panel_bounds() const {
     };
 }
 
-Rectangle station_panel::button_bounds(const Rectangle& panel) const {
+Rectangle station_panel::button_bounds(const Rectangle& panel, int index) const {
     const float s = ui_metrics_current().hud_scale;
     const float padding = ui_scaled(int(kPadding), s);
     const float button_height = ui_scaled(int(kButtonHeight), s);
+    const float gap = ui_scaled(int(kButtonGap), s);
+    // Index 1 (UNDOCK) sits at the bottom; index 0 (HANGAR) sits above it.
+    const float bottom = panel.y + panel.height - padding - button_height;
+    const float y = bottom - float(1 - index) * (button_height + gap);
     return {
         panel.x + padding,
-        panel.y + panel.height - padding - button_height,
+        y,
         panel.width - 2.0f * padding,
         button_height
     };
@@ -96,7 +101,7 @@ bool station_panel::captures_pointer() const {
     if (!visible_) {
         return false;
     }
-    if (pressed_ != 0) {
+    if (pressed_ >= 0) {
         return true;
     }
     return CheckCollisionPointRec(GetMousePosition(), panel_bounds());
@@ -108,22 +113,33 @@ station_panel_action station_panel::update() {
     }
 
     const Vector2 mouse = GetMousePosition();
-    const Rectangle button = button_bounds(panel_bounds());
+    const Rectangle panel = panel_bounds();
+    const Rectangle hangar = button_bounds(panel, 0);
+    const Rectangle undock = button_bounds(panel, 1);
 
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        pressed_ = CheckCollisionPointRec(mouse, button) ? 1 : 0;
+        if (CheckCollisionPointRec(mouse, hangar)) {
+            pressed_ = 0;
+        } else if (CheckCollisionPointRec(mouse, undock)) {
+            pressed_ = 1;
+        } else {
+            pressed_ = -1;
+        }
     }
 
     if (!IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
         return station_panel_action::none;
     }
 
-    const bool released = CheckCollisionPointRec(mouse, button);
-    const bool pressed = pressed_ == 1;
-    pressed_ = 0;
-
-    return (pressed && released) ? station_panel_action::undock
-                                 : station_panel_action::none;
+    const int pressed = pressed_;
+    pressed_ = -1;
+    if (pressed == 0 && CheckCollisionPointRec(mouse, hangar)) {
+        return station_panel_action::hangar;
+    }
+    if (pressed == 1 && CheckCollisionPointRec(mouse, undock)) {
+        return station_panel_action::undock;
+    }
+    return station_panel_action::none;
 }
 
 void station_panel::draw(const char* region, const char* system) const {
@@ -191,21 +207,23 @@ void station_panel::draw(const char* region, const char* system) const {
              ship_name_.empty() ? "UNKNOWN" : ship_name_.c_str(),
              padding, row_label_font, row_value_font);
 
-    const Rectangle button = button_bounds(panel);
-    const int button_divider_y = int(button.y) - ui_scaled(12, s);
+    const Rectangle hangar = button_bounds(panel, 0);
+    const int button_divider_y = int(hangar.y) - ui_scaled(12, s);
     DrawRectangle(divider_x, button_divider_y, divider_width, 1, kDivider);
 
-    const bool hovered =
-        CheckCollisionPointRec(GetMousePosition(), button);
-    DrawRectangleRec(button, hovered ? kButtonHover : kButton);
-    DrawRectangleLinesEx(button, 1.0f, hovered ? kAccent : kBorder);
-
-    const char* label = "UNDOCK";
+    const char* labels[] = { "HANGAR", "UNDOCK" };
     const int label_size = ui_scaled(16, s, 11);
-    const int label_width = MeasureText(label, label_size);
-    DrawText(label,
-             int(button.x + (button.width - label_width) * 0.5f),
-             int(button.y + (button.height - label_size) * 0.5f),
-             label_size,
-             hovered ? WHITE : kTextBright);
+    for (int i = 0; i < 2; i++) {
+        const Rectangle button = button_bounds(panel, i);
+        const bool hovered =
+            CheckCollisionPointRec(GetMousePosition(), button);
+        DrawRectangleRec(button, hovered ? kButtonHover : kButton);
+        DrawRectangleLinesEx(button, 1.0f, hovered ? kAccent : kBorder);
+        const int label_width = MeasureText(labels[i], label_size);
+        DrawText(labels[i],
+                 int(button.x + (button.width - label_width) * 0.5f),
+                 int(button.y + (button.height - label_size) * 0.5f),
+                 label_size,
+                 hovered ? WHITE : kTextBright);
+    }
 }

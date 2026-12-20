@@ -8,6 +8,7 @@
 
 enum class station_panel_action {
     none,
+    hangar,
     undock
 };
 
@@ -20,14 +21,15 @@ public:
     bool visible() const override { return visible_; }
     bool captures_pointer() const override;
 
+    Rectangle bounds() const { return panel_bounds(); }
     station_panel_action update();
     void draw(const char* region, const char* system) const;
 
 private:
     Rectangle panel_bounds() const;
-    Rectangle button_bounds(const Rectangle& panel) const;
+    Rectangle button_bounds(const Rectangle& panel, int index) const;
 
     bool visible_ = false;
-    int pressed_ = 0;
+    int pressed_ = -1;
     std::string ship_name_;
 };

@@ -634,6 +634,25 @@ void ship::remove_weapon(int slot_index) {
     }
 }
 
+void ship::apply_loadout(const std::vector<std::string>& weapons) {
+    for (auto& mount : mounts_) {
+        mount.reset();
+    }
+    const size_t slots = mounts_.size();
+    for (size_t i = 0; i < weapons.size() && i < slots; i++) {
+        if (weapons[i].empty()) {
+            continue;
+        }
+        const weapon_def* def = find_weapon(weapons[i].c_str());
+        if (!def) {
+            TraceLog(LOG_WARNING, "ship %s: unknown weapon %s",
+                     class_->id, weapons[i].c_str());
+            continue;
+        }
+        install_weapon(static_cast<int>(i), *def);
+    }
+}
+
 weapon_mount* ship::mount_at(int slot_index) {
     if (slot_index < 0 || slot_index >= static_cast<int>(mounts_.size())) {
         return nullptr;

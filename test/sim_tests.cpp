@@ -150,6 +150,36 @@ void test_weapon_cycle(const ship_class_def& cls, null_renderer& renderer) {
     check(mount->heat() > 0.02f, "overload accumulates heat per cycle");
 }
 
+void test_player_loadout(const ship_class_def& cls, null_renderer& renderer) {
+    ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    unit.apply_loadout({
+        "pulse_laser_s", "", "bogus_weapon", "railgun_m", "shield_restorer_s"
+    });
+    check(unit.mount_at(0) != nullptr
+              && TextIsEqual(unit.mount_at(0)->def().id, "pulse_laser_s"),
+          "apply_loadout fits a valid weapon in its slot");
+    check(unit.mount_at(1) == nullptr,
+          "apply_loadout leaves empty slots unfitted");
+    check(unit.mount_at(2) == nullptr,
+          "apply_loadout skips unknown weapon ids");
+    check(unit.mount_at(3) == nullptr,
+          "apply_loadout rejects a weapon too large for the slot");
+    check(unit.mount_at(4) != nullptr
+              && TextIsEqual(unit.mount_at(4)->def().id, "shield_restorer_s"),
+          "apply_loadout fits another weapon later in the list");
+
+    unit.apply_loadout({ "autocannon_s" });
+    check(unit.mount_at(0) != nullptr
+              && TextIsEqual(unit.mount_at(0)->def().id, "autocannon_s"),
+          "apply_loadout replaces the previous mounting");
+    check(unit.mount_at(4) == nullptr,
+          "apply_loadout clears slots omitted by the new loadout");
+
+    unit.apply_loadout({});
+    check(unit.mount_at(0) == nullptr,
+          "empty apply_loadout removes every weapon");
+}
+
 void test_damage_roll() {
     SetRandomSeed(12345);
     bool all_in_range = true;
@@ -189,6 +219,7 @@ int main() {
         test_navigation(*cls, renderer);
         test_capacitor(*cls, renderer);
         test_weapon_cycle(*cls, renderer);
+        test_player_loadout(*cls, renderer);
     }
     run_scene_tests();
     run_warp_tests();
