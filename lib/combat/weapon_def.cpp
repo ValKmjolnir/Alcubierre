@@ -51,6 +51,11 @@ const weapon_def kWeapons[] = {
       0.55f, 4, 2.2f, 0.10f,
       Color { 255, 235, 180, 255 }, 0.0f, 0.0f, 240.0f, 0.05f, 4.4f },
 
+    { "railgun_c", "Capital Railgun", weapon_category::offensive, weapon_size::large,
+      weapon_delivery::projectile, 320.0f, 4800.0f, 3.6f,
+      2.8f, 4, 3.2f, 0.11f,
+      Color { 255, 170, 90, 255 }, 0.0f, 0.0f, 380.0f, 0.14f, 13.0f },
+
     { "beam_lance_c", "Beam Lance", weapon_category::offensive, weapon_size::capital,
       weapon_delivery::beam, 900.0f, 7200.0f, 6.4f,
       13.0f, 4, 1.8f, 0.07f,
