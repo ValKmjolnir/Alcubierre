@@ -172,7 +172,8 @@ void test_weapon_fitting_and_gating(const ship_class_def& cls,
 
     {
         ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
-        ship target(renderer, cls, { 0.0f, 0.0f, -1200.0f }, 0.0f);
+        const float beyond_range = laser->range * 1.5f;
+        ship target(renderer, cls, { 0.0f, 0.0f, -beyond_range }, 0.0f);
         check(owner.install_weapon(0, *laser), "laser installs for range check");
         owner.aim_at(target);
         run_steps(owner, 120);
