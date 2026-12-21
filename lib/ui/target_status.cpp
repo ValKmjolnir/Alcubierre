@@ -13,11 +13,10 @@
 
 namespace {
 
-constexpr int kPanelWidth = 208;
+constexpr int kPanelWidth = 168;
 constexpr int kPanelHeight = 104;
 constexpr int kMargin = 24;
-constexpr int kPadding = 10;
-constexpr int kValueWidth = 34;
+constexpr int kPadding = 8;
 constexpr int kRowHeight = 12;
 constexpr int kRowGap = 5;
 constexpr int kBarsTop = 50;
@@ -30,7 +29,6 @@ const Color kBackground { 10, 14, 20, 205 };
 const Color kBorder { 0x00, 0xdd, 0xff, 90 };
 const Color kHostile { 0xff, 0x6a, 0x5a, 255 };
 const Color kMuted { 130, 140, 152, 255 };
-const Color kText { 200, 210, 220, 255 };
 const Color kAccent { 0x00, 0xdd, 0xff, 255 };
 
 const char* size_label(ship_size size) {
@@ -137,14 +135,12 @@ void target_status::draw() const {
     const int panel_width = ui_scaled(kPanelWidth, s);
     const int panel_height = ui_scaled(kPanelHeight, s);
     const int padding = ui_scaled(kPadding, s);
-    const int value_width = ui_scaled(kValueWidth, s);
     const int row_height = ui_scaled(kRowHeight, s);
     const int row_gap = ui_scaled(kRowGap, s);
     const int bars_top = ui_scaled(kBarsTop, s);
-    const int name_font = ui_scaled(16, s, 11);
+    const int name_font = ui_scaled(14, s, 11);
     const int distance_font = ui_scaled(12, s, 9);
     const int label_font = ui_scaled(10, s, 9);
-    const int value_font = ui_scaled(10, s, 9);
 
     const Rectangle panel = bounds();
     const int x = int(panel.x);
@@ -195,7 +191,7 @@ void target_status::draw() const {
     }
 
     const int bar_x = x + padding;
-    const int bar_width = panel_width - padding * 2 - value_width;
+    const int bar_width = panel_width - padding * 2;
 
     for (int i = 0; i < 3; i++) {
         const int row_y = y + bars_top + i * (row_height + row_gap);
@@ -214,10 +210,6 @@ void target_status::draw() const {
         if (fill_width > 0) {
             DrawRectangle(bar_x, row_y - 1, fill_width, row_height, color);
         }
-
-        char value[32];
-        snprintf(value, sizeof(value), "%d%%", int(fraction_[i] * 100.0f + 0.5f));
-        draw_right(value, x + panel_width - padding, row_y, value_font, kText);
     }
 }
 
