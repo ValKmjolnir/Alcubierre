@@ -3,15 +3,15 @@
 #include <raylib.h>
 
 class game_window;
-class ship;
+class targetable;
 
-// Right-hand target card: name, distance, lock state and the three durability
-// bars for whichever ship the player has locked.
+// Right-hand target card: name, distance, lock state and the durability or
+// reserve bars for whichever target the player has selected.
 class target_status {
 private:
     game_window& window_;
 
-    const ship* target_ = nullptr;
+    const targetable* target_ = nullptr;
     float distance_km_ = 0.0f;
     float progress_ = 0.0f;
     bool locked_ = false;
@@ -24,10 +24,12 @@ private:
     float hold_[3] { 0.0f, 0.0f, 0.0f };
     bool initialized_ = false;
 
+    void update_bar(int index, float fraction, float dt);
+
 public:
     explicit target_status(game_window& window);
 
-    void update(float dt, const ship* target, float distance_km,
+    void update(float dt, const targetable* target, float distance_km,
                 float progress, bool locked, bool targeting_us,
                 float incoming_progress, bool incoming_locked);
     void draw() const;

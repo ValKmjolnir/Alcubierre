@@ -14,6 +14,12 @@ const weapon_def kWeapons[] = {
       Color { 255, 150, 100, 255 }, 0.06f, 4.0f, 0.0f, 0.0f, 0.0f,
       repair_layer::none, 0.0f, 5.0f },
 
+    { "mining_laser_s", "Small Mining Laser", weapon_category::mining, weapon_size::small,
+      weapon_delivery::beam, 0.0f, 1200.0f, 1.0f,
+      0.30f, 2, 2.2f, 0.08f,
+      Color { 110, 255, 205, 255 }, 0.05f, 4.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::none, 0.0f, 2.0f, 4 },
+
     { "autocannon_s", "Autocannon", weapon_category::offensive, weapon_size::small,
       weapon_delivery::projectile, 10.0f, 1200.0f, 1.5f,
       0.24f, 3, 2.4f, 0.09f,
@@ -41,6 +47,12 @@ const weapon_def kWeapons[] = {
       0.22f, 0, 0.0f, 0.0f,
       Color { 150, 255, 170, 255 }, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
 
+    { "mining_laser_m", "Medium Mining Laser", weapon_category::mining, weapon_size::medium,
+      weapon_delivery::beam, 0.0f, 1800.0f, 1.2f,
+      0.60f, 2, 2.6f, 0.10f,
+      Color { 110, 255, 205, 255 }, 0.08f, 4.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::none, 0.0f, 5.0f, 8 },
+
     { "railgun_m", "Railgun", weapon_category::offensive, weapon_size::medium,
       weapon_delivery::projectile, 110.0f, 3200.0f, 2.4f,
       0.62f, 2, 3.6f, 0.13f,
@@ -51,10 +63,22 @@ const weapon_def kWeapons[] = {
       0.55f, 4, 2.2f, 0.10f,
       Color { 255, 235, 180, 255 }, 0.0f, 0.0f, 240.0f, 0.05f, 4.4f },
 
+    { "mining_laser_l", "Large Mining Laser", weapon_category::mining, weapon_size::large,
+      weapon_delivery::beam, 0.0f, 2400.0f, 1.5f,
+      2.6f, 4, 2.2f, 0.10f,
+      Color { 110, 255, 205, 255 }, 0.14f, 4.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::none, 0.0f, 12.0f, 16 },
+
     { "railgun_c", "Capital Railgun", weapon_category::offensive, weapon_size::large,
       weapon_delivery::projectile, 320.0f, 4800.0f, 3.6f,
       2.8f, 4, 3.2f, 0.11f,
       Color { 255, 170, 90, 255 }, 0.0f, 0.0f, 380.0f, 0.14f, 13.0f },
+
+    { "mining_laser_c", "Capital Mining Laser", weapon_category::mining, weapon_size::capital,
+      weapon_delivery::beam, 0.0f, 3600.0f, 2.0f,
+      13.0f, 4, 1.8f, 0.07f,
+      Color { 110, 255, 205, 255 }, 0.22f, 4.0f, 0.0f, 0.0f, 0.0f,
+      repair_layer::none, 0.0f, 30.0f, 32 },
 
     { "beam_lance_c", "Beam Lance", weapon_category::offensive, weapon_size::capital,
       weapon_delivery::beam, 900.0f, 7200.0f, 6.4f,

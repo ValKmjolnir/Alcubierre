@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "combat/targetable.hpp"
+#include "object/asteroid_field.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
 #include "ui/lock_badge.hpp"
@@ -36,21 +38,6 @@ const Color kAccent { 0x00, 0xdd, 0xff, 255 };
 const Color kRowHover { 20, 30, 42, 180 };
 const Color kRowSelected { 0x00, 0xdd, 0xff, 26 };
 
-const char* size_label(ship_size size) {
-    switch (size) {
-    case ship_size::frigate: return "FRIGATE";
-    case ship_size::destroyer: return "DESTROYER";
-    case ship_size::cruiser: return "CRUISER";
-    case ship_size::battlecruiser: return "BATTLECRUISER";
-    case ship_size::battleship: return "BATTLESHIP";
-    case ship_size::carrier: return "CARRIER";
-    case ship_size::dreadnought: return "DREADNOUGHT";
-    case ship_size::supercarrier: return "SUPERCARRIER";
-    case ship_size::titan: return "TITAN";
-    }
-    return "TITAN";
-}
-
 void format_distance(char* out, size_t size, float km) {
     if (km < 10.0f) {
         snprintf(out, size, "%.2f km", km);
@@ -72,8 +59,18 @@ target_list::target_list()
 void target_list::set_visible(bool flag) {
     panel.set_visible(flag);
     if (!flag) {
-        pressed_ship_ = nullptr;
+        pressed_target_ = nullptr;
     }
+}
+
+bool target_list::is_lockable(const targetable& target, const ship* player) {
+    if (target.destroyed()) {
+        return false;
+    }
+    if (target.kind() == target_kind::ship) {
+        return target.relation() == ship_relation::hostile;
+    }
+    return player != nullptr && player->has_mining_weapon();
 }
 
 int target_list::row_at(int x, int y) const {
@@ -96,17 +93,20 @@ int target_list::row_at(int x, int y) const {
     return index;
 }
 
-ship* target_list::update(const std::vector<ship*>& lockables, const ship* target,
-                          const Vector3& player_position, const ship* player) {
+targetable* target_list::update(const std::vector<ship*>& ships,
+                                const std::vector<asteroid_rock*>& asteroids,
+                                const targetable* target,
+                                const Vector3& player_position,
+                                const ship* player) {
     (void)target;
 
     if (!panel.get_visible()) {
-        pressed_ship_ = nullptr;
+        pressed_target_ = nullptr;
         return nullptr;
     }
 
     rows_.clear();
-    for (ship* candidate : lockables) {
+    for (ship* candidate : ships) {
         if (!candidate || candidate->destroyed()) {
             continue;
         }
@@ -117,6 +117,22 @@ ship* target_list::update(const std::vector<ship*>& lockables, const ship* targe
             units_to_km(Vector3Distance(player_position, candidate->aim_point())),
             locking,
             locked,
+            is_lockable(*candidate, player),
+            player ? player->lock_progress(candidate) : 0.0f
+        });
+    }
+    for (asteroid_rock* candidate : asteroids) {
+        if (!candidate || candidate->destroyed()) {
+            continue;
+        }
+        const bool locking = player != nullptr && player->is_locking(candidate);
+        const bool locked = player != nullptr && player->is_locked(candidate);
+        rows_.push_back(row {
+            candidate,
+            units_to_km(Vector3Distance(player_position, candidate->aim_point())),
+            locking,
+            locked,
+            is_lockable(*candidate, player),
             player ? player->lock_progress(candidate) : 0.0f
         });
     }
@@ -136,15 +152,15 @@ ship* target_list::update(const std::vector<ship*>& lockables, const ship* targe
     const Vector2 mouse = GetMousePosition();
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
         const int pressed = row_at(int(mouse.x), int(mouse.y));
-        pressed_ship_ = pressed >= 0 ? rows_[pressed].target : nullptr;
+        pressed_target_ = pressed >= 0 ? rows_[pressed].target : nullptr;
     }
     if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
-        ship* pressed = pressed_ship_;
-        pressed_ship_ = nullptr;
+        targetable* pressed = pressed_target_;
+        pressed_target_ = nullptr;
 
         const int released = row_at(int(mouse.x), int(mouse.y));
         if (pressed && released >= 0 && rows_[released].target == pressed
-            && pressed->relation() == ship_relation::hostile) {
+            && rows_[released].can_lock) {
             return pressed;
         }
     }
@@ -152,7 +168,7 @@ ship* target_list::update(const std::vector<ship*>& lockables, const ship* targe
     return nullptr;
 }
 
-void target_list::draw(const ship* target) {
+void target_list::draw(const targetable* target) {
     if (!panel.get_visible()) {
         return;
     }
@@ -167,7 +183,7 @@ void target_list::draw(const ship* target) {
     BeginScissorMode(x + 1, y + kHeaderOffset - 2,
                      kPanelWidth - 2, panel.height() - kHeaderOffset + 1);
 
-    DrawText("SHIP", x + kPadding + 8, y + kHeaderOffset, 10, kMuted);
+    DrawText("TARGET", x + kPadding + 8, y + kHeaderOffset, 10, kMuted);
     DrawText("TYPE", x + kTypeColumn, y + kHeaderOffset, 10, kMuted);
     DrawText("LOCK", x + kStatusColumn, y + kHeaderOffset, 10, kMuted);
     DrawText("DIST", right - MeasureText("DIST", 10), y + kHeaderOffset, 10, kMuted);
@@ -192,17 +208,35 @@ void target_list::draw(const ship* target) {
             DrawRectangle(x + 1, row_y, kPanelWidth - 2, kRowHeight, kRowHover);
         }
 
-        const ship_class_def& cls = rows_[i].target->ship_class();
-        const Color name_color = selected
+        const targetable* row_target = rows_[i].target;
+        const bool asteroid = row_target->kind() == target_kind::asteroid;
+        Color name_color = selected
             ? WHITE
-            : relation_color(rows_[i].target->relation());
-        draw_ship_glyph(
-            { float(x + kPadding + 7), float(row_y) + kRowHeight * 0.5f - 1.0f },
-            cls.size, 0.85f, name_color);
-        DrawText(cls.name,
+            : relation_color(row_target->relation());
+        if (!selected && asteroid && !rows_[i].can_lock) {
+            name_color = kMuted;
+        }
+        if (!asteroid) {
+            const ship* ship_target = static_cast<const ship*>(row_target);
+            const ship_class_def& cls = ship_target->ship_class();
+            draw_ship_glyph(
+                { float(x + kPadding + 7), float(row_y) + kRowHeight * 0.5f - 1.0f },
+                cls.size, 0.85f, name_color);
+        } else {
+            const asteroid_rock* rock =
+                static_cast<const asteroid_rock*>(row_target);
+            const Color ore_color = rock->ore == ore_kind::iron
+                ? Color { 204, 160, 112, 255 }
+                : Color { 140, 204, 255, 255 };
+            DrawCircleV(
+                { float(x + kPadding + 7), float(row_y) + kRowHeight * 0.5f - 1.0f },
+                4.5f, Fade(ore_color, selected ? 1.0f : 0.8f));
+        }
+        DrawText(row_target->target_name(),
                  x + kPadding + 18 + (selected ? 2 : 0), row_y + 3, 12,
                  name_color);
-        DrawText(size_label(cls.size), x + kTypeColumn, row_y + 4, 10, kMuted);
+        DrawText(row_target->target_type(), x + kTypeColumn, row_y + 4, 10,
+                 kMuted);
 
         if (rows_[i].locking || rows_[i].locked) {
             lock_badge::draw(

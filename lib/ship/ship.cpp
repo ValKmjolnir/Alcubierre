@@ -334,6 +334,40 @@ Vector3 ship::aim_point() const {
     return Vector3Add(position_, Vector3 { 0.0f, class_->length * 0.03f, 0.0f });
 }
 
+const char* ship::target_name() const {
+    return class_->name;
+}
+
+const char* ship::target_type() const {
+    switch (class_->size) {
+    case ship_size::frigate: return "FRIGATE";
+    case ship_size::destroyer: return "DESTROYER";
+    case ship_size::cruiser: return "CRUISER";
+    case ship_size::battlecruiser: return "BATTLECRUISER";
+    case ship_size::battleship: return "BATTLESHIP";
+    case ship_size::carrier: return "CARRIER";
+    case ship_size::dreadnought: return "DREADNOUGHT";
+    case ship_size::supercarrier: return "SUPERCARRIER";
+    case ship_size::titan: return "TITAN";
+    }
+    return "TITAN";
+}
+
+bool ship::has_mining_weapon() const {
+    for (const auto& mount : mounts_) {
+        if (mount && mount->def().category == weapon_category::mining) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void ship::deliver_ore(const char* ore_id, int amount) {
+    if (ore_callback_ && ore_id && amount > 0) {
+        ore_callback_(ore_id, amount);
+    }
+}
+
 void ship::update(float dt) {
     if (hull_) {
         hull_->update(dt);
@@ -353,7 +387,7 @@ void ship::update(float dt) {
         }
     } else {
         remove_dead_locks();
-        if (target_ship_ && target_ship_->destroyed()) {
+        if (target_entity_ && target_entity_->destroyed()) {
             clear_aim();
         }
         for (auto& lock : locks_) {
@@ -524,7 +558,7 @@ bool ship::blocks_line(const Vector3& from, const Vector3& to) const {
     return hull_ ? hull_->blocks_line(from, to) : false;
 }
 
-int ship::lock_index(const ship* target) const {
+int ship::lock_index(const targetable* target) const {
     if (target == nullptr) {
         return -1;
     }
@@ -536,7 +570,7 @@ int ship::lock_index(const ship* target) const {
     return -1;
 }
 
-const ship* ship::lock_target(int index) const {
+const targetable* ship::lock_target(int index) const {
     if (index < 0 || index >= static_cast<int>(locks_.size())) {
         return nullptr;
     }
@@ -557,17 +591,17 @@ bool ship::lock_complete(int index) const {
     return locks_[index].timer.locked();
 }
 
-bool ship::is_locking(const ship* target) const {
+bool ship::is_locking(const targetable* target) const {
     const int index = lock_index(target);
     return index >= 0 && !locks_[index].timer.locked();
 }
 
-bool ship::is_locked(const ship* target) const {
+bool ship::is_locked(const targetable* target) const {
     const int index = lock_index(target);
     return index >= 0 && locks_[index].timer.locked();
 }
 
-float ship::lock_progress(const ship* target) const {
+float ship::lock_progress(const targetable* target) const {
     const int index = lock_index(target);
     return index >= 0 ? locks_[index].timer.progress() : 0.0f;
 }
@@ -575,7 +609,7 @@ float ship::lock_progress(const ship* target) const {
 void ship::remove_dead_locks() {
     for (auto it = locks_.begin(); it != locks_.end();) {
         if (it->target == nullptr || it->target->destroyed()) {
-            if (it->target == target_ship_) {
+            if (it->target == target_entity_) {
                 clear_aim();
             }
             it = locks_.erase(it);
@@ -587,7 +621,7 @@ void ship::remove_dead_locks() {
 
 void ship::aim_at(const Vector3& world_point) {
     target_ = world_point;
-    target_ship_ = nullptr;
+    target_entity_ = nullptr;
     has_target_ = true;
 
     for (auto& mount : mounts_) {
@@ -597,13 +631,13 @@ void ship::aim_at(const Vector3& world_point) {
     }
 }
 
-void ship::aim_at(ship& target) {
+void ship::aim_at(targetable& target) {
     if (lock_index(&target) < 0) {
         locks_.push_back(outgoing_lock { &target, target_lock {} });
     }
 
     target_ = target.aim_point();
-    target_ship_ = &target;
+    target_entity_ = &target;
     has_target_ = true;
 
     for (auto& mount : mounts_) {
@@ -615,7 +649,7 @@ void ship::aim_at(ship& target) {
 
 void ship::clear_aim() {
     has_target_ = false;
-    target_ship_ = nullptr;
+    target_entity_ = nullptr;
 
     for (auto& mount : mounts_) {
         if (mount) {
@@ -643,8 +677,8 @@ bool ship::install_weapon(int slot_index, const weapon_def& def) {
 
     mounts_[slot_index] = std::make_unique<weapon_mount>(def, slot);
     mounts_[slot_index]->set_owner(*this);
-    if (target_ship_) {
-        mounts_[slot_index]->set_target(*target_ship_);
+    if (target_entity_) {
+        mounts_[slot_index]->set_target(*target_entity_);
     } else if (has_target_) {
         mounts_[slot_index]->set_target(target_);
     }

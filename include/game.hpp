@@ -40,6 +40,8 @@
 
 class game_scene;
 class ship;
+class targetable;
+struct asteroid_rock;
 class warp_anchor;
 
 class game {
@@ -126,7 +128,7 @@ private:
     station_storage station_storage_;
     ship* player_ship_ = nullptr;
     std::vector<ship*> hostiles_;
-    ship* target_ship_ = nullptr;
+    targetable* target_ = nullptr;
     ship* menu_ship_ = nullptr;
     const warp_anchor* active_anchor_ = nullptr;
     float respawn_delay_ = -1.0f;
@@ -189,9 +191,10 @@ private:
     void update_target_lock();
     void handle_warp_jump();
     ship* raycast_ship(const Ray& ray, const std::vector<ship*>& candidates) const;
+    ship* selected_ship() const;
     void issue_double_click_order();
     void close_ship_menu();
     void select_target_at_mouse();
-    void set_target(ship* target);
+    void set_target(targetable* target);
     void clear_target();
 };

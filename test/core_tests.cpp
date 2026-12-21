@@ -307,6 +307,13 @@ void test_player_fleet_cargo() {
           "emptied cargo entries are removed");
     check(!player_fleet_remove_cargo(corvette, "pulse_laser_s", 1),
           "removing a missing cargo item is rejected");
+    check(player_fleet_add_cargo(corvette, "iron_ore", 3),
+          "cargo accepts iron ore");
+    check(player_fleet_add_cargo(corvette, "titanium_ore", 2),
+          "cargo accepts titanium ore");
+    check(player_fleet_cargo_count(corvette, "iron_ore") == 3
+              && player_fleet_cargo_count(corvette, "titanium_ore") == 2,
+          "ore stacks keep their own counts");
 }
 
 void test_station_storage() {
@@ -343,6 +350,10 @@ void test_station_storage() {
           "emptied station storage drops the entry");
     check(!storage.remove_cargo(scene_id::cygnus_relay, "pulse_laser_s", 1),
           "removing from an empty station storage is rejected");
+    check(storage.add_cargo(scene_id::station, "titanium_ore", 4),
+          "station storage accepts titanium ore");
+    check(storage.cargo_count(scene_id::station, "titanium_ore") == 4,
+          "station storage reports ore counts");
 }
 
 void run_core_tests() {

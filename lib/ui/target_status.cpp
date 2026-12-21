@@ -7,6 +7,9 @@
 #include "ui/durability_style.hpp"
 #include "ui/lock_badge.hpp"
 #include "ui/relation_style.hpp"
+#include "combat/targetable.hpp"
+#include "object/asteroid_field.hpp"
+#include "ship/ore_def.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
 #include "window.hpp"
@@ -31,21 +34,6 @@ const Color kHostile { 0xff, 0x6a, 0x5a, 255 };
 const Color kMuted { 130, 140, 152, 255 };
 const Color kAccent { 0x00, 0xdd, 0xff, 255 };
 
-const char* size_label(ship_size size) {
-    switch (size) {
-    case ship_size::frigate: return "FRIGATE";
-    case ship_size::destroyer: return "DESTROYER";
-    case ship_size::cruiser: return "CRUISER";
-    case ship_size::battlecruiser: return "BATTLECRUISER";
-    case ship_size::battleship: return "BATTLESHIP";
-    case ship_size::carrier: return "CARRIER";
-    case ship_size::dreadnought: return "DREADNOUGHT";
-    case ship_size::supercarrier: return "SUPERCARRIER";
-    case ship_size::titan: return "TITAN";
-    }
-    return "TITAN";
-}
-
 void format_distance(char* out, size_t size, float km) {
     if (km < 10.0f) {
         snprintf(out, size, "%.2f km", km);
@@ -62,7 +50,27 @@ void draw_right(const char* text, int right_x, int y, int font_size, Color color
 
 target_status::target_status(game_window& window) : window_(window) {}
 
-void target_status::update(float dt, const ship* target, float distance_km,
+void target_status::update_bar(int index, float fraction, float dt) {
+    fraction_[index] = fraction;
+    if (!initialized_) {
+        ghost_[index] = fraction_[index];
+        hold_[index] = 0.0f;
+        return;
+    }
+    if (fraction_[index] < ghost_[index]) {
+        if (hold_[index] > 0.0f) {
+            hold_[index] -= dt;
+        } else {
+            ghost_[index] = fmaxf(
+                fraction_[index], ghost_[index] - dt * kGhostDecayPerSecond);
+        }
+    } else {
+        ghost_[index] = fraction_[index];
+        hold_[index] = kGhostHoldSeconds;
+    }
+}
+
+void target_status::update(float dt, const targetable* target, float distance_km,
                            float progress, bool locked, bool targeting_us,
                            float incoming_progress, bool incoming_locked) {
     if (target != target_) {
@@ -81,29 +89,25 @@ void target_status::update(float dt, const ship* target, float distance_km,
         return;
     }
 
-    const ship_durability& current = target_->health();
-    const ship_durability& maximum = target_->max_health();
-    const float current_values[3] = { current.shield, current.armor, current.structure };
-    const float maximum_values[3] = { maximum.shield, maximum.armor, maximum.structure };
-
-    for (int i = 0; i < 3; i++) {
-        fraction_[i] = durability_fraction(current_values[i], maximum_values[i]);
-
-        if (!initialized_) {
-            ghost_[i] = fraction_[i];
-            hold_[i] = 0.0f;
+    if (target_->kind() == target_kind::ship) {
+        const ship* ship_target = static_cast<const ship*>(target_);
+        const ship_durability& current = ship_target->health();
+        const ship_durability& maximum = ship_target->max_health();
+        const float current_values[3] = {
+            current.shield, current.armor, current.structure
+        };
+        const float maximum_values[3] = {
+            maximum.shield, maximum.armor, maximum.structure
+        };
+        for (int i = 0; i < 3; i++) {
+            update_bar(i, durability_fraction(current_values[i],
+                                              maximum_values[i]), dt);
         }
-
-        if (fraction_[i] < ghost_[i]) {
-            if (hold_[i] > 0.0f) {
-                hold_[i] -= dt;
-            } else {
-                ghost_[i] = fmaxf(fraction_[i], ghost_[i] - dt * kGhostDecayPerSecond);
-            }
-        } else {
-            ghost_[i] = fraction_[i];
-            hold_[i] = kGhostHoldSeconds;
-        }
+    } else {
+        const asteroid_rock* rock = static_cast<const asteroid_rock*>(target_);
+        update_bar(0, rock->reserve_fraction(), dt);
+        update_bar(1, 0.0f, dt);
+        update_bar(2, 0.0f, dt);
     }
     initialized_ = true;
 }
@@ -155,7 +159,7 @@ void target_status::draw() const {
     const char* label = relation_label(relation);
     const Color label_color = relation_color(relation);
 
-    DrawText(target_->ship_class().name, x + padding,
+    DrawText(target_->target_name(), x + padding,
              y + ui_scaled(7, s), name_font, WHITE);
 
     char distance[32];
@@ -165,7 +169,7 @@ void target_status::draw() const {
 
     const int label_y = y + ui_scaled(27, s);
     DrawText(label, x + padding, label_y, label_font, label_color);
-    DrawText(size_label(target_->ship_class().size),
+    DrawText(target_->target_type(),
              x + padding + MeasureText(label, label_font) + ui_scaled(8, s),
              label_y, label_font, kMuted);
 
@@ -193,20 +197,39 @@ void target_status::draw() const {
     const int bar_x = x + padding;
     const int bar_width = panel_width - padding * 2;
 
-    for (int i = 0; i < 3; i++) {
-        const int row_y = y + bars_top + i * (row_height + row_gap);
-        const Color color = durability_layer_color(i);
+    if (target_->kind() == target_kind::ship) {
+        for (int i = 0; i < 3; i++) {
+            const int row_y = y + bars_top + i * (row_height + row_gap);
+            const Color color = durability_layer_color(i);
 
+            DrawRectangle(bar_x, row_y - 1, bar_width, row_height,
+                          Color { 26, 32, 42, 230 });
+
+            const int ghost_width = int(bar_width * ghost_[i]);
+            if (ghost_width > 0) {
+                DrawRectangle(bar_x, row_y - 1, ghost_width, row_height,
+                              Fade(color, 0.35f));
+            }
+
+            const int fill_width = int(bar_width * fraction_[i]);
+            if (fill_width > 0) {
+                DrawRectangle(bar_x, row_y - 1, fill_width, row_height, color);
+            }
+        }
+    } else {
+        const asteroid_rock* rock = static_cast<const asteroid_rock*>(target_);
+        const Color color = rock->ore == ore_kind::iron
+            ? Color { 204, 160, 112, 255 }
+            : Color { 140, 204, 255, 255 };
+        const int row_y = y + bars_top;
         DrawRectangle(bar_x, row_y - 1, bar_width, row_height,
                       Color { 26, 32, 42, 230 });
-
-        const int ghost_width = int(bar_width * ghost_[i]);
+        const int ghost_width = int(bar_width * ghost_[0]);
         if (ghost_width > 0) {
             DrawRectangle(bar_x, row_y - 1, ghost_width, row_height,
                           Fade(color, 0.35f));
         }
-
-        const int fill_width = int(bar_width * fraction_[i]);
+        const int fill_width = int(bar_width * fraction_[0]);
         if (fill_width > 0) {
             DrawRectangle(bar_x, row_y - 1, fill_width, row_height, color);
         }

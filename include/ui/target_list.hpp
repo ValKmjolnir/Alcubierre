@@ -8,10 +8,11 @@
 #include "ui/ui_window.hpp"
 
 class ship;
+class targetable;
+struct asteroid_rock;
 
-// Draggable "overview" window listing every lockable ship in the scene, sorted
-// by distance. Clicking a row hands the ship back to the game, which owns the
-// actual lock flow.
+// Draggable "overview" window listing every target in the scene, sorted by
+// distance. Clicking a lockable row hands the target back to the game.
 class target_list: public modal_layer {
 public:
     target_list();
@@ -19,24 +20,31 @@ public:
     void set_visible(bool flag);
     bool get_visible() const { return panel.get_visible(); }
     bool captures_mouse() const {
-        return panel.get_visible() && (pressed_ship_ != nullptr || panel.captures_mouse());
+        return panel.get_visible()
+            && (pressed_target_ != nullptr || panel.captures_mouse());
     }
 
     bool visible() const override { return panel.get_visible(); }
     bool captures_pointer() const override { return captures_mouse(); }
 
-    // Refreshes rows and handles row clicks; returns the ship clicked this
-    // frame (nullptr when nothing was selected).
-    ship* update(const std::vector<ship*>& lockables, const ship* target,
-                 const Vector3& player_position, const ship* player);
-    void draw(const ship* target);
+    // Refreshes rows and handles row clicks; returns the target clicked this
+    // frame (nullptr when nothing was selected or the row is not lockable).
+    targetable* update(const std::vector<ship*>& ships,
+                       const std::vector<asteroid_rock*>& asteroids,
+                       const targetable* target,
+                       const Vector3& player_position, const ship* player);
+    void draw(const targetable* target);
+
+    static bool is_lockable(const targetable& target, const ship* player);
+    int row_count() const { return static_cast<int>(rows_.size()); }
 
 private:
     struct row {
-        ship* target = nullptr;
+        targetable* target = nullptr;
         float km = 0.0f;
         bool locking = false;
         bool locked = false;
+        bool can_lock = false;
         float progress = 0.0f;
     };
 
@@ -44,5 +52,5 @@ private:
 
     ui_window panel;
     std::vector<row> rows_;
-    ship* pressed_ship_ = nullptr;
+    targetable* pressed_target_ = nullptr;
 };

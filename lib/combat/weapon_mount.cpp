@@ -6,8 +6,10 @@
 
 #include <cmath>
 
+#include "object/asteroid_field.hpp"
 #include "object/laser_beam.hpp"
 #include "object/projectile.hpp"
+#include "ship/ore_def.hpp"
 #include "ship/ship.hpp"
 #include "rendering/mesh_renderer.hpp"
 
@@ -127,19 +129,33 @@ weapon_mount::~weapon_mount() {
 
 void weapon_mount::set_target(const Vector3& world_point) {
     target_ = world_point;
-    target_ship_ = nullptr;
+    target_entity_ = nullptr;
     has_target_ = true;
 }
 
-void weapon_mount::set_target(ship& target_ship) {
-    target_ = target_ship.aim_point();
-    target_ship_ = &target_ship;
+void weapon_mount::set_target(targetable& target) {
+    target_ = target.aim_point();
+    target_entity_ = &target;
     has_target_ = true;
 }
 
 void weapon_mount::clear_target() {
     has_target_ = false;
-    target_ship_ = nullptr;
+    target_entity_ = nullptr;
+}
+
+ship* weapon_mount::target_ship() const {
+    if (!target_entity_ || target_entity_->kind() != target_kind::ship) {
+        return nullptr;
+    }
+    return static_cast<ship*>(target_entity_);
+}
+
+asteroid_rock* weapon_mount::target_asteroid() const {
+    if (!target_entity_ || target_entity_->kind() != target_kind::asteroid) {
+        return nullptr;
+    }
+    return static_cast<asteroid_rock*>(target_entity_);
 }
 
 void weapon_mount::toggle_online() {
@@ -177,11 +193,12 @@ float weapon_mount::effective_repair() const {
 }
 
 void weapon_mount::report_hit(const combat_damage_roll& roll) const {
-    if (!owner_ || !target_ship_) {
+    ship* hit_ship = target_ship();
+    if (!owner_ || !hit_ship) {
         return;
     }
     combat_feed::singleton().report(
-        combat_hit { owner_, target_ship_, def_, roll.damage, roll.quality });
+        combat_hit { owner_, hit_ship, def_, roll.damage, roll.quality });
 }
 
 Vector3 weapon_mount::muzzle_position(int barrel) const {
@@ -280,9 +297,14 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
 
     const bool can_fire = online_ && !burned_out();
     const Vector3 mount_world = Vector3Transform(slot_->position, ship_model);
-    const bool lock_ready = target_ship_ == nullptr
-        || (owner_ != nullptr && owner_->is_locked(target_ship_));
-    const bool engaged = has_target_ && in_arc && lock_ready
+    const bool mining = def_->category == weapon_category::mining;
+    ship* target_ship_ptr = target_ship();
+    asteroid_rock* target_asteroid_ptr = target_asteroid();
+    const bool target_is_asteroid = target_asteroid_ptr != nullptr;
+    const bool target_allowed = mining ? target_is_asteroid : !target_is_asteroid;
+    const bool lock_ready = target_entity_ == nullptr
+        || (owner_ != nullptr && owner_->is_locked(target_entity_));
+    const bool engaged = has_target_ && in_arc && lock_ready && target_allowed
         && Vector3Distance(mount_world, target_) <= def_->range;
 
     const float cap_cost = def_->capacitor_cost;
@@ -317,7 +339,8 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                 Vector3DotProduct(Vector3Subtract(target_, start), fire_dir), 0.0f);
             Vector3 end = Vector3Add(start, Vector3Scale(fire_dir, reach));
             Vector3 shield_point;
-            if (target_ship_ && target_ship_->shield_impact(start, target_, shield_point)) {
+            if (target_ship_ptr
+                && target_ship_ptr->shield_impact(start, target_, shield_point)) {
                 end = shield_point;
             }
             beam.set_positions(start, end);
@@ -326,24 +349,36 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
 
         beam_damage_timer_ = fmaxf(beam_damage_timer_ - dt, 0.0f);
         if (engaged_conditions && beam_damage_timer_ <= 0.0f) {
-            if (target_in_range && target_ship_
+            if (target_in_range
                 && (owner_ == nullptr || owner_->consume_capacitor(cap_cost))) {
                 for (auto& beam : beams_) {
                     beam->trigger_flash();
                 }
-                Vector3 shield_point;
-                const bool has_muzzle = !barrel_offsets_.empty();
-                const combat_damage_roll roll = roll_combat_damage(effective_damage());
-                if (has_muzzle
-                    && target_ship_->shield_impact(
-                        muzzle_position(0), target_, shield_point)) {
-                    target_ship_->take_damage(roll.damage, shield_point);
-                } else {
-                    target_ship_->take_damage(roll.damage);
+                if (mining && target_asteroid_ptr && owner_) {
+                    const int extracted =
+                        target_asteroid_ptr->extract_ore(def_->mining_yield);
+                    if (extracted > 0) {
+                        owner_->deliver_ore(
+                            ore_for(target_asteroid_ptr->ore)->id, extracted);
+                    }
+                    beam_damage_timer_ = effective_cooldown();
+                    cycled = true;
+                } else if (target_ship_ptr) {
+                    Vector3 shield_point;
+                    const bool has_muzzle = !barrel_offsets_.empty();
+                    const combat_damage_roll roll =
+                        roll_combat_damage(effective_damage());
+                    if (has_muzzle
+                        && target_ship_ptr->shield_impact(
+                            muzzle_position(0), target_, shield_point)) {
+                        target_ship_ptr->take_damage(roll.damage, shield_point);
+                    } else {
+                        target_ship_ptr->take_damage(roll.damage);
+                    }
+                    report_hit(roll);
+                    beam_damage_timer_ = effective_cooldown();
+                    cycled = true;
                 }
-                report_hit(roll);
-                beam_damage_timer_ = effective_cooldown();
-                cycled = true;
             }
         }
     } else if (def_->delivery == weapon_delivery::projectile) {
@@ -354,14 +389,14 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             const Vector3 previous = shot->position();
             shot->update(dt);
 
-            if (!shot->is_active() || !target_ship_) {
+            if (!shot->is_active() || !target_ship_ptr) {
                 continue;
             }
 
             Vector3 shield_point;
-            if (target_ship_->shield_impact(previous, shot->position(), shield_point)) {
+            if (target_ship_ptr->shield_impact(previous, shot->position(), shield_point)) {
                 const combat_damage_roll roll = roll_combat_damage(effective_damage());
-                target_ship_->take_damage(roll.damage, shield_point);
+                target_ship_ptr->take_damage(roll.damage, shield_point);
                 report_hit(roll);
                 shot->set_active(false);
                 impact_point_ = shield_point;
@@ -369,9 +404,9 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                 continue;
             }
 
-            if (target_ship_->blocks_line(previous, shot->position())) {
+            if (target_ship_ptr->blocks_line(previous, shot->position())) {
                 const combat_damage_roll roll = roll_combat_damage(effective_damage());
-                target_ship_->take_damage(roll.damage, previous);
+                target_ship_ptr->take_damage(roll.damage, previous);
                 report_hit(roll);
                 shot->set_active(false);
                 impact_point_ = previous;

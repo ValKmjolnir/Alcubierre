@@ -5,7 +5,8 @@
 enum class weapon_category {
     offensive,
     defensive,
-    support
+    support,
+    mining
 };
 
 enum class weapon_size {
@@ -57,6 +58,7 @@ struct weapon_def {
     repair_layer repair = repair_layer::none;
     float repair_amount = 0.0f;
     float capacitor_cost = 0.0f;
+    int mining_yield = 0;
 };
 
 int weapon_size_rank(weapon_size size);

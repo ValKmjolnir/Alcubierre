@@ -83,9 +83,13 @@ void grid_scene::build(mesh_renderer& renderer) {
                 renderer, spec.position, spec.yaw_deg, spec.model,
                 spec.model_length);
             break;
-        case grid_object_kind::asteroid_field:
-            objects_.add<asteroid_field>(renderer, spec.seed);
+        case grid_object_kind::asteroid_field: {
+            auto& field = objects_.add<asteroid_field>(renderer, spec.seed);
+            for (asteroid_rock* rock : field.mineable_rocks()) {
+                asteroids_.push_back(rock);
+            }
             break;
+        }
         case grid_object_kind::black_hole: {
             auto& body = objects_.add<black_hole>(spec.position);
             hole_ = &body;

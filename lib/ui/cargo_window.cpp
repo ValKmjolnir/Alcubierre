@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "combat/weapon_def.hpp"
+#include "ship/ore_def.hpp"
 #include "ship/player_fleet.hpp"
 #include "ui/ui_metrics.hpp"
 
@@ -225,7 +226,7 @@ void cargo_window::draw(const std::vector<cargo_entry>& items) const {
     const int column_y = y + l.header_height
         + (l.column_header_height - label_font) / 2;
     DrawText("ITEM", l.item_left, column_y, label_font, kMuted);
-    draw_right("SIZE", l.size_right, column_y, label_font, kMuted);
+    draw_right("TYPE", l.size_right, column_y, label_font, kMuted);
     draw_right("QTY", l.qty_right, column_y, label_font, kMuted);
 
     if (items.empty()) {
@@ -248,10 +249,11 @@ void cargo_window::draw(const std::vector<cargo_entry>& items) const {
         }
         const cargo_entry& entry = items[index];
         const weapon_def* weapon = find_weapon(entry.item_id.c_str());
-        const char* name = weapon ? weapon->name : entry.item_id.c_str();
-        const char* size = weapon
-            ? weapon_size_label(weapon->size)
-            : "--";
+        const ore_def* ore = find_ore(entry.item_id.c_str());
+        const char* name = weapon ? weapon->name
+            : (ore ? ore->name : entry.item_id.c_str());
+        const char* type = weapon ? weapon_size_label(weapon->size)
+            : (ore ? "ORE" : "--");
 
         const int row_y = l.rows_top + visible * l.row_height;
         if ((index % 2) == 1) {
@@ -259,7 +261,7 @@ void cargo_window::draw(const std::vector<cargo_entry>& items) const {
         }
         const int text_y = row_y + (l.row_height - row_font) / 2;
         DrawText(name, l.item_left, text_y, row_font, kTextBright);
-        draw_right(size, l.size_right, text_y, label_font, kMuted);
+        draw_right(type, l.size_right, text_y, label_font, kMuted);
 
         char qty[32];
         snprintf(qty, sizeof(qty), "x%d", entry.count);

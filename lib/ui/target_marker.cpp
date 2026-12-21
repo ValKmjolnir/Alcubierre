@@ -6,7 +6,7 @@
 
 #include "ui/target_marker.hpp"
 #include "camera.hpp"
-#include "ship/ship.hpp"
+#include "combat/targetable.hpp"
 #include "utils/screen_projection.hpp"
 
 namespace {
@@ -93,7 +93,7 @@ void draw_offscreen(const camera_3d& camera, int width, int height,
 }
 
 bool marker_geometry(const camera_3d& camera, int width, int height,
-                     const ship& target, float progress,
+                     const targetable& target, float progress,
                      Vector2* screen, float* radius) {
     const Vector3 center = target.aim_point();
     Vector2 projected;
@@ -106,7 +106,7 @@ bool marker_geometry(const camera_3d& camera, int width, int height,
         Vector3Subtract(center, camera.position()));
     const float px_per_unit = float(height)
         / (2.0f * camera_distance * tanf(camera.fovy() * DEG2RAD * 0.5f));
-    float r = 0.5f * target.ship_class().length * px_per_unit;
+    float r = 0.5f * target.marker_length() * px_per_unit;
     r = Clamp(r, kMinRadius, kMaxRadiusFraction * fminf(width, height));
     r *= 1.45f - 0.45f * ease_out(progress);
 
@@ -118,7 +118,7 @@ bool marker_geometry(const camera_3d& camera, int width, int height,
 }
 
 void target_marker::draw(const camera_3d& camera, int width, int height,
-                         const ship& target, float distance_km,
+                         const targetable& target, float distance_km,
                          float progress, bool locked) const {
     if (target.destroyed()) {
         return;
@@ -171,12 +171,12 @@ void target_marker::draw(const camera_3d& camera, int width, int height,
     char distance[32];
     format_distance(distance, sizeof(distance), distance_km);
     snprintf(label, sizeof(label), "%s  %s",
-             target.ship_class().name, distance);
+             target.target_name(), distance);
     draw_label(label, screen.x, screen.y + radius + 8.0f, 12, color);
 }
 
 bool target_marker::contains(const camera_3d& camera, int width, int height,
-                             const ship& target, float progress,
+                             const targetable& target, float progress,
                              Vector2 point) const {
     if (target.destroyed()) {
         return false;

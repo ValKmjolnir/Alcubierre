@@ -5,9 +5,36 @@
 
 #include <vector>
 
+#include "combat/targetable.hpp"
 #include "object/object.hpp"
+#include "ship/ore_def.hpp"
 
 class mesh_renderer;
+
+struct asteroid_rock: public targetable {
+    Vector3 position {};
+    Vector3 scale {};
+    float yaw_deg = 0.0f;
+    float pitch_deg = 0.0f;
+    Color albedo { 118, 116, 112, 255 };
+    ore_kind ore = ore_kind::iron;
+    int reserve = 0;
+    int max_reserve = 0;
+    bool listed = false;
+
+    float radius() const;
+    int extract_ore(int amount);
+    float reserve_fraction() const;
+
+    target_kind kind() const override { return target_kind::asteroid; }
+    bool destroyed() const override { return reserve <= 0; }
+    Vector3 aim_point() const override { return position; }
+    bool blocks_line(const Vector3& from, const Vector3& to) const override;
+    const char* target_name() const override;
+    const char* target_type() const override { return "ASTEROID"; }
+    float marker_length() const override { return radius() * 2.0f; }
+    ship_relation relation() const override { return ship_relation::neutral; }
+};
 
 class asteroid_field: public object {
 public:
@@ -18,17 +45,12 @@ public:
     void set_preview_scale(float scale) override;
     bool blocks_line(const Vector3& from, const Vector3& to) const override;
 
-private:
-    struct rock {
-        Vector3 position;
-        Vector3 scale;
-        float yaw_deg = 0.0f;
-        float pitch_deg = 0.0f;
-        Color albedo;
-    };
+    const std::vector<asteroid_rock*>& mineable_rocks() const { return targets_; }
 
+private:
     mesh_renderer* renderer_;
     const Mesh* rock_;
     float preview_scale_ = 1.0f;
-    std::vector<rock> rocks_;
+    std::vector<asteroid_rock> rocks_;
+    std::vector<asteroid_rock*> targets_;
 };

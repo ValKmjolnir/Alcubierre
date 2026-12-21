@@ -1,10 +1,12 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "combat/target_lock.hpp"
+#include "combat/targetable.hpp"
 #include "combat/weapon_def.hpp"
 #include "object/object.hpp"
 #include "ship/explosion_burst.hpp"
@@ -33,7 +35,7 @@ struct nav_command {
 
 // Runtime hull: a ship class definition, current durability and the weapons
 // actually fitted to its hardpoints.
-class ship: public object {
+class ship: public object, public targetable {
 public:
     ship(mesh_renderer& renderer, const ship_class_def& cls, const Vector3& position,
          float yaw_deg = 0.0f);
@@ -52,7 +54,7 @@ public:
     const ship_class_def& ship_class() const { return *class_; }
     Vector3 position() const { return position_; }
     float yaw_deg() const { return yaw_deg_; }
-    Vector3 aim_point() const;
+    Vector3 aim_point() const override;
     Matrix model_matrix() const;
 
     void set_position(const Vector3& position);
@@ -73,19 +75,19 @@ public:
     Vector3 velocity() const { return velocity_; }
 
     void aim_at(const Vector3& world_point);
-    void aim_at(ship& target);
+    void aim_at(targetable& target);
     void clear_aim();
     void clear_targets();
 
     // Outbound locks: a ship may hold several at once, each acquiring on its
     // own timer. Weapons only open fire on a target whose lock has completed.
     int lock_count() const { return static_cast<int>(locks_.size()); }
-    const ship* lock_target(int index) const;
+    const targetable* lock_target(int index) const;
     float lock_progress(int index) const;
     bool lock_complete(int index) const;
-    bool is_locking(const ship* target) const;
-    bool is_locked(const ship* target) const;
-    float lock_progress(const ship* target) const;
+    bool is_locking(const targetable* target) const;
+    bool is_locked(const targetable* target) const;
+    float lock_progress(const targetable* target) const;
 
     bool install_weapon(int slot_index, const weapon_def& def);
     void remove_weapon(int slot_index);
@@ -101,20 +103,31 @@ public:
     void take_damage(float amount, const Vector3& impact_world);
     void repair_shield(float amount);
     void repair_armor(float amount);
-    bool destroyed() const { return health_.structure <= 0.0f; }
+    bool destroyed() const override { return health_.structure <= 0.0f; }
 
     float capacitor() const { return capacitor_; }
     float capacitor_max() const { return class_->capacitor; }
     bool consume_capacitor(float amount);
 
-    ship_relation relation() const { return relation_; }
+    ship_relation relation() const override { return relation_; }
     void set_relation(ship_relation relation) { relation_ = relation; }
 
-    const ship* current_target() const { return target_ship_; }
+    const targetable* current_target() const { return target_entity_; }
+
+    bool has_mining_weapon() const;
+    void set_ore_callback(std::function<void(const char*, int)> callback) {
+        ore_callback_ = std::move(callback);
+    }
+    void deliver_ore(const char* ore_id, int amount);
+
+    target_kind kind() const override { return target_kind::ship; }
+    const char* target_name() const override;
+    const char* target_type() const override;
+    float marker_length() const override { return class_->length; }
 
 private:
     struct outgoing_lock {
-        ship* target = nullptr;
+        targetable* target = nullptr;
         target_lock timer;
     };
 
@@ -124,7 +137,7 @@ private:
         Vector3 position { 0.0f, 0.0f, 0.0f };
     };
 
-    int lock_index(const ship* target) const;
+    int lock_index(const targetable* target) const;
     void sync_mounts();
     void remove_dead_locks();
     void update_navigation(float dt);
@@ -144,8 +157,9 @@ private:
     std::vector<std::unique_ptr<weapon_mount>> mounts_;
     Vector3 target_ { 0.0f, 0.0f, 0.0f };
     bool has_target_ = false;
-    ship* target_ship_ = nullptr;
+    targetable* target_entity_ = nullptr;
     std::vector<outgoing_lock> locks_;
+    std::function<void(const char*, int)> ore_callback_;
     float preview_scale_ = 1.0f;
     float capacitor_ = 0.0f;
     ship_relation relation_ = ship_relation::hostile;

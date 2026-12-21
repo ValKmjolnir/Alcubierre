@@ -7,6 +7,7 @@
 
 #include "camera.hpp"
 #include "combat/combat_feed.hpp"
+#include "combat/targetable.hpp"
 #include "combat/weapon_def.hpp"
 #include "ship/ship_class.hpp"
 
@@ -14,6 +15,7 @@ class mesh_renderer;
 class laser_beam;
 class projectile;
 class ship;
+struct asteroid_rock;
 
 // Runtime instance of one fitted weapon: owns its turret meshes, its aim
 // solution and the beam/projectile effects it spawns.
@@ -31,7 +33,7 @@ public:
     void set_owner(ship& owner) { owner_ = &owner; }
 
     void set_target(const Vector3& world_point);
-    void set_target(ship& target_ship);
+    void set_target(targetable& target);
     void clear_target();
 
     void update(float dt, const Matrix& ship_model);
@@ -57,6 +59,8 @@ private:
     float effective_damage() const;
     float effective_cooldown() const;
     float effective_repair() const;
+    ship* target_ship() const;
+    asteroid_rock* target_asteroid() const;
     void report_hit(const combat_damage_roll& roll) const;
 
     const weapon_def* def_;
@@ -65,7 +69,7 @@ private:
 
     Vector3 target_ { 0.0f, 0.0f, 0.0f };
     bool has_target_ = false;
-    ship* target_ship_ = nullptr;
+    targetable* target_entity_ = nullptr;
     float cooldown_ = 0.0f;
     float beam_damage_timer_ = 0.0f;
 

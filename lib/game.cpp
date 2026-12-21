@@ -11,7 +11,9 @@
 #include "scenes/grid_scene.hpp"
 #include "scenes/station_interior_scene.hpp"
 #include "combat/combat_feed.hpp"
+#include "combat/targetable.hpp"
 #include "combat/warp_timing.hpp"
+#include "object/asteroid_field.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
 
@@ -265,6 +267,11 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     }
 
     player_ship_ = active_scene_->player();
+    if (player_ship_) {
+        player_ship_->set_ore_callback([this](const char* ore_id, int amount) {
+            player_fleet_add_cargo(fleet_.active(), ore_id, amount);
+        });
+    }
     hostiles_ = active_scene_->hostiles();
     combat_feed::singleton().clear();
     combat_feed::singleton().set_player(player_ship_);
@@ -892,16 +899,17 @@ void game::handle_input() {
             && !docking_active()
             && !menu_.get_show_menu() && !anchor_menu_.visible()
             && !ship_menu_.visible() && !station_menu_.visible()) {
-            const bool has_target = target_ship_ != nullptr
-                && !target_ship_->destroyed();
+            ship* ship_target = selected_ship();
+            const bool has_target = ship_target != nullptr
+                && !ship_target->destroyed();
             if (has_target && IsKeyPressed(KEY_Q)) {
-                player_ship_->order_approach(*target_ship_);
+                player_ship_->order_approach(*ship_target);
             }
             if (has_target && IsKeyPressed(KEY_R)) {
-                player_ship_->order_keep_at_range(*target_ship_);
+                player_ship_->order_keep_at_range(*ship_target);
             }
             if (has_target && IsKeyPressed(KEY_A)) {
-                player_ship_->order_align_to(*target_ship_);
+                player_ship_->order_align_to(*ship_target);
             }
             if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))
                 && IsKeyPressed(KEY_SPACE)) {
@@ -1039,8 +1047,8 @@ void game::present(float dt) {
     if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()
         && !ship_menu_.visible() && !station_menu_.visible() && !photo_mode_
         && !docked) {
-        if (ship* picked = target_list_.update(
-                active_scene_->ships(), target_ship_,
+        if (targetable* picked = target_list_.update(
+                active_scene_->ships(), active_scene_->asteroids(), target_,
                 player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
                 player_ship_)) {
             set_target(picked);
@@ -1056,20 +1064,22 @@ void game::present(float dt) {
     }
 
     float distance_km = 0.0f;
-    if (target_ship_ && player_ship_) {
+    if (target_ && player_ship_) {
         distance_km = units_to_km(Vector3Distance(
-            player_ship_->position(), target_ship_->aim_point()));
+            player_ship_->position(), target_->aim_point()));
     }
-    const bool target_locks_us = target_ship_ && player_ship_
-        && (target_ship_->is_locking(player_ship_)
-            || target_ship_->is_locked(player_ship_));
+    ship* target_ship = selected_ship();
+    const bool target_locks_us = target_ship && player_ship_
+        && (target_ship->is_locking(player_ship_)
+            || target_ship->is_locked(player_ship_));
     target_status_.update(
-        dt, target_ship_, distance_km,
-        player_ship_ ? player_ship_->lock_progress(target_ship_) : 0.0f,
-        player_ship_ && player_ship_->is_locked(target_ship_), target_locks_us,
+        dt, target_, distance_km,
+        player_ship_ && target_ ? player_ship_->lock_progress(target_) : 0.0f,
+        player_ship_ && target_ && player_ship_->is_locked(target_),
+        target_locks_us,
         target_locks_us && player_ship_
-            ? target_ship_->lock_progress(player_ship_) : 0.0f,
-        target_ship_ && player_ship_ && target_ship_->is_locked(player_ship_));
+            ? target_ship->lock_progress(player_ship_) : 0.0f,
+        target_ship && player_ship_ && target_ship->is_locked(player_ship_));
 
     camera_.update(dt, route_mouse().camera_orbit);
     clamp_undock_camera();
@@ -1125,12 +1135,17 @@ void game::present(float dt) {
 }
 
 void game::update_target_lock() {
-    if (target_ship_ && target_ship_->destroyed()) {
+    if (target_ && target_->destroyed()) {
         clear_target();
         return;
     }
-    if (player_ship_ && target_ship_) {
-        player_ship_->aim_at(*target_ship_);
+    if (target_ && target_->kind() == target_kind::asteroid
+        && (!player_ship_ || !player_ship_->has_mining_weapon())) {
+        clear_target();
+        return;
+    }
+    if (player_ship_ && target_) {
+        player_ship_->aim_at(*target_);
     }
 }
 
@@ -1160,11 +1175,22 @@ void game::handle_warp_jump() {
     TraceLog(LOG_INFO, "warp: jump");
 }
 
-void game::set_target(ship* target) {
-    if (target == target_ship_) {
+ship* game::selected_ship() const {
+    if (!target_ || target_->kind() != target_kind::ship) {
+        return nullptr;
+    }
+    return static_cast<ship*>(target_);
+}
+
+void game::set_target(targetable* target) {
+    if (target && target->kind() == target_kind::asteroid
+        && (!player_ship_ || !player_ship_->has_mining_weapon())) {
         return;
     }
-    target_ship_ = target;
+    if (target == target_) {
+        return;
+    }
+    target_ = target;
     if (player_ship_) {
         if (target) {
             player_ship_->aim_at(*target);
@@ -1175,7 +1201,7 @@ void game::set_target(ship* target) {
 }
 
 void game::clear_target() {
-    target_ship_ = nullptr;
+    target_ = nullptr;
     if (player_ship_) {
         player_ship_->clear_aim();
     }
@@ -1556,16 +1582,16 @@ void game::select_target_at_mouse() {
     }
 
     ship* best = brackets_.pick(camera_, window_.width(), window_.height(),
-                                hostiles_, target_ship_, mouse);
+                                hostiles_, selected_ship(), mouse);
     if (best) {
         set_target(best);
         return;
     }
 
-    if (target_ship_) {
+    if (target_) {
         if (marker_.contains(
-                camera_, window_.width(), window_.height(), *target_ship_,
-                player_ship_ ? player_ship_->lock_progress(target_ship_) : 0.0f,
+                camera_, window_.width(), window_.height(), *target_,
+                player_ship_ ? player_ship_->lock_progress(target_) : 0.0f,
                 mouse)) {
             return;
         }
@@ -1688,7 +1714,8 @@ void game::render() {
             broadcast_.draw(window_.width(), window_.height(),
                             combat_feed::singleton());
             brackets_.draw(camera_, window_.width(), window_.height(),
-                           active_scene_->ships(), target_ship_, player_ship_);
+                           active_scene_->ships(), selected_ship(),
+                           player_ship_);
 
             if (player_ship_) {
                 for (const warp_anchor& anchor : active_scene_->anchors()) {
@@ -1702,18 +1729,18 @@ void game::render() {
                 weapon_rack_.draw(*player_ship_, status_.bounds(),
                                   target_status_.bounds());
             }
-            if (target_ship_ && player_ship_) {
+            if (target_ && player_ship_) {
                 const float distance_km = units_to_km(Vector3Distance(
-                    player_ship_->position(), target_ship_->aim_point()));
+                    player_ship_->position(), target_->aim_point()));
                 marker_.draw(camera_, window_.width(), window_.height(),
-                             *target_ship_, distance_km,
-                             player_ship_->lock_progress(target_ship_),
-                             player_ship_->is_locked(target_ship_));
+                             *target_, distance_km,
+                             player_ship_->lock_progress(target_),
+                             player_ship_->is_locked(target_));
                 target_status_.draw();
             }
 
             if (target_list_.get_visible() && !menu_.get_show_menu()) {
-                target_list_.draw(target_ship_);
+                target_list_.draw(target_);
             }
 
             if (dock_phase_ == dock_phase::requesting) {

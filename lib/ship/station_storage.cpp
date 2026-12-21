@@ -1,6 +1,7 @@
 #include "ship/station_storage.hpp"
 
 #include "combat/weapon_def.hpp"
+#include "ship/ore_def.hpp"
 
 station_storage::bin* station_storage::find_bin(scene_id station) {
     for (bin& entry : bins_) {
@@ -22,7 +23,7 @@ const station_storage::bin* station_storage::find_bin(scene_id station) const {
 
 bool station_storage::add_cargo(scene_id station, const char* item_id,
                                 int count) {
-    if (count <= 0 || !find_weapon(item_id)) {
+    if (count <= 0 || (!find_weapon(item_id) && !find_ore(item_id))) {
         return false;
     }
     bin* target = find_bin(station);

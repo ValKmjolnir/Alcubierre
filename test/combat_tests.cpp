@@ -8,9 +8,12 @@
 #include "combat/combat_feed.hpp"
 #include "combat/weapon_def.hpp"
 #include "combat/weapon_mount.hpp"
+#include "object/asteroid_field.hpp"
 #include "rendering/mesh_renderer.hpp"
+#include "ship/ore_def.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
+#include "ui/target_list.hpp"
 
 namespace {
 
@@ -344,14 +347,18 @@ void test_weapon_catalog_contracts() {
                 && weapon.projectile_lifetime * weapon.projectile_speed
                     >= weapon.range - 1e-3f;
             break;
-        case weapon_delivery::beam:
+        case weapon_delivery::beam: {
+            const bool damage_ok = weapon.category == weapon_category::mining
+                ? weapon.mining_yield > 0 && weapon.damage == 0.0f
+                : weapon.damage > 0.0f && weapon.mining_yield == 0;
             beam_contract = beam_contract
-                && weapon.damage > 0.0f
+                && damage_ok
                 && weapon.range > 0.0f
                 && weapon.cooldown > 0.0f
                 && weapon.beam_width > 0.0f
                 && weapon.barrel_count > 0;
             break;
+        }
         case weapon_delivery::utility:
             utility_contract = utility_contract
                 && weapon.range > 0.0f
@@ -727,6 +734,127 @@ void test_combat_feed(const ship_class_def& cls, null_renderer& renderer) {
 
 }
 
+void test_mining_lasers_and_asteroids(const ship_class_def& cls,
+                                      null_renderer& renderer) {
+    const weapon_size sizes[] = {
+        weapon_size::small, weapon_size::medium,
+        weapon_size::large, weapon_size::capital
+    };
+    const char* ids[] = {
+        "mining_laser_s", "mining_laser_m",
+        "mining_laser_l", "mining_laser_c"
+    };
+    bool tiers_ok = true;
+    for (int i = 0; i < 4; i++) {
+        const weapon_def* mining = find_weapon(ids[i]);
+        tiers_ok = tiers_ok && mining != nullptr
+            && mining->category == weapon_category::mining
+            && mining->delivery == weapon_delivery::beam
+            && mining->size == sizes[i]
+            && mining->mining_yield > 0;
+    }
+    check(tiers_ok, "every weapon tier has a beam mining laser");
+
+    asteroid_field field(renderer, 0x5eed1234u);
+    const std::vector<asteroid_rock*>& rocks = field.mineable_rocks();
+    check(rocks.size() == 4, "asteroid field exposes its four large rocks");
+    if (rocks.size() != 4) {
+        return;
+    }
+    bool reserves_ok = true;
+    for (const asteroid_rock* rock : rocks) {
+        reserves_ok = reserves_ok && rock != nullptr
+            && rock->reserve > 0 && rock->max_reserve == rock->reserve
+            && !rock->destroyed() && rock->listed;
+    }
+    check(reserves_ok, "large asteroids start with finite reserves");
+
+    asteroid_field same_seed(renderer, 0x5eed1234u);
+    bool deterministic = same_seed.mineable_rocks().size() == rocks.size();
+    for (size_t i = 0; deterministic && i < rocks.size(); i++) {
+        deterministic = same_seed.mineable_rocks()[i]->ore == rocks[i]->ore
+            && same_seed.mineable_rocks()[i]->max_reserve
+                == rocks[i]->max_reserve;
+    }
+    check(deterministic, "asteroid ore types and reserves are seed-deterministic");
+
+    const weapon_def* mining_s = find_weapon("mining_laser_s");
+    if (!mining_s) {
+        return;
+    }
+    asteroid_rock* rock = rocks[0];
+    ship miner(renderer, cls, Vector3Add(rock->position,
+                                         Vector3 { 600.0f, 0.0f, 0.0f }),
+               0.0f);
+    check(miner.install_weapon(0, *mining_s),
+          "small mining laser fits a small hardpoint");
+    check(miner.has_mining_weapon(),
+          "ship reports an equipped mining laser");
+    int delivered = 0;
+    const char* expected_ore = ore_for(rock->ore)->id;
+    miner.set_ore_callback([&](const char* ore_id, int amount) {
+        if (ore_id && ore_id == expected_ore) {
+            delivered += amount;
+        }
+    });
+    miner.aim_at(*rock);
+    run_steps(miner, 80);
+    check(miner.is_locked(rock), "mining laser locks onto an asteroid");
+    check(rock->reserve < rock->max_reserve,
+          "mining beam drains the asteroid reserve");
+    check(delivered > 0, "mined ore is delivered to the ship");
+
+    asteroid_rock* untouched = rocks[1];
+    ship gunner(renderer, cls, Vector3Add(untouched->position,
+                                          Vector3 { 600.0f, 0.0f, 0.0f }),
+                0.0f);
+    const weapon_def* laser = find_weapon("pulse_laser_s");
+    check(laser != nullptr && gunner.install_weapon(0, *laser),
+          "ordinary laser mounts for the asteroid gating check");
+    check(!gunner.has_mining_weapon(),
+          "ordinary weapons do not count as a mining laser");
+    int unexpected = 0;
+    gunner.set_ore_callback([&](const char*, int amount) {
+        unexpected += amount;
+    });
+    const int before = untouched->reserve;
+    gunner.aim_at(*untouched);
+    run_steps(gunner, 160);
+    check(untouched->reserve == before && unexpected == 0,
+          "non-mining weapons cannot attack asteroids");
+
+    ship victim(renderer, cls, Vector3Add(rock->position,
+                                          Vector3 { 0.0f, 0.0f, 300.0f }),
+                0.0f);
+    miner.aim_at(victim);
+    const float shield_before = victim.health().shield;
+    run_steps(miner, 160);
+    check_near(victim.health().shield, shield_before, 0.01f,
+               "mining lasers do not damage ships");
+
+    check(target_list::is_lockable(*rocks[2], &miner),
+          "asteroids are lockable with a mining laser");
+    ship bare(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    check(!target_list::is_lockable(*rocks[2], &bare),
+          "asteroids cannot be locked without a mining laser");
+
+    target_list list;
+    list.set_visible(true);
+    list.update({}, rocks, nullptr, { 0.0f, 0.0f, 0.0f }, &miner);
+    check(list.row_count() == 4,
+          "target list shows the four large asteroids");
+
+    const int full_reserve = rocks[3]->reserve;
+    check(rocks[3]->extract_ore(full_reserve) == full_reserve,
+          "extracting the whole reserve yields the remaining ore");
+    check(rocks[3]->destroyed() && rocks[3]->reserve == 0,
+          "depleted asteroids are destroyed");
+    list.update({}, rocks, nullptr, { 0.0f, 0.0f, 0.0f }, &miner);
+    check(list.row_count() == 3,
+          "depleted asteroids disappear from the target list");
+    list.set_visible(false);
+}
+
 void run_combat_tests() {
     test_weapon_catalog_contracts();
     test_shield_bubble_lifecycle();
@@ -747,4 +875,5 @@ void run_combat_tests() {
     test_combat_feed(*cls, renderer);
     test_self_destruction_cleanup(*cls, renderer);
     test_turret_arc_and_online_gating(*cls, renderer);
+    test_mining_lasers_and_asteroids(*cls, renderer);
 }

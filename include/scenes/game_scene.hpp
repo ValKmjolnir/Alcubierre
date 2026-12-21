@@ -10,6 +10,7 @@
 
 class mesh_renderer;
 class ship;
+struct asteroid_rock;
 class star;
 class black_hole;
 class light;
@@ -53,6 +54,7 @@ public:
     const std::vector<ship*>& friendlies() const { return friendlies_; }
     // Every non-player ship, friends and hostiles; brackets and picking use it.
     const std::vector<ship*>& ships() const { return ships_; }
+    const std::vector<asteroid_rock*>& asteroids() const { return asteroids_; }
     virtual const std::vector<ship*>& lockables() const { return hostiles_; }
     // True when the world ray starts inside or hits a space station hull.
     virtual bool hits_station(const Ray& ray) const;
@@ -94,6 +96,7 @@ protected:
     std::vector<ship*> hostiles_;
     std::vector<ship*> friendlies_;
     std::vector<ship*> ships_;
+    std::vector<asteroid_rock*> asteroids_;
     std::vector<map_marker> map_static_;
     std::vector<warp_anchor> anchors_;
 };

@@ -48,6 +48,7 @@ set(SOURCES
     lib/ship/shield_bubble.cpp
     lib/ship/explosion_burst.cpp
     lib/ship/ship_class.cpp
+    lib/ship/ore_def.cpp
     lib/ship/player_fleet.cpp
     lib/ship/station_storage.cpp
     lib/ship/warp_in_ship.cpp
