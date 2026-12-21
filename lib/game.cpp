@@ -735,9 +735,15 @@ void game::handle_input() {
                 ship* hit = player_ship_ && !player_ship_->destroyed()
                     ? raycast_ship(ray, active_scene_->ships())
                     : nullptr;
-                if (hit) {
+                asteroid_rock* asteroid_hit =
+                    (!hit && player_ship_ && !player_ship_->destroyed())
+                    ? raycast_asteroid(ray, active_scene_->asteroids())
+                    : nullptr;
+                if (hit || asteroid_hit) {
                     station_menu_.close();
-                    menu_ship_ = hit;
+                    menu_target_ = asteroid_hit
+                        ? static_cast<targetable*>(asteroid_hit)
+                        : static_cast<targetable*>(hit);
                     ship_menu_.open(mouse, window_.width(), window_.height());
                 } else if (active_scene_->hits_station(ray)) {
                     close_ship_menu();
@@ -870,46 +876,48 @@ void game::handle_input() {
         }
 
         const ship_action action = ship_menu_.update();
-        if (action != ship_action::none && menu_ship_ && player_ship_) {
-            if (menu_ship_->relation() == ship_relation::hostile) {
-                set_target(menu_ship_);
+        if (action != ship_action::none && menu_target_ && player_ship_) {
+            if (menu_target_->kind() == target_kind::ship
+                && menu_target_->relation() == ship_relation::hostile) {
+                set_target(menu_target_);
+            } else if (menu_target_->kind() == target_kind::asteroid) {
+                set_target(menu_target_);
             }
             switch (action) {
             case ship_action::approach:
-                player_ship_->order_approach(*menu_ship_);
+                player_ship_->order_approach(*menu_target_);
                 break;
             case ship_action::orbit:
-                player_ship_->order_orbit(*menu_ship_);
+                player_ship_->order_orbit(*menu_target_);
                 break;
             case ship_action::keep_at_range:
-                player_ship_->order_keep_at_range(*menu_ship_);
+                player_ship_->order_keep_at_range(*menu_target_);
                 break;
             case ship_action::align_to:
-                player_ship_->order_align_to(*menu_ship_);
+                player_ship_->order_align_to(*menu_target_);
                 break;
             case ship_action::none:
                 break;
             }
         }
         if (!ship_menu_.visible()) {
-            menu_ship_ = nullptr;
+            menu_target_ = nullptr;
         }
 
         if (player_ship_ && !player_ship_->destroyed() && !warp_.active()
             && !docking_active()
             && !menu_.get_show_menu() && !anchor_menu_.visible()
             && !ship_menu_.visible() && !station_menu_.visible()) {
-            ship* ship_target = selected_ship();
-            const bool has_target = ship_target != nullptr
-                && !ship_target->destroyed();
+            const bool has_target = target_ != nullptr
+                && !target_->destroyed();
             if (has_target && IsKeyPressed(KEY_Q)) {
-                player_ship_->order_approach(*ship_target);
+                player_ship_->order_approach(*target_);
             }
             if (has_target && IsKeyPressed(KEY_R)) {
-                player_ship_->order_keep_at_range(*ship_target);
+                player_ship_->order_keep_at_range(*target_);
             }
             if (has_target && IsKeyPressed(KEY_A)) {
-                player_ship_->order_align_to(*ship_target);
+                player_ship_->order_align_to(*target_);
             }
             if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))
                 && IsKeyPressed(KEY_SPACE)) {
@@ -1209,7 +1217,7 @@ void game::clear_target() {
 
 void game::close_ship_menu() {
     ship_menu_.close();
-    menu_ship_ = nullptr;
+    menu_target_ = nullptr;
 }
 
 void game::start_docking_request() {
@@ -1542,6 +1550,30 @@ ship* game::raycast_ship(const Ray& ray,
     return best;
 }
 
+asteroid_rock* game::raycast_asteroid(
+    const Ray& ray, const std::vector<asteroid_rock*>& candidates) const {
+    const Vector3 end = Vector3Add(
+        ray.position, Vector3Scale(ray.direction, 20000.0f));
+
+    asteroid_rock* best = nullptr;
+    float best_distance = 0.0f;
+    for (asteroid_rock* candidate : candidates) {
+        if (!candidate || candidate->destroyed()) {
+            continue;
+        }
+        if (!candidate->blocks_line(ray.position, end)) {
+            continue;
+        }
+        const float distance =
+            Vector3Distance(ray.position, candidate->position);
+        if (!best || distance < best_distance) {
+            best = candidate;
+            best_distance = distance;
+        }
+    }
+    return best;
+}
+
 void game::issue_double_click_order() {
     if (!player_ship_ || !active_scene_ || player_ship_->destroyed()) {
         return;
@@ -1552,6 +1584,14 @@ void game::issue_double_click_order() {
 
     if (ship* hit = raycast_ship(ray, active_scene_->ships())) {
         if (hit->relation() == ship_relation::hostile) {
+            set_target(hit);
+        }
+        player_ship_->order_approach(*hit);
+        return;
+    }
+
+    if (asteroid_rock* hit = raycast_asteroid(ray, active_scene_->asteroids())) {
+        if (player_ship_->has_mining_weapon()) {
             set_target(hit);
         }
         player_ship_->order_approach(*hit);
@@ -1581,11 +1621,28 @@ void game::select_target_at_mouse() {
         return;
     }
 
+    if (player_ship_ && player_ship_->has_mining_weapon() && active_scene_) {
+        if (asteroid_rock* hit =
+                raycast_asteroid(ray, active_scene_->asteroids())) {
+            set_target(hit);
+            return;
+        }
+    }
+
     ship* best = brackets_.pick(camera_, window_.width(), window_.height(),
                                 hostiles_, selected_ship(), mouse);
     if (best) {
         set_target(best);
         return;
+    }
+
+    if (player_ship_ && player_ship_->has_mining_weapon() && active_scene_) {
+        if (asteroid_rock* hit = brackets_.pick_asteroid(
+                camera_, window_.width(), window_.height(),
+                active_scene_->asteroids(), target_, mouse)) {
+            set_target(hit);
+            return;
+        }
     }
 
     if (target_) {
@@ -1714,8 +1771,8 @@ void game::render() {
             broadcast_.draw(window_.width(), window_.height(),
                             combat_feed::singleton());
             brackets_.draw(camera_, window_.width(), window_.height(),
-                           active_scene_->ships(), selected_ship(),
-                           player_ship_);
+                           active_scene_->ships(), active_scene_->asteroids(),
+                           target_, player_ship_);
 
             if (player_ship_) {
                 for (const warp_anchor& anchor : active_scene_->anchors()) {

@@ -143,29 +143,29 @@ void ship::order_fly_to(const Vector3& point) {
     nav_.point = point;
 }
 
-void ship::order_approach(const ship& target) {
+void ship::order_approach(const targetable& target) {
     nav_ = {};
     nav_.mode = nav_mode::approach;
     nav_.target = &target;
 }
 
-void ship::order_orbit(const ship& target) {
+void ship::order_orbit(const targetable& target) {
     nav_ = {};
     nav_.mode = nav_mode::orbit;
     nav_.target = &target;
-    nav_.range = fmaxf(class_->length, target.ship_class().length)
+    nav_.range = fmaxf(class_->length, target.marker_length())
         * kOrbitRangeScale;
 }
 
-void ship::order_keep_at_range(const ship& target) {
+void ship::order_keep_at_range(const targetable& target) {
     nav_ = {};
     nav_.mode = nav_mode::keep_range;
     nav_.target = &target;
-    nav_.range = fmaxf(class_->length, target.ship_class().length)
+    nav_.range = fmaxf(class_->length, target.marker_length())
         * kKeepRangeScale;
 }
 
-void ship::order_align_to(const ship& target) {
+void ship::order_align_to(const targetable& target) {
     const Vector3 to_target = Vector3Subtract(target.aim_point(), position_);
     const float distance = Vector3Length(to_target);
     if (distance < kNavMinSpeed) {
@@ -232,7 +232,7 @@ void ship::update_navigation(float dt) {
             nav_.target->aim_point(), position_);
         const float distance = Vector3Length(to_target);
         const float stop_distance = (class_->length
-            + nav_.target->ship_class().length) * 0.5f;
+            + nav_.target->marker_length()) * 0.5f;
         if (distance <= stop_distance) {
             nav_ = {};
             break;

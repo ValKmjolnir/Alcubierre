@@ -3,7 +3,9 @@
 
 #include "ui/ship_brackets.hpp"
 #include "camera.hpp"
+#include "object/asteroid_field.hpp"
 #include "ship/ship.hpp"
+#include "ui/asteroid_glyph.hpp"
 #include "ui/relation_style.hpp"
 #include "ui/ship_glyph.hpp"
 #include "utils/screen_projection.hpp"
@@ -51,6 +53,16 @@ void draw_glyph(Vector2 center, ship_size size, Color ink) {
     draw_ship_glyph(center, size, kGlyphScale, ink);
 }
 
+void draw_asteroid_icon(Vector2 center, ore_kind ore) {
+    const Color ink = ore == ore_kind::iron
+        ? Color { 204, 160, 112, 235 }
+        : Color { 140, 204, 255, 235 };
+    DrawCircleV(center, 7.5f, kGlyphBackdrop);
+    draw_asteroid_glyph({ center.x + 1.0f, center.y + 1.0f }, kGlyphScale,
+                        kGlyphShadow);
+    draw_asteroid_glyph(center, kGlyphScale, ink);
+}
+
 void draw_lock_ring(Vector2 center, float progress, bool locked) {
     if (locked) {
         DrawRing(center, kRingRadius - kRingHalfWidth, kRingRadius + kRingHalfWidth,
@@ -69,7 +81,8 @@ void draw_lock_ring(Vector2 center, float progress, bool locked) {
 
 void ship_brackets::draw(const camera_3d& camera, int width, int height,
                          const std::vector<ship*>& ships,
-                         const ship* target, const ship* player) const {
+                         const std::vector<asteroid_rock*>& asteroids,
+                         const targetable* target, const ship* player) const {
     for (const ship* candidate : ships) {
         if (!candidate || candidate->destroyed() || candidate == target) {
             continue;
@@ -97,17 +110,50 @@ void ship_brackets::draw(const camera_3d& camera, int width, int height,
             }
         }
     }
+
+    for (const asteroid_rock* candidate : asteroids) {
+        if (!candidate || candidate->destroyed() || candidate == target) {
+            continue;
+        }
+
+        Vector2 screen;
+        if (!screen_projection::project(
+                camera, width, height, candidate->aim_point(), &screen)) {
+            continue;
+        }
+
+        const Color ink = candidate->ore == ore_kind::iron
+            ? Color { 204, 160, 112, 235 }
+            : Color { 140, 204, 255, 235 };
+        Color frame = ink;
+        frame.a = 165;
+
+        draw_corners({ screen.x + 1.0f, screen.y + 1.0f }, kShadow);
+        draw_corners(screen, frame);
+        draw_asteroid_icon(screen, candidate->ore);
+        if (player != nullptr) {
+            if (player->is_locking(candidate)) {
+                draw_lock_ring(screen, player->lock_progress(candidate), false);
+            } else if (player->is_locked(candidate)) {
+                draw_lock_ring(screen, 1.0f, true);
+            }
+        }
+    }
 }
 
-ship* ship_brackets::pick(const camera_3d& camera, int width, int height,
-                          const std::vector<ship*>& ships,
-                          const ship* target, Vector2 point) const {
-    ship* best = nullptr;
+namespace {
+
+template<typename T>
+T* pick_bracket_target(const camera_3d& camera, int width, int height,
+                       const std::vector<T*>& candidates,
+                       const targetable* target, Vector2 point) {
+    T* best = nullptr;
     float best_screen_distance = kPickRadius;
     float best_camera_distance = 0.0f;
 
-    for (ship* candidate : ships) {
-        if (!candidate || candidate->destroyed() || candidate == target) {
+    for (T* candidate : candidates) {
+        if (!candidate || candidate->destroyed()
+            || static_cast<const targetable*>(candidate) == target) {
             continue;
         }
 
@@ -124,8 +170,10 @@ ship* ship_brackets::pick(const camera_3d& camera, int width, int height,
 
         const float camera_distance = Vector3Distance(
             camera.position(), candidate->aim_point());
-        const bool closer_on_screen = screen_distance < best_screen_distance - 0.01f;
-        const bool same_on_screen = fabsf(screen_distance - best_screen_distance) <= 0.01f;
+        const bool closer_on_screen =
+            screen_distance < best_screen_distance - 0.01f;
+        const bool same_on_screen =
+            fabsf(screen_distance - best_screen_distance) <= 0.01f;
 
         if (!best || closer_on_screen
             || (same_on_screen && camera_distance < best_camera_distance)) {
@@ -136,4 +184,21 @@ ship* ship_brackets::pick(const camera_3d& camera, int width, int height,
     }
 
     return best;
+}
+
+}
+
+ship* ship_brackets::pick(const camera_3d& camera, int width, int height,
+                          const std::vector<ship*>& ships,
+                          const ship* target, Vector2 point) const {
+    return pick_bracket_target(camera, width, height, ships,
+                               static_cast<const targetable*>(target), point);
+}
+
+asteroid_rock* ship_brackets::pick_asteroid(
+    const camera_3d& camera, int width, int height,
+    const std::vector<asteroid_rock*>& asteroids,
+    const targetable* target, Vector2 point) const {
+    return pick_bracket_target(camera, width, height, asteroids,
+                               target, point);
 }

@@ -9,6 +9,7 @@
 #include "object/asteroid_field.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
+#include "ui/asteroid_glyph.hpp"
 #include "ui/lock_badge.hpp"
 #include "ui/location_tag.hpp"
 #include "ui/relation_style.hpp"
@@ -228,9 +229,12 @@ void target_list::draw(const targetable* target) {
             const Color ore_color = rock->ore == ore_kind::iron
                 ? Color { 204, 160, 112, 255 }
                 : Color { 140, 204, 255, 255 };
-            DrawCircleV(
+            const Color icon_color = selected
+                ? WHITE
+                : (rows_[i].can_lock ? ore_color : kMuted);
+            draw_asteroid_glyph(
                 { float(x + kPadding + 7), float(row_y) + kRowHeight * 0.5f - 1.0f },
-                4.5f, Fade(ore_color, selected ? 1.0f : 0.8f));
+                0.85f, icon_color);
         }
         DrawText(row_target->target_name(),
                  x + kPadding + 18 + (selected ? 2 : 0), row_y + 3, 12,

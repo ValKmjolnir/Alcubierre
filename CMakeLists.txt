@@ -88,6 +88,7 @@ set(SOURCES
     lib/ui/durability_style.cpp
     lib/ui/relation_style.cpp
     lib/ui/ship_glyph.cpp
+    lib/ui/asteroid_glyph.cpp
     lib/ui/text_wrap.cpp
     lib/ui/menu.cpp
     lib/rendering/bloom.cpp

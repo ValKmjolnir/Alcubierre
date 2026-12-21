@@ -129,7 +129,7 @@ private:
     ship* player_ship_ = nullptr;
     std::vector<ship*> hostiles_;
     targetable* target_ = nullptr;
-    ship* menu_ship_ = nullptr;
+    targetable* menu_target_ = nullptr;
     const warp_anchor* active_anchor_ = nullptr;
     float respawn_delay_ = -1.0f;
     double simulation_accumulator_ = 0.0;
@@ -191,6 +191,8 @@ private:
     void update_target_lock();
     void handle_warp_jump();
     ship* raycast_ship(const Ray& ray, const std::vector<ship*>& candidates) const;
+    asteroid_rock* raycast_asteroid(
+        const Ray& ray, const std::vector<asteroid_rock*>& candidates) const;
     ship* selected_ship() const;
     void issue_double_click_order();
     void close_ship_menu();

@@ -838,6 +838,25 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
     check(!target_list::is_lockable(*rocks[2], &bare),
           "asteroids cannot be locked without a mining laser");
 
+    miner.order_approach(*rock);
+    check(miner.navigation().mode == nav_mode::approach
+              && miner.navigation().target == rock,
+          "approach accepts asteroid targets");
+    miner.order_orbit(*rock);
+    check(miner.navigation().mode == nav_mode::orbit
+              && miner.navigation().target == rock
+              && miner.navigation().range > rock->marker_length(),
+          "orbit accepts asteroid targets and scales from their size");
+    miner.order_keep_at_range(*rock);
+    check(miner.navigation().mode == nav_mode::keep_range
+              && miner.navigation().target == rock
+              && miner.navigation().range > rock->marker_length(),
+          "keep-at-range accepts asteroid targets");
+    miner.order_align_to(*rock);
+    check(miner.navigation().mode == nav_mode::fly_to
+              && miner.navigation().target == nullptr,
+          "align-to accepts asteroid targets");
+
     target_list list;
     list.set_visible(true);
     list.update({}, rocks, nullptr, { 0.0f, 0.0f, 0.0f }, &miner);

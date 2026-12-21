@@ -29,7 +29,7 @@ enum class nav_mode {
 struct nav_command {
     nav_mode mode = nav_mode::idle;
     Vector3 point {};
-    const ship* target = nullptr;
+    const targetable* target = nullptr;
     float range = 0.0f;
 };
 
@@ -63,10 +63,10 @@ public:
     bool align_yaw_to(float target_yaw_deg, float max_turn_deg_per_sec, float dt);
 
     void order_fly_to(const Vector3& point);
-    void order_approach(const ship& target);
-    void order_orbit(const ship& target);
-    void order_keep_at_range(const ship& target);
-    void order_align_to(const ship& target);
+    void order_approach(const targetable& target);
+    void order_orbit(const targetable& target);
+    void order_keep_at_range(const targetable& target);
+    void order_align_to(const targetable& target);
     void order_stop();
     void halt_navigation();
 
