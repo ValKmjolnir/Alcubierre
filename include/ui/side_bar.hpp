@@ -7,6 +7,7 @@ enum class side_bar_action {
     map,
     grid,
     targets,
+    hold,
     photo,
     menu
 };
@@ -16,11 +17,12 @@ class side_bar {
 public:
     static int width();
     static bool contains(int x, int y);
+    static side_bar_action action_for(int index);
 
     side_bar_action update(bool enabled);
     void cancel_input() { pressed_ = -1; }
     void draw(bool grid_on, bool grid_available, bool targets_on,
-              bool targets_available, bool menu_open) const;
+              bool targets_available, bool hold_open, bool menu_open) const;
 
 private:
     static Rectangle button_rect(int index);

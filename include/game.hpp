@@ -14,6 +14,7 @@
 #include "ui/anchor_menu.hpp"
 #include "ui/combat_broadcast.hpp"
 #include "ui/dock_status.hpp"
+#include "ui/cargo_window.hpp"
 #include "ui/hangar_window.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/station_menu.hpp"
@@ -35,6 +36,7 @@
 #include "ui/warp_status.hpp"
 #include "utils/input_manager.hpp"
 #include "ship/player_fleet.hpp"
+#include "ship/station_storage.hpp"
 
 class game_scene;
 class ship;
@@ -87,6 +89,8 @@ private:
     station_menu station_menu_;
     station_panel station_panel_;
     hangar_window hangar_;
+    cargo_window ship_hold_;
+    cargo_window station_storage_window_;
     dock_status dock_status_;
     star_map map_;
     mouse_cursor cursor_;
@@ -119,6 +123,7 @@ private:
     float transition_amount_ = 0.0f;
 
     player_fleet fleet_;
+    station_storage station_storage_;
     ship* player_ship_ = nullptr;
     std::vector<ship*> hostiles_;
     ship* target_ship_ = nullptr;

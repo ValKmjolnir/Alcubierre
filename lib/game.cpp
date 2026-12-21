@@ -13,6 +13,7 @@
 #include "combat/combat_feed.hpp"
 #include "combat/warp_timing.hpp"
 #include "ship/ship.hpp"
+#include "ship/ship_class.hpp"
 
 namespace {
 
@@ -108,6 +109,29 @@ void clamp_camera_to_free(camera_3d& camera, FreePoint is_free) {
     const float safe = fmaxf(lo - 0.75f, 2.0f);
     camera.set_position(Vector3Add(
         target, Vector3Scale(delta, safe / length)));
+}
+
+const char* ship_size_label(ship_size size) {
+    switch (size) {
+    case ship_size::frigate: return "FRIGATE";
+    case ship_size::destroyer: return "DESTROYER";
+    case ship_size::cruiser: return "CRUISER";
+    case ship_size::battlecruiser: return "BATTLECRUISER";
+    case ship_size::battleship: return "BATTLESHIP";
+    case ship_size::carrier: return "CARRIER";
+    case ship_size::dreadnought: return "DREADNOUGHT";
+    case ship_size::supercarrier: return "SUPERCARRIER";
+    case ship_size::titan: return "TITAN";
+    }
+    return "TITAN";
+}
+
+std::string ship_hold_subtitle(const player_ship_state& state) {
+    const ship_class_def* cls = find_ship_class(state.class_id.c_str());
+    if (!cls) {
+        return state.class_id;
+    }
+    return std::string(cls->name) + "  /  " + ship_size_label(cls->size);
 }
 
 std::unique_ptr<game_scene> make_scene(
@@ -251,6 +275,8 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     close_ship_menu();
     station_menu_.close();
     map_.close();
+    ship_hold_.close();
+    station_storage_window_.close();
 
     const bool station_interior =
         active_scene_->id() == scene_id::station_interior;
@@ -439,6 +465,8 @@ void game::build_settings_menu() {
 
 void game::open_settings(settings_context context) {
     hangar_.close();
+    ship_hold_.close();
+    station_storage_window_.close();
     if (settings_context_ != context) {
         settings_context_ = context;
         build_settings_menu();
@@ -455,6 +483,8 @@ void game::return_to_title() {
     station_menu_.close();
     station_panel_.set_visible(false);
     hangar_.close();
+    ship_hold_.close();
+    station_storage_window_.close();
     side_bar_.cancel_input();
     pick_armed_ = false;
     pending_scene_.reset();
@@ -475,6 +505,8 @@ void game::setup_ui() {
     modals_.add(menu_);
     modals_.add(station_panel_);
     modals_.add(hangar_);
+    modals_.add(ship_hold_);
+    modals_.add(station_storage_window_);
     modals_.add(debug_window_);
     modals_.add(target_list_);
     modals_.add(weapon_rack_);
@@ -538,6 +570,8 @@ void game::toggle_star_map() {
     anchor_menu_.close();
     close_ship_menu();
     station_menu_.close();
+    ship_hold_.close();
+    station_storage_window_.close();
     pick_armed_ = false;
     side_bar_.cancel_input();
 }
@@ -552,6 +586,8 @@ void game::toggle_photo_mode() {
         anchor_menu_.close();
         close_ship_menu();
         station_menu_.close();
+        ship_hold_.close();
+        station_storage_window_.close();
         pick_armed_ = false;
         side_bar_.cancel_input();
     }
@@ -654,6 +690,22 @@ void game::handle_input() {
         case side_bar_action::targets:
             if (!docked) {
                 config.set_enable_target_list(!config.get_enable_target_list());
+            }
+            break;
+        case side_bar_action::hold:
+            if (!menu_.get_show_menu()) {
+                if (ship_hold_.visible()) {
+                    ship_hold_.close();
+                } else {
+                    station_storage_window_.close();
+                    ship_hold_.open(
+                        "SHIP HOLD",
+                        ship_hold_subtitle(fleet_.active()).c_str());
+                    anchor_menu_.close();
+                    close_ship_menu();
+                    station_menu_.close();
+                }
+                pick_armed_ = false;
             }
             break;
         case side_bar_action::photo:
@@ -775,9 +827,17 @@ void game::handle_input() {
         }
 
         if (station_panel_.visible() && !docking_active()
-            && !hangar_.visible()) {
+            && !hangar_.visible() && !station_storage_window_.visible()) {
             const station_panel_action panel_action = station_panel_.update();
-            if (panel_action == station_panel_action::hangar) {
+            if (panel_action == station_panel_action::storage) {
+                const std::string subtitle =
+                    std::string(active_scene_->system_name()) + "  /  "
+                    + active_scene_->region_name();
+                ship_hold_.close();
+                station_storage_window_.open(
+                    "STATION STORAGE", subtitle.c_str());
+            } else if (panel_action == station_panel_action::hangar) {
+                ship_hold_.close();
                 hangar_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::undock) {
                 start_undocking();
@@ -793,6 +853,13 @@ void game::handle_input() {
             } else if (hangar_action.action == hangar_window_action::clear_slot) {
                 clear_slot(hangar_action.slot_index);
             }
+        }
+        if (ship_hold_.visible()) {
+            ship_hold_.update(fleet_.active().cargo);
+        }
+        if (station_storage_window_.visible()) {
+            station_storage_window_.update(
+                station_storage_.cargo(dock_origin_scene_));
         }
 
         const ship_action action = ship_menu_.update();
@@ -919,6 +986,8 @@ void game::simulate(float dt) {
             anchor_menu_.close();
             close_ship_menu();
             station_menu_.close();
+            ship_hold_.close();
+            station_storage_window_.close();
             break;
         case warp_driver::event::jump:
             handle_warp_jump();
@@ -1138,6 +1207,8 @@ void game::start_docking_request() {
     close_ship_menu();
     station_menu_.close();
     map_.close();
+    ship_hold_.close();
+    station_storage_window_.close();
     undocking_ = false;
     dock_phase_ = dock_phase::requesting;
     dock_timer_ = 0.0f;
@@ -1159,6 +1230,8 @@ void game::start_undocking() {
     map_.close();
     station_panel_.set_visible(false);
     hangar_.close();
+    ship_hold_.close();
+    station_storage_window_.close();
     player_ship_->halt_navigation();
     player_ship_->clear_targets();
     if (docked_ == docked_berth::exterior) {
@@ -1600,7 +1673,7 @@ void game::render() {
     side_bar_.draw(game_config::singleton().get_enable_grid_draw(),
                    !docked,
                    game_config::singleton().get_enable_target_list(),
-                   !docked, menu_.get_show_menu());
+                   !docked, ship_hold_.visible(), menu_.get_show_menu());
 
     location_tag_.draw(active_scene_->region_name(),
                        active_scene_->system_name(),
@@ -1664,6 +1737,14 @@ void game::render() {
             (progress - 0.92f) / 0.08f, 0.0f, 1.0f);
         warp_status_.draw(window_.width(), window_.height(), progress,
                          fade_in * fade_out);
+    }
+
+    if (ship_hold_.visible()) {
+        ship_hold_.draw(fleet_.active().cargo);
+    }
+    if (station_storage_window_.visible()) {
+        station_storage_window_.draw(
+            station_storage_.cargo(dock_origin_scene_));
     }
 
     menu_.draw(route_mouse().menu_input);

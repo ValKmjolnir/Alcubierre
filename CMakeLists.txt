@@ -49,6 +49,7 @@ set(SOURCES
     lib/ship/explosion_burst.cpp
     lib/ship/ship_class.cpp
     lib/ship/player_fleet.cpp
+    lib/ship/station_storage.cpp
     lib/ship/warp_in_ship.cpp
     lib/ui/widget/button.cpp
     lib/ui/widget/checkbox.cpp
@@ -75,6 +76,7 @@ set(SOURCES
     lib/ui/station_menu.cpp
     lib/ui/station_panel.cpp
     lib/ui/hangar_window.cpp
+    lib/ui/cargo_window.cpp
     lib/ui/dock_status.cpp
     lib/ui/target_marker.cpp
     lib/ui/target_status.cpp

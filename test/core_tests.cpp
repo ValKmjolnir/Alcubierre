@@ -8,8 +8,10 @@
 #include "camera.hpp"
 #include "combat/weapon_def.hpp"
 #include "scenes/scene_rebase.hpp"
+#include "scenes/scene_id.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/ship_class.hpp"
+#include "ship/station_storage.hpp"
 #include "utils/game_config.hpp"
 #include "utils/screen_projection.hpp"
 
@@ -261,10 +263,94 @@ void test_player_fleet_fitting() {
     check(short_state.weapons[5].empty(), "grown slot becomes empty after clear");
 }
 
+void test_player_fleet_cargo() {
+    player_fleet fleet;
+    bool all_empty = true;
+    for (int i = 0; i < fleet.size(); i++) {
+        all_empty = all_empty && fleet.at(i).cargo.empty();
+    }
+    check(all_empty, "every hangar ship starts with an empty hold");
+
+    player_ship_state& corvette = fleet.at(0);
+    check(player_fleet_add_cargo(corvette, "pulse_laser_s", 2),
+          "cargo accepts a known weapon item");
+    check(player_fleet_add_cargo(corvette, "pulse_laser_s", 3),
+          "adding the same item stacks its count");
+    check(corvette.cargo.size() == 1
+              && player_fleet_cargo_count(corvette, "pulse_laser_s") == 5,
+          "stacked cargo merges into one entry");
+    check(player_fleet_add_cargo(corvette, "autocannon_s", 1),
+          "a second item adds another entry");
+    check(corvette.cargo.size() == 2,
+          "distinct cargo items keep separate entries");
+    check(!player_fleet_add_cargo(corvette, "no_such_weapon", 1),
+          "unknown cargo ids are rejected");
+    check(!player_fleet_add_cargo(corvette, "pulse_laser_s", 0),
+          "zero cargo counts are rejected");
+    check(!player_fleet_add_cargo(corvette, "pulse_laser_s", -2),
+          "negative cargo counts are rejected");
+    check(fleet.at(1).cargo.empty(),
+          "cargo is stored per ship, not shared across the fleet");
+
+    check(player_fleet_remove_cargo(corvette, "pulse_laser_s", 2),
+          "removing part of a cargo stack works");
+    check(player_fleet_cargo_count(corvette, "pulse_laser_s") == 3,
+          "partial cargo removal leaves the remaining count");
+    check(!player_fleet_remove_cargo(corvette, "pulse_laser_s", 4),
+          "removing more than the stored count is rejected");
+    check(player_fleet_cargo_count(corvette, "pulse_laser_s") == 3,
+          "rejected removal leaves the cargo count unchanged");
+    check(player_fleet_remove_cargo(corvette, "pulse_laser_s", 3),
+          "removing the last of a stack works");
+    check(player_fleet_cargo_count(corvette, "pulse_laser_s") == 0
+              && corvette.cargo.size() == 1,
+          "emptied cargo entries are removed");
+    check(!player_fleet_remove_cargo(corvette, "pulse_laser_s", 1),
+          "removing a missing cargo item is rejected");
+}
+
+void test_station_storage() {
+    station_storage storage;
+    check(storage.cargo(scene_id::station).empty(),
+          "stations start with an empty storage");
+    check(storage.cargo(scene_id::cygnus_relay).empty(),
+          "unrelated stations start with an empty storage");
+
+    check(storage.add_cargo(scene_id::station, "pulse_laser_s", 2),
+          "station storage accepts a known item");
+    check(storage.add_cargo(scene_id::station, "pulse_laser_s", 3),
+          "station storage stacks matching items");
+    check(storage.cargo_count(scene_id::station, "pulse_laser_s") == 5,
+          "station storage reports stacked counts");
+    check(storage.cargo(scene_id::station).size() == 1,
+          "station storage keeps one entry per item");
+    check(storage.cargo(scene_id::cygnus_relay).empty(),
+          "station storage is kept per station");
+    check(!storage.add_cargo(scene_id::station, "no_such_weapon", 1),
+          "station storage rejects unknown items");
+    check(!storage.add_cargo(scene_id::station, "pulse_laser_s", 0),
+          "station storage rejects zero counts");
+
+    check(storage.remove_cargo(scene_id::station, "pulse_laser_s", 2),
+          "station storage removes part of a stack");
+    check(storage.cargo_count(scene_id::station, "pulse_laser_s") == 3,
+          "station storage keeps the remaining count");
+    check(!storage.remove_cargo(scene_id::station, "pulse_laser_s", 4),
+          "station storage rejects removing more than stored");
+    check(storage.remove_cargo(scene_id::station, "pulse_laser_s", 3),
+          "station storage removes the rest of a stack");
+    check(storage.cargo(scene_id::station).empty(),
+          "emptied station storage drops the entry");
+    check(!storage.remove_cargo(scene_id::cygnus_relay, "pulse_laser_s", 1),
+          "removing from an empty station storage is rejected");
+}
+
 void run_core_tests() {
     test_game_config();
     test_scene_rebase();
     test_screen_projection();
     test_player_fleet();
     test_player_fleet_fitting();
+    test_player_fleet_cargo();
+    test_station_storage();
 }

@@ -8,6 +8,7 @@
 
 enum class station_panel_action {
     none,
+    storage,
     hangar,
     undock
 };

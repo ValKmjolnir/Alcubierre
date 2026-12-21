@@ -11,9 +11,9 @@ constexpr float kPanelWidth = 360.0f;
 constexpr float kPanelHeight = 520.0f;
 constexpr float kMargin = 24.0f;
 constexpr float kPadding = 16.0f;
-constexpr float kHeaderHeight = 72.0f;
-constexpr float kButtonHeight = 48.0f;
-constexpr float kButtonGap = 10.0f;
+constexpr float kHeaderHeight = 64.0f;
+constexpr float kButtonHeight = 44.0f;
+constexpr float kButtonGap = 8.0f;
 constexpr float kRowHeight = 24.0f;
 
 const Color kBackground { 10, 14, 20, 220 };
@@ -86,9 +86,9 @@ Rectangle station_panel::button_bounds(const Rectangle& panel, int index) const 
     const float padding = ui_scaled(int(kPadding), s);
     const float button_height = ui_scaled(int(kButtonHeight), s);
     const float gap = ui_scaled(int(kButtonGap), s);
-    // Index 1 (UNDOCK) sits at the bottom; index 0 (HANGAR) sits above it.
+    // Index 2 (UNDOCK) sits at the bottom; STORAGE and HANGAR stack above it.
     const float bottom = panel.y + panel.height - padding - button_height;
-    const float y = bottom - float(1 - index) * (button_height + gap);
+    const float y = bottom - float(2 - index) * (button_height + gap);
     return {
         panel.x + padding,
         y,
@@ -114,14 +114,17 @@ station_panel_action station_panel::update() {
 
     const Vector2 mouse = GetMousePosition();
     const Rectangle panel = panel_bounds();
-    const Rectangle hangar = button_bounds(panel, 0);
-    const Rectangle undock = button_bounds(panel, 1);
+    const Rectangle storage = button_bounds(panel, 0);
+    const Rectangle hangar = button_bounds(panel, 1);
+    const Rectangle undock = button_bounds(panel, 2);
 
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        if (CheckCollisionPointRec(mouse, hangar)) {
+        if (CheckCollisionPointRec(mouse, storage)) {
             pressed_ = 0;
-        } else if (CheckCollisionPointRec(mouse, undock)) {
+        } else if (CheckCollisionPointRec(mouse, hangar)) {
             pressed_ = 1;
+        } else if (CheckCollisionPointRec(mouse, undock)) {
+            pressed_ = 2;
         } else {
             pressed_ = -1;
         }
@@ -133,10 +136,13 @@ station_panel_action station_panel::update() {
 
     const int pressed = pressed_;
     pressed_ = -1;
-    if (pressed == 0 && CheckCollisionPointRec(mouse, hangar)) {
+    if (pressed == 0 && CheckCollisionPointRec(mouse, storage)) {
+        return station_panel_action::storage;
+    }
+    if (pressed == 1 && CheckCollisionPointRec(mouse, hangar)) {
         return station_panel_action::hangar;
     }
-    if (pressed == 1 && CheckCollisionPointRec(mouse, undock)) {
+    if (pressed == 2 && CheckCollisionPointRec(mouse, undock)) {
         return station_panel_action::undock;
     }
     return station_panel_action::none;
@@ -176,7 +182,7 @@ void station_panel::draw(const char* region, const char* system) const {
     DrawText(title, x + padding, y + ui_scaled(32, s), title_font,
              kTextBright);
 
-    int top = y + header_height + ui_scaled(20, s);
+    int top = y + header_height + ui_scaled(16, s);
     const int divider_x = x + padding;
     const int divider_width = width - padding * 2;
 
@@ -207,13 +213,13 @@ void station_panel::draw(const char* region, const char* system) const {
              ship_name_.empty() ? "UNKNOWN" : ship_name_.c_str(),
              padding, row_label_font, row_value_font);
 
-    const Rectangle hangar = button_bounds(panel, 0);
-    const int button_divider_y = int(hangar.y) - ui_scaled(12, s);
+    const Rectangle storage = button_bounds(panel, 0);
+    const int button_divider_y = int(storage.y) - ui_scaled(12, s);
     DrawRectangle(divider_x, button_divider_y, divider_width, 1, kDivider);
 
-    const char* labels[] = { "HANGAR", "UNDOCK" };
+    const char* labels[] = { "STORAGE", "HANGAR", "UNDOCK" };
     const int label_size = ui_scaled(16, s, 11);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         const Rectangle button = button_bounds(panel, i);
         const bool hovered =
             CheckCollisionPointRec(GetMousePosition(), button);

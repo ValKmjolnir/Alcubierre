@@ -3,12 +3,32 @@
 #include <string>
 #include <vector>
 
+struct cargo_entry {
+    std::string item_id;
+    int count = 0;
+};
+
 // Persistent state of one ship owned by the player. `weapons` is indexed by
-// hardpoint slot; an empty string leaves that slot unfitted.
+// hardpoint slot; an empty string leaves that slot unfitted. `cargo` is this
+// ship's own hold.
 struct player_ship_state {
     std::string class_id;
     std::vector<std::string> weapons;
+    std::vector<cargo_entry> cargo;
 };
+
+bool cargo_add(std::vector<cargo_entry>& items, const char* item_id,
+               int count);
+bool cargo_remove(std::vector<cargo_entry>& items, const char* item_id,
+                  int count);
+int cargo_count(const std::vector<cargo_entry>& items, const char* item_id);
+
+bool player_fleet_add_cargo(player_ship_state& state, const char* item_id,
+                            int count);
+bool player_fleet_remove_cargo(player_ship_state& state,
+                               const char* item_id, int count);
+int player_fleet_cargo_count(const player_ship_state& state,
+                             const char* item_id);
 
 // Fit or clear one slot of a ship state. Fitting rejects unknown weapons,
 // out-of-range slots and weapons that do not fit the hardpoint size.

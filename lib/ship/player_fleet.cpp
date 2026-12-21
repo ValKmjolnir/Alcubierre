@@ -62,6 +62,72 @@ bool player_fleet_fit_weapon(player_ship_state& state, int slot_index,
     return true;
 }
 
+bool cargo_add(std::vector<cargo_entry>& items, const char* item_id,
+               int count) {
+    if (!item_id || count <= 0) {
+        return false;
+    }
+    if (!find_weapon(item_id)) {
+        return false;
+    }
+    for (cargo_entry& entry : items) {
+        if (entry.item_id == item_id) {
+            entry.count += count;
+            return true;
+        }
+    }
+    items.push_back(cargo_entry { item_id, count });
+    return true;
+}
+
+bool cargo_remove(std::vector<cargo_entry>& items, const char* item_id,
+                  int count) {
+    if (!item_id || count <= 0) {
+        return false;
+    }
+    for (auto it = items.begin(); it != items.end(); ++it) {
+        if (it->item_id != item_id) {
+            continue;
+        }
+        if (it->count < count) {
+            return false;
+        }
+        it->count -= count;
+        if (it->count == 0) {
+            items.erase(it);
+        }
+        return true;
+    }
+    return false;
+}
+
+int cargo_count(const std::vector<cargo_entry>& items, const char* item_id) {
+    if (!item_id) {
+        return 0;
+    }
+    for (const cargo_entry& entry : items) {
+        if (entry.item_id == item_id) {
+            return entry.count;
+        }
+    }
+    return 0;
+}
+
+bool player_fleet_add_cargo(player_ship_state& state, const char* item_id,
+                            int count) {
+    return cargo_add(state.cargo, item_id, count);
+}
+
+bool player_fleet_remove_cargo(player_ship_state& state,
+                               const char* item_id, int count) {
+    return cargo_remove(state.cargo, item_id, count);
+}
+
+int player_fleet_cargo_count(const player_ship_state& state,
+                             const char* item_id) {
+    return cargo_count(state.cargo, item_id);
+}
+
 bool player_fleet_clear_weapon(player_ship_state& state, int slot_index) {
     const ship_class_def* cls = find_ship_class(state.class_id.c_str());
     if (!cls) {

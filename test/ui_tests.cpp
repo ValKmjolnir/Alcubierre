@@ -4,7 +4,10 @@
 
 #include "test_check.hpp"
 
+#include "ship/player_fleet.hpp"
+#include "ui/cargo_window.hpp"
 #include "ui/modal_stack.hpp"
+#include "ui/side_bar.hpp"
 #include "ui/text_wrap.hpp"
 #include "ui/ui_metrics.hpp"
 
@@ -193,8 +196,46 @@ void test_ui_metrics() {
 
 }
 
+void test_cargo_window() {
+    check(side_bar::action_for(2) == side_bar_action::targets,
+          "sidebar keeps targets before the hold entry");
+    check(side_bar::action_for(3) == side_bar_action::hold,
+          "sidebar exposes a hold entry after targets");
+    check(side_bar::action_for(4) == side_bar_action::photo
+              && side_bar::action_for(5) == side_bar_action::menu,
+          "sidebar entries after the hold keep their order");
+    check(side_bar::width() > 0, "sidebar width stays positive");
+
+    player_fleet fleet;
+    player_ship_state& corvette = fleet.at(0);
+    cargo_window hold;
+    check(!hold.visible(), "cargo window starts hidden");
+    hold.open("SHIP HOLD", "Corvette  /  FRIGATE");
+    hold.update(corvette.cargo);
+    check(hold.visible(), "opening the cargo window makes it visible");
+    check(hold.item_count() == 0, "empty cargo window reports zero items");
+    check(hold.bounds().width > 0.0f && hold.bounds().height > 0.0f,
+          "cargo window computes a positive panel size");
+    check(hold.on_escape(), "escape closes the cargo window");
+    check(!hold.visible(), "escape leaves the cargo window hidden");
+
+    hold.open("SHIP HOLD", "Corvette  /  FRIGATE");
+    player_fleet_add_cargo(corvette, "pulse_laser_s", 2);
+    player_fleet_add_cargo(corvette, "autocannon_s", 1);
+    hold.update(corvette.cargo);
+    check(hold.item_count() == 2, "cargo window lists the provided items");
+    check(hold.visible_rows() > 0, "cargo window reserves at least one item row");
+    check(hold.bounds().x >= 0.0f && hold.bounds().y >= 0.0f
+              && hold.bounds().x + hold.bounds().width <= 320.0f + 1e-3f
+              && hold.bounds().y + hold.bounds().height <= 180.0f + 1e-3f,
+          "cargo window panel stays inside the screen");
+    hold.close();
+    check(!hold.visible(), "closing the cargo window hides it");
+}
+
 void run_ui_tests() {
     test_modal_stack();
     test_text_wrap();
     test_ui_metrics();
+    test_cargo_window();
 }
