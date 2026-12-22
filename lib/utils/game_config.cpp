@@ -46,6 +46,16 @@ void game_config::set_black_hole_quality(int quality) {
     black_hole_quality = quality;
 }
 
+void game_config::set_ssaa_scale(int percent) {
+    if (percent < 100) {
+        percent = 100;
+    }
+    if (percent > 200) {
+        percent = 200;
+    }
+    ssaa_scale = percent;
+}
+
 void game_config::set_camera_inertia(int inertia) {
     if (inertia < 0) {
         inertia = 0;

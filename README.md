@@ -77,6 +77,3 @@ the test suite on Linux.
 ## Todo
 
 - shader include preprocessor: fold the duplicated sky aberration/beaming math in `skybox.fs` and `black_hole.fs` into one snippet
-- menu settings
-  - antialiasing options:
-    - SSAA (1.25x, 1.5x, 1.75x, 2x)

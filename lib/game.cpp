@@ -381,6 +381,13 @@ void game::build_settings_menu() {
         { 4, "Quality" },
     };
 
+    static const int_option ssaa_levels[] = {
+        { 125, "1.25x" },
+        { 150, "1.5x" },
+        { 175, "1.75x" },
+        { 200, "2x" },
+    };
+
     const ui_metrics& m = ui_metrics_current();
     const float s = m.menu_scale;
     int panel_width = int(window_.width() * 0.31f);
@@ -402,7 +409,7 @@ void game::build_settings_menu() {
     const int label_x = content_left > 0 ? content_left : 0;
     const int control_x = label_x + row_label_width + label_gap;
     const int button_x = (panel_width - button_width) / 2;
-    const int back_y = row_y + row_step * 6;
+    const int back_y = row_y + row_step * 7;
     const int button_gap = ui_scaled(40, s, 26);
     const bool title_style = settings_context_ == settings_context::title;
     const int button_count = title_style ? 1 : 3;
@@ -444,17 +451,26 @@ void game::build_settings_menu() {
 
     menu_.add_new_textbox(label_x, row_y + row_step * 4, row_label_width,
                           row_height, row_font, label_color,
-                          title_style ? "BLACK HOLE" : "Black hole");
+                          "SSAA");
     menu_.add_new_int_selector(control_x, row_y + row_step * 4,
+        control_width, row_height, ssaa_levels,
+        int(sizeof(ssaa_levels) / sizeof(ssaa_levels[0])),
+        &game_config::get_ssaa_scale,
+        &game_config::set_ssaa_scale);
+
+    menu_.add_new_textbox(label_x, row_y + row_step * 5, row_label_width,
+                          row_height, row_font, label_color,
+                          title_style ? "BLACK HOLE" : "Black hole");
+    menu_.add_new_int_selector(control_x, row_y + row_step * 5,
         control_width, row_height, black_hole_levels,
         int(sizeof(black_hole_levels) / sizeof(black_hole_levels[0])),
         &game_config::get_black_hole_quality,
         &game_config::set_black_hole_quality);
 
-    menu_.add_new_textbox(label_x, row_y + row_step * 5, row_label_width,
+    menu_.add_new_textbox(label_x, row_y + row_step * 6, row_label_width,
                           row_height, row_font, label_color,
                           title_style ? "INERTIA" : "Inertia");
-    menu_.add_new_slider(control_x, row_y + row_step * 5,
+    menu_.add_new_slider(control_x, row_y + row_step * 6,
                          control_width, row_height, 0, 20,
         &game_config::get_camera_inertia,
         &game_config::set_camera_inertia);
@@ -956,6 +972,7 @@ void game::update(float dt) {
     auto& config = game_config::singleton();
     window_.set_bloom_enabled(config.get_enable_bloom());
     window_.set_fxaa_enabled(config.get_enable_fxaa());
+    window_.set_ssaa_factor(config.get_ssaa_scale() / 100.0f);
     advance_docking(dt);
 
     if (!started_) {

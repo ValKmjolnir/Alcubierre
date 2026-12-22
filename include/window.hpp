@@ -77,6 +77,8 @@ public:
     // Resize the window and rebuild every render target that depends on it.
     // Returns false when the size is invalid, unchanged, or clamped away.
     bool set_resolution(int w, int h);
+    bool set_ssaa_factor(float factor);
+    float ssaa_factor() const { return ssaa_factor_; }
 
     // 3D camera methods
     // raylib's BeginMode3D hardcodes near 0.01 / far 1000, so the projection is

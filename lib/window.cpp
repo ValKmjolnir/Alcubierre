@@ -116,6 +116,21 @@ bool game_window::set_resolution(int w, int h) {
     return true;
 }
 
+bool game_window::set_ssaa_factor(float factor) {
+    if (factor < 1.0f) {
+        factor = 1.0f;
+    }
+    if (factor > 2.0f) {
+        factor = 2.0f;
+    }
+    if (fabsf(factor - ssaa_factor_) < 1e-4f) {
+        return false;
+    }
+    ssaa_factor_ = factor;
+    create_scene_texture();
+    return true;
+}
+
 void game_window::begin_scene_pass() {
     if (lit_shader_loaded_) {
         lighting_system::instance().apply_to_shader(lit_shader_);

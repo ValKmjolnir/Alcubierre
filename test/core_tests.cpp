@@ -28,6 +28,7 @@ void test_game_config() {
     const int old_fps = config.get_max_fps();
     const int old_quality = config.get_black_hole_quality();
     const int old_inertia = config.get_camera_inertia();
+    const int old_ssaa = config.get_ssaa_scale();
 
     check(!config.get_should_exit(), "default config does not exit");
     check(!config.get_enable_grid_draw(), "default config hides the grid");
@@ -39,6 +40,7 @@ void test_game_config() {
     check(config.get_black_hole_quality() == 4,
           "default black hole quality is the high setting");
     check(config.get_camera_inertia() == 10, "default camera inertia is 10");
+    check(config.get_ssaa_scale() == 125, "default SSAA scale is 1.25x");
 
     config.set_should_exit(true);
     check(config.get_should_exit(), "should_exit setter stores its flag");
@@ -76,6 +78,14 @@ void test_game_config() {
     check(config.get_camera_inertia() == 4,
           "camera inertia accepts values inside the range");
 
+    config.set_ssaa_scale(50);
+    check(config.get_ssaa_scale() == 100, "SSAA scale clamps up to 1x");
+    config.set_ssaa_scale(400);
+    check(config.get_ssaa_scale() == 200, "SSAA scale clamps down to 2x");
+    config.set_ssaa_scale(175);
+    check(config.get_ssaa_scale() == 175,
+          "SSAA scale accepts values inside the range");
+
     config.set_should_exit(old_exit);
     config.set_enable_grid_draw(old_grid);
     config.set_enable_debug_hud(old_debug);
@@ -85,6 +95,7 @@ void test_game_config() {
     config.set_max_fps(old_fps);
     config.set_black_hole_quality(old_quality);
     config.set_camera_inertia(old_inertia);
+    config.set_ssaa_scale(old_ssaa);
 }
 
 void test_scene_rebase() {

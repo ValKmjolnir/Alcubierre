@@ -12,6 +12,7 @@ private:
     int max_fps = 80;
     int black_hole_quality = 4;
     int camera_inertia = 10;
+    int ssaa_scale = 125;
 
 public:
     bool get_should_exit() const { return should_exit; }
@@ -23,6 +24,7 @@ public:
     int get_max_fps() const { return max_fps; }
     int get_black_hole_quality() const { return black_hole_quality; }
     int get_camera_inertia() const { return camera_inertia; }
+    int get_ssaa_scale() const { return ssaa_scale; }
 
 public:
     static game_config& singleton();
@@ -35,6 +37,7 @@ public:
     void set_max_fps(int fps);
     void set_black_hole_quality(int quality);
     void set_camera_inertia(int inertia);
+    void set_ssaa_scale(int percent);
 };
 
 typedef void (game_config::*config_set_funcptr)(bool);
