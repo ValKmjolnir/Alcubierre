@@ -778,6 +778,15 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
     }
     check(deterministic, "asteroid ore types and reserves are seed-deterministic");
 
+    asteroid_field saved_field(renderer, 0x5eed1234u);
+    asteroid_rock* saved_rock = saved_field.mineable_rocks()[0];
+    const int saved_start = saved_rock->reserve;
+    saved_rock->extract_ore(4);
+    asteroid_field restored_field(renderer, 0x5eed1234u);
+    restored_field.restore_state(saved_field.export_state());
+    check(restored_field.mineable_rocks()[0]->reserve == saved_start - 4,
+          "field state restores the mined reserve");
+
     const weapon_def* mining_s = find_weapon("mining_laser_s");
     if (!mining_s) {
         return;

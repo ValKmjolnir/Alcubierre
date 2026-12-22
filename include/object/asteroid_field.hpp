@@ -36,6 +36,10 @@ struct asteroid_rock: public targetable {
     ship_relation relation() const override { return ship_relation::neutral; }
 };
 
+struct asteroid_field_state {
+    std::vector<int> reserves;
+};
+
 struct asteroid_field_config {
     int rock_count = 220;
     int large_rock_count = 8;
@@ -66,6 +70,9 @@ public:
     bool blocks_line(const Vector3& from, const Vector3& to) const override;
 
     const std::vector<asteroid_rock*>& mineable_rocks() const { return targets_; }
+
+    asteroid_field_state export_state() const;
+    void restore_state(const asteroid_field_state& state);
 
 private:
     mesh_renderer* renderer_;

@@ -24,6 +24,7 @@ set(SOURCES
     lib/scenes/game_scene.cpp
     lib/scenes/grid_scene.cpp
     lib/scenes/grid_defs.cpp
+    lib/scenes/site_state.cpp
     lib/scenes/system_layout.cpp
     lib/scenes/scene_rebase.cpp
     lib/scenes/station_interior_scene.cpp

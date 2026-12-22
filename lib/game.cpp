@@ -137,9 +137,11 @@ std::string ship_hold_subtitle(const player_ship_state& state) {
 }
 
 std::unique_ptr<game_scene> make_scene(
-    scene_id id, const player_ship_state& player_state) {
+    scene_id id, const player_ship_state& player_state,
+    site_state_store* site_states) {
     return std::make_unique<grid_scene>(
-        lighting_system::instance(), grid_def_for(id), &player_state);
+        lighting_system::instance(), grid_def_for(id), &player_state,
+        site_states);
 }
 
 std::unique_ptr<game_scene> make_station_interior_scene(
@@ -336,7 +338,8 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
 }
 
 void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_end) {
-    std::unique_ptr<game_scene> next = make_scene(destination, fleet_.active());
+    std::unique_ptr<game_scene> next = make_scene(
+        destination, fleet_.active(), &site_states_);
     next->build(window_);
 
     const Vector3 player_position = next->player()
@@ -989,7 +992,8 @@ void game::simulate(float dt) {
         respawn_delay_ += dt;
         if (respawn_delay_ >= kPlayerRespawnSeconds) {
             respawn_delay_ = -1.0f;
-            enter_scene(make_scene(scene_id::fleet, fleet_.active()));
+            enter_scene(make_scene(
+                scene_id::fleet, fleet_.active(), &site_states_));
             return;
         }
     }
@@ -1311,7 +1315,8 @@ void game::begin_exterior_undock() {
     const float orbit_pitch = camera_.pitch();
 
     docked_ = docked_berth::none;
-    enter_scene(make_scene(dock_origin_scene_, fleet_.active()));
+    enter_scene(make_scene(
+        dock_origin_scene_, fleet_.active(), &site_states_));
 
     Vector3 origin {};
     Vector3 forward {};
@@ -1492,7 +1497,8 @@ void game::enter_docked_scene() {
         find_ship_class(fleet_.active().class_id.c_str());
     if (ship_uses_exterior_berth(cls)) {
         docked_ = docked_berth::exterior;
-        enter_scene(make_scene(dock_origin_scene_, fleet_.active()));
+        enter_scene(make_scene(
+        dock_origin_scene_, fleet_.active(), &site_states_));
         Vector3 berth {};
         Vector3 forward {};
         if (active_scene_ && active_scene_->station_capital_berth(berth, forward)) {

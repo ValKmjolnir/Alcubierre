@@ -1,0 +1,20 @@
+#pragma once
+
+#include <vector>
+
+#include "object/asteroid_field.hpp"
+#include "scenes/scene_id.hpp"
+
+// Mutable per-site state kept across leaving and re-entering a site.
+struct site_state {
+    std::vector<asteroid_field_state> asteroid_fields;
+};
+
+class site_state_store {
+public:
+    site_state& for_site(scene_id id);
+    const site_state* find(scene_id id) const;
+
+private:
+    std::vector<site_state> sites_;
+};

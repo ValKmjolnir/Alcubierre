@@ -37,6 +37,7 @@
 #include "utils/input_manager.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/station_storage.hpp"
+#include "scenes/site_state.hpp"
 
 class game_scene;
 class ship;
@@ -126,6 +127,7 @@ private:
 
     player_fleet fleet_;
     station_storage station_storage_;
+    site_state_store site_states_;
     ship* player_ship_ = nullptr;
     std::vector<ship*> hostiles_;
     targetable* target_ = nullptr;

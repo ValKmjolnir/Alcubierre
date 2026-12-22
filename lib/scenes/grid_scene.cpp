@@ -38,11 +38,13 @@ void install_weapons(ship& target, const std::vector<const char*>& weapons) {
 }
 
 grid_scene::grid_scene(lighting_system& lights, const grid_def& def,
-                       const player_ship_state* player_state)
+                       const player_ship_state* player_state,
+                       site_state_store* site_states)
     : game_scene(lights)
     , def_(&def)
     , has_player_state_(player_state != nullptr)
-    , player_state_(player_state ? *player_state : player_ship_state {}) {}
+    , player_state_(player_state ? *player_state : player_ship_state {})
+    , site_states_(site_states) {}
 
 void grid_scene::build(mesh_renderer& renderer) {
     for (const grid_object_spec& spec : def_->objects) {
@@ -102,6 +104,17 @@ void grid_scene::build(mesh_renderer& renderer) {
             config.large_size_max = spec.field_large_size_max;
             auto& field = objects_.add<asteroid_field>(
                 renderer, spec.seed, config);
+            const size_t field_index = fields_.size();
+            fields_.push_back(&field);
+            if (site_states_) {
+                if (const site_state* saved =
+                        site_states_->find(def_->id)) {
+                    if (field_index < saved->asteroid_fields.size()) {
+                        field.restore_state(
+                            saved->asteroid_fields[field_index]);
+                    }
+                }
+            }
             for (asteroid_rock* rock : field.mineable_rocks()) {
                 asteroids_.push_back(rock);
             }
@@ -248,6 +261,14 @@ void grid_scene::update(float dt) {
         }
         if (ship* next = nearest_opponent(*unit)) {
             unit->aim_at(*next);
+        }
+    }
+
+    if (site_states_ && !fields_.empty()) {
+        site_state& state = site_states_->for_site(def_->id);
+        state.asteroid_fields.resize(fields_.size());
+        for (size_t i = 0; i < fields_.size(); i++) {
+            state.asteroid_fields[i] = fields_[i]->export_state();
         }
     }
 }

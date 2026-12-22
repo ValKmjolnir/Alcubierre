@@ -280,6 +280,25 @@ asteroid_field::asteroid_field(mesh_renderer& renderer, unsigned int seed,
     }
 }
 
+asteroid_field_state asteroid_field::export_state() const {
+    asteroid_field_state state;
+    state.reserves.reserve(rocks_.size());
+    for (const asteroid_rock& rock : rocks_) {
+        state.reserves.push_back(rock.reserve);
+    }
+    return state;
+}
+
+void asteroid_field::restore_state(const asteroid_field_state& state) {
+    if (state.reserves.size() != rocks_.size()) {
+        return;
+    }
+    for (size_t i = 0; i < rocks_.size(); i++) {
+        rocks_[i].reserve = std::clamp(
+            state.reserves[i], 0, rocks_[i].max_reserve);
+    }
+}
+
 void asteroid_field::translate(const Vector3& delta) {
     for (asteroid_rock& r : rocks_) {
         r.position = Vector3Add(r.position, delta);

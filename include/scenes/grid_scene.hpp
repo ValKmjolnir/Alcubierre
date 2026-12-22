@@ -2,16 +2,19 @@
 
 #include "scenes/game_scene.hpp"
 #include "scenes/grid_def.hpp"
+#include "scenes/site_state.hpp"
 #include "ship/player_fleet.hpp"
 
 class station_object;
+class asteroid_field;
 
 // Builds any site from its grid_def. This is the only scene implementation:
 // new grids are new definitions, not new scene classes.
 class grid_scene: public game_scene {
 public:
     grid_scene(lighting_system& lights, const grid_def& def,
-               const player_ship_state* player_state = nullptr);
+               const player_ship_state* player_state = nullptr,
+               site_state_store* site_states = nullptr);
 
     void build(mesh_renderer& renderer) override;
     void update(float dt) override;
@@ -32,4 +35,6 @@ private:
     player_ship_state player_state_;
     std::vector<ship*> engaged_;
     std::vector<station_object*> stations_;
+    std::vector<asteroid_field*> fields_;
+    site_state_store* site_states_ = nullptr;
 };
