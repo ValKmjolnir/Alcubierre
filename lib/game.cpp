@@ -323,7 +323,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
             camera_.set_orbit_limits(
                 min_distance, max_distance, -0.06f, 0.80f);
             camera_.set_orbit(
-                fmaxf(27.0f, min_distance * 1.35f), 0.25f, 0.16f);
+                fmaxf(38.0f, min_distance * 1.5f), 0.25f, 0.16f);
             camera_.set_target(player_ship_->position());
         } else {
             camera_.set_orbit_limits(

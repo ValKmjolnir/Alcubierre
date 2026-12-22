@@ -13,7 +13,7 @@ namespace {
 constexpr const char* kDockBayModel = "assets/models/dock_bay.glb";
 constexpr float kDockBayLongest = 600.0f;
 constexpr float kBerthPedestalTopY = -60.02f;
-constexpr float kBerthShipClearanceY = 3.0f;
+constexpr float kBerthShipClearanceY = 8.0f;
 constexpr const char* kDefaultShipClass = "corvette_glb";
 constexpr float kBerthClearHalfWidth = 180.0f;
 constexpr float kBerthClearHalfLength = 260.0f;
