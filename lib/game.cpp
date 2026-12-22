@@ -399,7 +399,7 @@ void game::build_settings_menu() {
     const int label_x = content_left > 0 ? content_left : 0;
     const int control_x = label_x + row_label_width + label_gap;
     const int button_x = (panel_width - button_width) / 2;
-    const int back_y = row_y + row_step * 5;
+    const int back_y = row_y + row_step * 6;
     const int button_gap = ui_scaled(40, s, 26);
     const bool title_style = settings_context_ == settings_context::title;
     const int button_count = title_style ? 1 : 3;
@@ -447,6 +447,14 @@ void game::build_settings_menu() {
         int(sizeof(black_hole_levels) / sizeof(black_hole_levels[0])),
         &game_config::get_black_hole_quality,
         &game_config::set_black_hole_quality);
+
+    menu_.add_new_textbox(label_x, row_y + row_step * 5, row_label_width,
+                          row_height, row_font, label_color,
+                          title_style ? "INERTIA" : "Inertia");
+    menu_.add_new_slider(control_x, row_y + row_step * 5,
+                         control_width, row_height, 0, 20,
+        &game_config::get_camera_inertia,
+        &game_config::set_camera_inertia);
 
     menu_.add_back_button(button_x, back_y, button_width, button_height,
                           title_style ? "BACK" : "back");

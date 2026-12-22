@@ -11,6 +11,7 @@ private:
 
     int max_fps = 80;
     int black_hole_quality = 4;
+    int camera_inertia = 10;
 
 public:
     bool get_should_exit() const { return should_exit; }
@@ -21,6 +22,7 @@ public:
     bool get_enable_fxaa() const { return enable_fxaa; }
     int get_max_fps() const { return max_fps; }
     int get_black_hole_quality() const { return black_hole_quality; }
+    int get_camera_inertia() const { return camera_inertia; }
 
 public:
     static game_config& singleton();
@@ -32,6 +34,7 @@ public:
     void set_enable_fxaa(bool flag);
     void set_max_fps(int fps);
     void set_black_hole_quality(int quality);
+    void set_camera_inertia(int inertia);
 };
 
 typedef void (game_config::*config_set_funcptr)(bool);

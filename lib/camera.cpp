@@ -2,6 +2,7 @@
 #include <raymath.h>
 
 #include "camera.hpp"
+#include "utils/game_config.hpp"
 
 camera_3d::camera_3d() {
     camera_.position = { 5.0f, 5.0f, 5.0f };
@@ -38,6 +39,14 @@ void camera_3d::set_orbit_limits(float min_distance, float max_distance,
     max_pitch_ = max_pitch;
 }
 
+void camera_3d::reset_drag_history() {
+    drag_head_ = 0;
+    drag_count_ = 0;
+    drag_dt_sum_ = 0.0f;
+    drag_yaw_sum_ = 0.0f;
+    drag_pitch_sum_ = 0.0f;
+}
+
 void camera_3d::update(float dt, bool accept_mouse) {
     // lazy initialization
     if (!initialized_) {
@@ -49,18 +58,87 @@ void camera_3d::update(float dt, bool accept_mouse) {
         initialized_ = true;
     }
 
-    // only rotate when left mouse button is down
-    if (accept_mouse && IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
+    if (!accept_mouse) {
+        // UI owns the mouse: no drag, no glide, and drop any velocity so
+        // the camera does not keep spinning under a menu.
+        yaw_velocity_ = 0.0f;
+        pitch_velocity_ = 0.0f;
+        reset_drag_history();
+    } else if (IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
         Vector2 delta = GetMouseDelta();
         const float rotate_speed = 0.003f * dt * 120.0f;
         const float dead_zone = 1.0f;
 
-        yaw_ -= delta.x * rotate_speed;
+        float dyaw = -delta.x * rotate_speed;
+        float dpitch = 0.0f;
         if (fabsf(delta.y) > dead_zone) {
-            pitch_ += delta.y * rotate_speed;
+            dpitch = delta.y * rotate_speed;
+        }
+
+        yaw_ += dyaw;
+        pitch_ += dpitch;
+
+        // Remember angular velocity so releasing the drag coasts onward.
+        // Average over a sliding time window so a slow final frame does not
+        // wipe out the flick.
+        if (dt > 0.0f) {
+            if (drag_count_ == kDragSampleCapacity) {
+                const drag_sample& oldest = drag_samples_[drag_head_];
+                drag_dt_sum_ -= oldest.dt;
+                drag_yaw_sum_ -= oldest.dyaw;
+                drag_pitch_sum_ -= oldest.dpitch;
+                drag_count_--;
+            }
+            drag_samples_[drag_head_] = { dt, dyaw, dpitch };
+            drag_head_ = (drag_head_ + 1) % kDragSampleCapacity;
+            drag_count_++;
+            drag_dt_sum_ += dt;
+            drag_yaw_sum_ += dyaw;
+            drag_pitch_sum_ += dpitch;
+
+            while (drag_count_ > 1 && drag_dt_sum_ > drag_window_) {
+                const int oldest_index =
+                    (drag_head_ - drag_count_ + kDragSampleCapacity)
+                    % kDragSampleCapacity;
+                const drag_sample& oldest = drag_samples_[oldest_index];
+                drag_dt_sum_ -= oldest.dt;
+                drag_yaw_sum_ -= oldest.dyaw;
+                drag_pitch_sum_ -= oldest.dpitch;
+                drag_count_--;
+            }
+
+            yaw_velocity_ = drag_yaw_sum_ / drag_dt_sum_;
+            pitch_velocity_ = drag_pitch_sum_ / drag_dt_sum_;
+        }
+    } else if (dt > 0.0f) {
+        // First frame after release: the window has served its purpose.
+        if (drag_count_ > 0) {
+            reset_drag_history();
+        }
+        // Inertia: keep rotating at the release velocity with exponential damping.
+        const int inertia = game_config::singleton().get_camera_inertia();
+        if (inertia <= 0) {
+            yaw_velocity_ = 0.0f;
+            pitch_velocity_ = 0.0f;
+        } else {
+            yaw_ += yaw_velocity_ * dt;
+            pitch_ += pitch_velocity_ * dt;
+
+            const float decay = expf(-float(inertia) * dt);
+            yaw_velocity_ *= decay;
+            pitch_velocity_ *= decay;
+            if (fabsf(yaw_velocity_) < inertia_stop_) {
+                yaw_velocity_ = 0.0f;
+            }
+            if (fabsf(pitch_velocity_) < inertia_stop_) {
+                pitch_velocity_ = 0.0f;
+            }
         }
     }
 
+    if (pitch_ <= min_pitch_ || pitch_ >= max_pitch_) {
+        pitch_velocity_ = 0.0f;
+    }
     pitch_ = Clamp(pitch_, min_pitch_, max_pitch_);
 
     float wheel = accept_mouse ? GetMouseWheelMove() : 0.0f;

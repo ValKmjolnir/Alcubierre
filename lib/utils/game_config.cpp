@@ -45,3 +45,13 @@ void game_config::set_black_hole_quality(int quality) {
     }
     black_hole_quality = quality;
 }
+
+void game_config::set_camera_inertia(int inertia) {
+    if (inertia < 0) {
+        inertia = 0;
+    }
+    if (inertia > 20) {
+        inertia = 20;
+    }
+    camera_inertia = inertia;
+}

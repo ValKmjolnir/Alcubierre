@@ -27,6 +27,7 @@ void test_game_config() {
     const bool old_fxaa = config.get_enable_fxaa();
     const int old_fps = config.get_max_fps();
     const int old_quality = config.get_black_hole_quality();
+    const int old_inertia = config.get_camera_inertia();
 
     check(!config.get_should_exit(), "default config does not exit");
     check(!config.get_enable_grid_draw(), "default config hides the grid");
@@ -37,6 +38,7 @@ void test_game_config() {
     check(config.get_max_fps() == 80, "default config targets 80 fps");
     check(config.get_black_hole_quality() == 4,
           "default black hole quality is the high setting");
+    check(config.get_camera_inertia() == 10, "default camera inertia is 10");
 
     config.set_should_exit(true);
     check(config.get_should_exit(), "should_exit setter stores its flag");
@@ -64,6 +66,16 @@ void test_game_config() {
     check(config.get_black_hole_quality() == 3,
           "black hole quality accepts values inside the range");
 
+    config.set_camera_inertia(-5);
+    check(config.get_camera_inertia() == 0,
+          "camera inertia clamps up to zero");
+    config.set_camera_inertia(50);
+    check(config.get_camera_inertia() == 20,
+          "camera inertia clamps down to the maximum");
+    config.set_camera_inertia(4);
+    check(config.get_camera_inertia() == 4,
+          "camera inertia accepts values inside the range");
+
     config.set_should_exit(old_exit);
     config.set_enable_grid_draw(old_grid);
     config.set_enable_debug_hud(old_debug);
@@ -72,6 +84,7 @@ void test_game_config() {
     config.set_enable_fxaa(old_fxaa);
     config.set_max_fps(old_fps);
     config.set_black_hole_quality(old_quality);
+    config.set_camera_inertia(old_inertia);
 }
 
 void test_scene_rebase() {
