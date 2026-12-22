@@ -54,7 +54,14 @@ target_list::target_list()
             kPanelWidth, kPanelHeightMin, Color { 8, 12, 18, 215 }) {
     panel.set_title("TARGETS");
     panel.set_draggable(true);
+    panel.set_closable(true);
     panel.set_border(Color { 0x00, 0xdd, 0xff, 150 });
+}
+
+bool target_list::take_close_request() {
+    const bool requested = close_requested_;
+    close_requested_ = false;
+    return requested;
 }
 
 void target_list::set_visible(bool flag) {
@@ -149,6 +156,12 @@ targetable* target_list::update(const std::vector<ship*>& ships,
 
     panel.clamp_inside_screen();
     panel.update_input();
+    if (panel.take_close_request()) {
+        close_requested_ = true;
+        panel.set_visible(false);
+        pressed_target_ = nullptr;
+        return nullptr;
+    }
 
     const Vector2 mouse = GetMousePosition();
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {

@@ -45,24 +45,45 @@ void draw_right(const char* text, int right_x, int y, int font_size, Color color
     DrawText(text, right_x - MeasureText(text, font_size), y, font_size, color);
 }
 
+Rectangle close_button_rect(const Rectangle& panel, int header_height, float s) {
+    (void)header_height;
+    const int size = ui_scaled(20, s, 10);
+    const int margin = ui_scaled(8, s, 4);
+    return {
+        panel.x + panel.width - margin - size,
+        panel.y + margin,
+        float(size), float(size)
+    };
 }
 
-void cargo_window::open(const char* title, const char* subtitle) {
+}
+
+void cargo_window::open(const char* title, const char* subtitle,
+                        cargo_side side) {
     title_ = title ? title : "";
     subtitle_ = subtitle ? subtitle : "";
+    side_ = side;
     visible_ = true;
     has_position_ = false;
     dragging_ = false;
+    pressing_close_ = false;
     scroll_ = 0;
     item_count_ = 0;
     visible_rows_ = 0;
     rect_ = {};
 }
 
+void cargo_window::set_side(cargo_side side) {
+    side_ = side;
+    has_position_ = false;
+    dragging_ = false;
+}
+
 void cargo_window::close() {
     visible_ = false;
     has_position_ = false;
     dragging_ = false;
+    pressing_close_ = false;
     scroll_ = 0;
     item_count_ = 0;
     visible_rows_ = 0;
@@ -74,14 +95,6 @@ bool cargo_window::captures_pointer() const {
         return false;
     }
     return CheckCollisionPointRec(GetMousePosition(), rect_);
-}
-
-bool cargo_window::on_escape() {
-    if (!visible_) {
-        return false;
-    }
-    close();
-    return true;
 }
 
 void cargo_window::panel_size(int& width, int& height) const {
@@ -130,8 +143,18 @@ void cargo_window::update(const std::vector<cargo_entry>& items) {
     const int screen_height = GetScreenHeight();
     if (!has_position_ || int(rect_.width) != width
         || int(rect_.height) != height) {
+        const float s = ui_metrics_current().hud_scale;
+        const int gap = ui_scaled(16, s, 6);
+        float x = float((screen_width - width) / 2);
+        if (side_ == cargo_side::left) {
+            x = float(screen_width) * 0.5f - width - gap * 0.5f;
+        } else if (side_ == cargo_side::right) {
+            x = float(screen_width) * 0.5f + gap * 0.5f;
+        }
+        x = std::clamp(x, 0.0f,
+                       float(std::max(screen_width - width, 0)));
         rect_ = {
-            float((screen_width - width) / 2),
+            x,
             float((screen_height - height) / 2),
             float(width),
             float(height)
@@ -142,19 +165,34 @@ void cargo_window::update(const std::vector<cargo_entry>& items) {
 
     layout l = layout_for(rect_);
     const Vector2 mouse = GetMousePosition();
+    const float s = ui_metrics_current().hud_scale;
+    const Rectangle close_rect =
+        close_button_rect(rect_, l.header_height, s);
+    const bool over_close = CheckCollisionPointRec(mouse, close_rect);
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && over_close) {
+        pressing_close_ = true;
+    }
+    if (!IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
+        if (pressing_close_) {
+            pressing_close_ = false;
+            if (over_close) {
+                close();
+                return;
+            }
+        }
+        dragging_ = false;
+    }
     const Rectangle title_bar {
         rect_.x, rect_.y, rect_.width, float(l.header_height)
     };
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && !over_close
+        && !pressing_close_
         && CheckCollisionPointRec(mouse, title_bar)) {
         dragging_ = true;
         drag_offset_ = {
             mouse.x - rect_.x,
             mouse.y - rect_.y
         };
-    }
-    if (!IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
-        dragging_ = false;
     }
     if (dragging_) {
         const float max_x = float(std::max(screen_width - width, 0));
@@ -222,6 +260,19 @@ void cargo_window::draw(const std::vector<cargo_entry>& items) const {
     }
     draw_right(count_text, x + panel_width - l.padding,
                y + ui_scaled(34, s, 20), label_font, kMuted);
+
+    const Rectangle close_rect =
+        close_button_rect(l.panel, l.header_height, s);
+    if (CheckCollisionPointRec(GetMousePosition(), close_rect)) {
+        DrawRectangleRec(close_rect, Color { 0, 221, 255, 50 });
+    }
+    const bool hot = CheckCollisionPointRec(GetMousePosition(), close_rect);
+    const Color close_color = hot ? Color { 255, 255, 255, 255 } : kText;
+    const float cx = close_rect.x + close_rect.width * 0.5f;
+    const float cy = close_rect.y + close_rect.height * 0.5f;
+    const float r = close_rect.width * 0.28f;
+    DrawLineEx({ cx - r, cy - r }, { cx + r, cy + r }, 1.5f, close_color);
+    DrawLineEx({ cx - r, cy + r }, { cx + r, cy - r }, 1.5f, close_color);
 
     const int column_y = y + l.header_height
         + (l.column_header_height - label_font) / 2;

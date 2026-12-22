@@ -9,15 +9,22 @@
 
 struct cargo_entry;
 
+enum class cargo_side {
+    center,
+    left,
+    right
+};
+
 class cargo_window: public modal_layer {
 public:
-    void open(const char* title, const char* subtitle);
+    void open(const char* title, const char* subtitle,
+              cargo_side side = cargo_side::center);
     void close();
+    void set_side(cargo_side side);
 
     bool visible() const override { return visible_; }
     bool captures_pointer() const override;
     bool blocks_settings_input() const override { return visible_; }
-    bool on_escape() override;
 
     void update(const std::vector<cargo_entry>& items);
     void draw(const std::vector<cargo_entry>& items) const;
@@ -47,9 +54,11 @@ private:
 
     std::string title_;
     std::string subtitle_;
+    cargo_side side_ = cargo_side::center;
     bool visible_ = false;
     bool has_position_ = false;
     bool dragging_ = false;
+    bool pressing_close_ = false;
     Vector2 drag_offset_ {};
     Rectangle rect_ {};
     int item_count_ = 0;

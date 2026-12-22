@@ -32,6 +32,9 @@ private:
     ui_theme theme_ = ui_theme::game;
     std::string title_;
     bool draggable_ = false;
+    bool closable_ = false;
+    bool close_pressed_ = false;
+    bool close_requested_ = false;
     bool visible_ = true;
 
     bool dragging_ = false;
@@ -43,6 +46,7 @@ private:
 
 private:
     Rectangle title_rect() const;
+    Rectangle close_rect() const;
     bool any_child_hovered(const Vector2& pos) const;
 
 public:
@@ -50,6 +54,8 @@ public:
 
     void set_title(const char* title);
     void set_draggable(bool flag) { draggable_ = flag; }
+    void set_closable(bool flag);
+    bool take_close_request();
     void set_border(Color color) { border_ = color; }
     void set_theme(ui_theme theme);
     void set_visible(bool flag);

@@ -480,8 +480,6 @@ void game::build_settings_menu() {
 
 void game::open_settings(settings_context context) {
     hangar_.close();
-    ship_hold_.close();
-    station_storage_window_.close();
     if (settings_context_ != context) {
         settings_context_ = context;
         build_settings_menu();
@@ -548,7 +546,7 @@ void game::setup_post_processing() {
 // ============================================================================
 
 game::mouse_routing game::route_mouse() const {
-    const bool pointer_blocked = modals_.pointer_blocked();
+    const bool pointer_blocked = !photo_mode_ && modals_.pointer_blocked();
     const bool warp_active = warp_.active();
     const bool docked = station_docked();
 
@@ -601,8 +599,6 @@ void game::toggle_photo_mode() {
         anchor_menu_.close();
         close_ship_menu();
         station_menu_.close();
-        ship_hold_.close();
-        station_storage_window_.close();
         pick_armed_ = false;
         side_bar_.cancel_input();
     }
@@ -712,10 +708,14 @@ void game::handle_input() {
                 if (ship_hold_.visible()) {
                     ship_hold_.close();
                 } else {
-                    station_storage_window_.close();
+                    const bool storage_open = station_storage_window_.visible();
                     ship_hold_.open(
                         "SHIP HOLD",
-                        ship_hold_subtitle(fleet_.active()).c_str());
+                        ship_hold_subtitle(fleet_.active()).c_str(),
+                        storage_open ? cargo_side::left : cargo_side::center);
+                    if (storage_open) {
+                        station_storage_window_.set_side(cargo_side::right);
+                    }
                     anchor_menu_.close();
                     close_ship_menu();
                     station_menu_.close();
@@ -854,9 +854,13 @@ void game::handle_input() {
                 const std::string subtitle =
                     std::string(active_scene_->system_name()) + "  /  "
                     + active_scene_->region_name();
-                ship_hold_.close();
+                const bool hold_open = ship_hold_.visible();
                 station_storage_window_.open(
-                    "STATION STORAGE", subtitle.c_str());
+                    "STATION STORAGE", subtitle.c_str(),
+                    hold_open ? cargo_side::right : cargo_side::center);
+                if (hold_open) {
+                    ship_hold_.set_side(cargo_side::left);
+                }
             } else if (panel_action == station_panel_action::hangar) {
                 ship_hold_.close();
                 hangar_.open(station_panel_.bounds());
@@ -875,10 +879,11 @@ void game::handle_input() {
                 clear_slot(hangar_action.slot_index);
             }
         }
-        if (ship_hold_.visible()) {
+        if (!photo_mode_ && !menu_.get_show_menu() && ship_hold_.visible()) {
             ship_hold_.update(fleet_.active().cargo);
         }
-        if (station_storage_window_.visible()) {
+        if (!photo_mode_ && !menu_.get_show_menu()
+            && station_storage_window_.visible()) {
             station_storage_window_.update(
                 station_storage_.cargo(dock_origin_scene_));
         }
@@ -1068,6 +1073,10 @@ void game::present(float dt) {
                 player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
                 player_ship_)) {
             set_target(picked);
+        }
+        if (target_list_.take_close_request()) {
+            game_config::singleton().set_enable_target_list(false);
+            target_list_.set_visible(false);
         }
     }
 
@@ -1831,12 +1840,14 @@ void game::render() {
                          fade_in * fade_out);
     }
 
-    if (ship_hold_.visible()) {
-        ship_hold_.draw(fleet_.active().cargo);
-    }
-    if (station_storage_window_.visible()) {
-        station_storage_window_.draw(
-            station_storage_.cargo(dock_origin_scene_));
+    if (!menu_.get_show_menu()) {
+        if (ship_hold_.visible()) {
+            ship_hold_.draw(fleet_.active().cargo);
+        }
+        if (station_storage_window_.visible()) {
+            station_storage_window_.draw(
+                station_storage_.cargo(dock_origin_scene_));
+        }
     }
 
     menu_.draw(route_mouse().menu_input);

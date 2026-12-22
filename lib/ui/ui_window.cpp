@@ -16,6 +16,19 @@ void ui_window::set_visible(bool flag) {
     }
 }
 
+void ui_window::set_closable(bool flag) {
+    closable_ = flag;
+    if (!closable_) {
+        close_pressed_ = false;
+    }
+}
+
+bool ui_window::take_close_request() {
+    const bool requested = close_requested_;
+    close_requested_ = false;
+    return requested;
+}
+
 void ui_window::set_theme(ui_theme theme) {
     theme_ = theme;
     for (auto& child : children_) {
@@ -25,6 +38,13 @@ void ui_window::set_theme(ui_theme theme) {
 
 Rectangle ui_window::title_rect() const {
     return { float(x_), float(y_), float(width_), float(kTitleHeight) };
+}
+
+Rectangle ui_window::close_rect() const {
+    return {
+        float(x_ + width_ - kTitleHeight), float(y_),
+        float(kTitleHeight), float(kTitleHeight)
+    };
 }
 
 bool ui_window::is_hovered(int mouse_x, int mouse_y) const {
@@ -109,6 +129,7 @@ void ui_window::cancel_input() {
         hovered_ = nullptr;
     }
     dragging_ = false;
+    close_pressed_ = false;
 }
 
 void ui_window::update_input() {
@@ -118,8 +139,16 @@ void ui_window::update_input() {
     }
 
     const Vector2 pos = GetMousePosition();
+    const bool over_close = closable_
+        && CheckCollisionPointRec(pos, close_rect());
 
     if (!IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
+        if (close_pressed_) {
+            close_pressed_ = false;
+            if (over_close) {
+                close_requested_ = true;
+            }
+        }
         dragging_ = false;
         if (hovered_) {
             if (hovered_->is_hovered(int(pos.x), int(pos.y)) ||
@@ -137,11 +166,19 @@ void ui_window::update_input() {
         move_to(int(pos.x) - drag_offset_x_, int(pos.y) - drag_offset_y_);
         return;
     }
+    if (close_pressed_) {
+        return;
+    }
+    if (over_close && !hovered_) {
+        close_pressed_ = true;
+        return;
+    }
     if (hovered_) {
         return;
     }
 
-    if (draggable_ && !any_child_hovered(pos) && CheckCollisionPointRec(pos, title_rect())) {
+    if (draggable_ && !any_child_hovered(pos) && !over_close
+        && CheckCollisionPointRec(pos, title_rect())) {
         dragging_ = true;
         drag_offset_x_ = int(pos.x) - x_;
         drag_offset_y_ = int(pos.y) - y_;
@@ -177,6 +214,18 @@ void ui_window::draw() {
         }
 
         DrawRectangleLines(x_, y_, width_, height_, border_);
+    }
+
+    if (closable_) {
+        const Rectangle close = close_rect();
+        const bool hot = CheckCollisionPointRec(GetMousePosition(), close);
+        const Color color = hot ? Color { 255, 255, 255, 255 }
+                               : Color { 0, 221, 255, 200 };
+        const float cx = close.x + close.width * 0.5f;
+        const float cy = close.y + close.height * 0.5f;
+        const float r = 4.5f;
+        DrawLineEx({ cx - r, cy - r }, { cx + r, cy + r }, 1.5f, color);
+        DrawLineEx({ cx - r, cy + r }, { cx + r, cy - r }, 1.5f, color);
     }
 
     BeginScissorMode(x_ + 1, y_ + 1, width_ - 2, height_ - 2);

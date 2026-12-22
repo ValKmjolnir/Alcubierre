@@ -216,8 +216,8 @@ void test_cargo_window() {
     check(hold.item_count() == 0, "empty cargo window reports zero items");
     check(hold.bounds().width > 0.0f && hold.bounds().height > 0.0f,
           "cargo window computes a positive panel size");
-    check(hold.on_escape(), "escape closes the cargo window");
-    check(!hold.visible(), "escape leaves the cargo window hidden");
+    hold.close();
+    check(!hold.visible(), "closing leaves the cargo window hidden");
 
     hold.open("SHIP HOLD", "Corvette  /  FRIGATE");
     player_fleet_add_cargo(corvette, "pulse_laser_s", 2);

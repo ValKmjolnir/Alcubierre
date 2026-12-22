@@ -26,6 +26,7 @@ public:
 
     bool visible() const override { return panel.get_visible(); }
     bool captures_pointer() const override { return captures_mouse(); }
+    bool take_close_request();
 
     // Refreshes rows and handles row clicks; returns the target clicked this
     // frame (nullptr when nothing was selected or the row is not lockable).
@@ -53,4 +54,5 @@ private:
     ui_window panel;
     std::vector<row> rows_;
     targetable* pressed_target_ = nullptr;
+    bool close_requested_ = false;
 };
