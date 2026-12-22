@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include <algorithm>
+#include <utility>
 
 #include "rendering/mesh_renderer.hpp"
 
@@ -46,8 +47,114 @@ void assign_ore(asteroid_rock& r, unsigned int seed, int index, float base,
     r.reserve = r.max_reserve;
 }
 
+Mesh build_rock_mesh() {
+    // One icosahedron subdivision (80 tris), pushed in and out per vertex and
+    // emitted with flat face normals so the silhouette reads as faceted rock
+    // instead of a smooth ball.
+    const float t = (1.0f + sqrtf(5.0f)) * 0.5f;
+    const Vector3 base[12] = {
+        { -1.0f, t, 0.0f }, { 1.0f, t, 0.0f },
+        { -1.0f, -t, 0.0f }, { 1.0f, -t, 0.0f },
+        { 0.0f, -1.0f, t }, { 0.0f, 1.0f, t },
+        { 0.0f, -1.0f, -t }, { 0.0f, 1.0f, -t },
+        { t, 0.0f, -1.0f }, { t, 0.0f, 1.0f },
+        { -t, 0.0f, -1.0f }, { -t, 0.0f, 1.0f },
+    };
+    const int base_faces[20][3] = {
+        { 0, 11, 5 }, { 0, 5, 1 }, { 0, 1, 7 }, { 0, 7, 10 }, { 0, 10, 11 },
+        { 1, 5, 9 }, { 5, 11, 4 }, { 11, 10, 2 }, { 10, 7, 6 }, { 7, 1, 8 },
+        { 3, 9, 4 }, { 3, 4, 2 }, { 3, 2, 6 }, { 3, 6, 8 }, { 3, 8, 9 },
+        { 4, 9, 5 }, { 2, 4, 11 }, { 6, 2, 10 }, { 8, 6, 7 }, { 9, 8, 1 },
+    };
+
+    std::vector<Vector3> dirs;
+    dirs.reserve(42);
+    for (int i = 0; i < 12; i++) {
+        dirs.push_back(Vector3Normalize(base[i]));
+    }
+
+    auto midpoint = [&](int a, int b) {
+        const Vector3 m = Vector3Normalize(Vector3Add(dirs[a], dirs[b]));
+        for (size_t i = 0; i < dirs.size(); i++) {
+            if (Vector3Distance(dirs[i], m) < 1e-4f) {
+                return static_cast<int>(i);
+            }
+        }
+        dirs.push_back(m);
+        return static_cast<int>(dirs.size()) - 1;
+    };
+
+    struct rock_tri {
+        int a;
+        int b;
+        int c;
+    };
+    std::vector<rock_tri> tris;
+    tris.reserve(80);
+    for (const auto& f : base_faces) {
+        const int ab = midpoint(f[0], f[1]);
+        const int bc = midpoint(f[1], f[2]);
+        const int ca = midpoint(f[2], f[0]);
+        tris.push_back({ f[0], ab, ca });
+        tris.push_back({ f[1], bc, ab });
+        tris.push_back({ f[2], ca, bc });
+        tris.push_back({ ab, bc, ca });
+    }
+
+    std::vector<Vector3> pos(dirs.size());
+    for (size_t i = 0; i < dirs.size(); i++) {
+        const unsigned int h = mix_hash(static_cast<unsigned int>(i * 2654435761u));
+        const float u = float(h & 0xffffu) / 65535.0f;
+        pos[i] = Vector3Scale(dirs[i], 0.72f + 0.48f * u);
+    }
+
+    Mesh mesh {};
+    mesh.vertexCount = static_cast<int>(tris.size()) * 3;
+    mesh.triangleCount = static_cast<int>(tris.size());
+    mesh.vertices = static_cast<float*>(
+        MemAlloc(sizeof(float) * 3 * mesh.vertexCount));
+    mesh.normals = static_cast<float*>(
+        MemAlloc(sizeof(float) * 3 * mesh.vertexCount));
+    mesh.texcoords = static_cast<float*>(
+        MemAlloc(sizeof(float) * 2 * mesh.vertexCount));
+    mesh.indices = static_cast<unsigned short*>(
+        MemAlloc(sizeof(unsigned short) * 3 * mesh.triangleCount));
+
+    int v = 0;
+    int idx = 0;
+    for (const rock_tri& tri : tris) {
+        Vector3 p0 = pos[tri.a];
+        Vector3 p1 = pos[tri.b];
+        Vector3 p2 = pos[tri.c];
+        Vector3 normal = Vector3Normalize(Vector3CrossProduct(
+            Vector3Subtract(p1, p0), Vector3Subtract(p2, p0)));
+        const Vector3 centroid = Vector3Scale(
+            Vector3Add(Vector3Add(p0, p1), p2), 1.0f / 3.0f);
+        if (Vector3DotProduct(normal, centroid) < 0.0f) {
+            std::swap(p1, p2);
+            normal = Vector3Negate(normal);
+        }
+        const Vector3 pts[3] = { p0, p1, p2 };
+        for (int k = 0; k < 3; k++) {
+            mesh.vertices[v * 3 + 0] = pts[k].x;
+            mesh.vertices[v * 3 + 1] = pts[k].y;
+            mesh.vertices[v * 3 + 2] = pts[k].z;
+            mesh.normals[v * 3 + 0] = normal.x;
+            mesh.normals[v * 3 + 1] = normal.y;
+            mesh.normals[v * 3 + 2] = normal.z;
+            mesh.texcoords[v * 2 + 0] = 0.5f;
+            mesh.texcoords[v * 2 + 1] = 0.5f;
+            mesh.indices[idx++] = static_cast<unsigned short>(v);
+            v++;
+        }
+    }
+
+    UploadMesh(&mesh, false);
+    return mesh;
+}
+
 const Mesh& cached_rock_mesh() {
-    static const Mesh mesh = GenMeshSphere(1.0f, 7, 5);
+    static const Mesh mesh = build_rock_mesh();
     return mesh;
 }
 
