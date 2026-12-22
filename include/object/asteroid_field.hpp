@@ -36,9 +36,29 @@ struct asteroid_rock: public targetable {
     ship_relation relation() const override { return ship_relation::neutral; }
 };
 
+struct asteroid_field_config {
+    int rock_count = 220;
+    int large_rock_count = 8;
+    float inner_radius = 700.0f;
+    float outer_radius = 4200.0f;
+    float height_range = 520.0f;
+    float fragment_fraction = 0.4f;
+    float fragment_size_min = 3.0f;
+    float fragment_size_max = 13.0f;
+    float rock_size_min = 12.0f;
+    float rock_size_max = 58.0f;
+    float large_radius_min = 1200.0f;
+    float large_radius_max = 3800.0f;
+    float large_height_range = 240.0f;
+    float large_size_min = 180.0f;
+    float large_size_max = 340.0f;
+};
+
 class asteroid_field: public object {
 public:
     asteroid_field(mesh_renderer& renderer, unsigned int seed);
+    asteroid_field(mesh_renderer& renderer, unsigned int seed,
+                   const asteroid_field_config& config);
 
     void draw(const camera_3d& camera, int window_height) const override;
     void translate(const Vector3& delta) override;

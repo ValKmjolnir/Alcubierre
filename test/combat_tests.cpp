@@ -757,8 +757,8 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
 
     asteroid_field field(renderer, 0x5eed1234u);
     const std::vector<asteroid_rock*>& rocks = field.mineable_rocks();
-    check(rocks.size() == 4, "asteroid field exposes its four large rocks");
-    if (rocks.size() != 4) {
+    check(rocks.size() == 8, "asteroid field exposes its eight large rocks");
+    if (rocks.size() != 8) {
         return;
     }
     bool reserves_ok = true;
@@ -860,8 +860,8 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
     target_list list;
     list.set_visible(true);
     list.update({}, rocks, nullptr, { 0.0f, 0.0f, 0.0f }, &miner);
-    check(list.row_count() == 4,
-          "target list shows the four large asteroids");
+    check(list.row_count() == 8,
+          "target list shows the eight large asteroids");
 
     const int full_reserve = rocks[3]->reserve;
     check(rocks[3]->extract_ore(full_reserve) == full_reserve,
@@ -869,7 +869,7 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
     check(rocks[3]->destroyed() && rocks[3]->reserve == 0,
           "depleted asteroids are destroyed");
     list.update({}, rocks, nullptr, { 0.0f, 0.0f, 0.0f }, &miner);
-    check(list.row_count() == 3,
+    check(list.row_count() == 7,
           "depleted asteroids disappear from the target list");
     list.set_visible(false);
 }

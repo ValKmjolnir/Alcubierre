@@ -43,6 +43,21 @@ struct grid_object_spec {
 
     // asteroid field
     unsigned int seed = 0;
+    int field_rock_count = 220;
+    int field_large_rock_count = 8;
+    float field_inner_radius = 700.0f;
+    float field_outer_radius = 4200.0f;
+    float field_height_range = 520.0f;
+    float field_fragment_fraction = 0.4f;
+    float field_fragment_size_min = 3.0f;
+    float field_fragment_size_max = 13.0f;
+    float field_rock_size_min = 12.0f;
+    float field_rock_size_max = 58.0f;
+    float field_large_radius_min = 1200.0f;
+    float field_large_radius_max = 3800.0f;
+    float field_large_height_range = 240.0f;
+    float field_large_size_min = 180.0f;
+    float field_large_size_max = 340.0f;
 
     // station / gate
     const char* model = nullptr;

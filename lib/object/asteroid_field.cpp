@@ -9,11 +9,6 @@
 
 namespace {
 
-constexpr int kRockCount = 96;
-constexpr int kLargeRockCount = 4;
-constexpr float kInnerRadius = 700.0f;
-constexpr float kOuterRadius = 4200.0f;
-
 const Color kAlbedos[] = {
     { 118, 116, 112, 255 },
     { 96, 94, 92, 255 },
@@ -213,16 +208,20 @@ const char* asteroid_rock::target_name() const {
 }
 
 asteroid_field::asteroid_field(mesh_renderer& renderer, unsigned int seed)
+    : asteroid_field(renderer, seed, asteroid_field_config {}) {}
+
+asteroid_field::asteroid_field(mesh_renderer& renderer, unsigned int seed,
+                               const asteroid_field_config& config)
     : renderer_(&renderer)
     , rock_(&cached_rock_mesh()) {
     unsigned int state = seed;
 
-    rocks_.reserve(kRockCount + kLargeRockCount);
-    for (int i = 0; i < kRockCount; i++) {
+    rocks_.reserve(config.rock_count + config.large_rock_count);
+    for (int i = 0; i < config.rock_count; i++) {
         const float angle = next_random(state) * 2.0f * PI;
-        const float radius = kInnerRadius
-            + next_random(state) * (kOuterRadius - kInnerRadius);
-        const float height = (next_random(state) - 0.5f) * 520.0f;
+        const float radius = config.inner_radius
+            + next_random(state) * (config.outer_radius - config.inner_radius);
+        const float height = (next_random(state) - 0.5f) * config.height_range;
 
         asteroid_rock r;
         r.position = {
@@ -231,7 +230,14 @@ asteroid_field::asteroid_field(mesh_renderer& renderer, unsigned int seed)
             sinf(angle) * radius
         };
 
-        const float base = 12.0f + next_random(state) * 46.0f;
+        const bool fragment = float(i % 100) < config.fragment_fraction * 100.0f;
+        const float base = fragment
+            ? config.fragment_size_min
+                + next_random(state)
+                    * (config.fragment_size_max - config.fragment_size_min)
+            : config.rock_size_min
+                + next_random(state)
+                    * (config.rock_size_max - config.rock_size_min);
         r.scale = {
             base * (0.8f + next_random(state) * 0.7f),
             base * (0.7f + next_random(state) * 0.6f),
@@ -244,22 +250,26 @@ asteroid_field::asteroid_field(mesh_renderer& renderer, unsigned int seed)
         rocks_.push_back(r);
     }
 
-    for (int i = 0; i < kLargeRockCount; i++) {
+    for (int i = 0; i < config.large_rock_count; i++) {
         const float angle = next_random(state) * 2.0f * PI;
-        const float radius = 1200.0f + next_random(state) * 2200.0f;
+        const float radius = config.large_radius_min
+            + next_random(state)
+                * (config.large_radius_max - config.large_radius_min);
 
         asteroid_rock r;
         r.position = {
             cosf(angle) * radius,
-            (next_random(state) - 0.5f) * 240.0f,
+            (next_random(state) - 0.5f) * config.large_height_range,
             sinf(angle) * radius
         };
-        const float base = 180.0f + next_random(state) * 160.0f;
+        const float base = config.large_size_min
+            + next_random(state)
+                * (config.large_size_max - config.large_size_min);
         r.scale = { base, base * 0.8f, base * 0.9f };
         r.yaw_deg = next_random(state) * 360.0f;
         r.pitch_deg = next_random(state) * 360.0f;
         r.albedo = kAlbedos[(i + 1) % (sizeof(kAlbedos) / sizeof(kAlbedos[0]))];
-        assign_ore(r, seed, kRockCount + i, base, true);
+        assign_ore(r, seed, config.rock_count + i, base, true);
         rocks_.push_back(r);
     }
 

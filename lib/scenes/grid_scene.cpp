@@ -84,7 +84,24 @@ void grid_scene::build(mesh_renderer& renderer) {
                 spec.model_length);
             break;
         case grid_object_kind::asteroid_field: {
-            auto& field = objects_.add<asteroid_field>(renderer, spec.seed);
+            asteroid_field_config config;
+            config.rock_count = spec.field_rock_count;
+            config.large_rock_count = spec.field_large_rock_count;
+            config.inner_radius = spec.field_inner_radius;
+            config.outer_radius = spec.field_outer_radius;
+            config.height_range = spec.field_height_range;
+            config.fragment_fraction = spec.field_fragment_fraction;
+            config.fragment_size_min = spec.field_fragment_size_min;
+            config.fragment_size_max = spec.field_fragment_size_max;
+            config.rock_size_min = spec.field_rock_size_min;
+            config.rock_size_max = spec.field_rock_size_max;
+            config.large_radius_min = spec.field_large_radius_min;
+            config.large_radius_max = spec.field_large_radius_max;
+            config.large_height_range = spec.field_large_height_range;
+            config.large_size_min = spec.field_large_size_min;
+            config.large_size_max = spec.field_large_size_max;
+            auto& field = objects_.add<asteroid_field>(
+                renderer, spec.seed, config);
             for (asteroid_rock* rock : field.mineable_rocks()) {
                 asteroids_.push_back(rock);
             }
