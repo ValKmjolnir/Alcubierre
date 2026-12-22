@@ -36,5 +36,6 @@ private:
     std::vector<ship*> engaged_;
     std::vector<station_object*> stations_;
     std::vector<asteroid_field*> fields_;
+    std::vector<ship*> site_ships_;
     site_state_store* site_states_ = nullptr;
 };

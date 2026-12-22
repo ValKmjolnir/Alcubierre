@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "ship/ship_class.hpp"
+
 struct cargo_entry {
     std::string item_id;
     int count = 0;
@@ -15,6 +17,8 @@ struct player_ship_state {
     std::string class_id;
     std::vector<std::string> weapons;
     std::vector<cargo_entry> cargo;
+    ship_runtime_state runtime;
+    bool has_runtime = false;
 };
 
 bool cargo_add(std::vector<cargo_entry>& items, const char* item_id,

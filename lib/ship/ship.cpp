@@ -811,6 +811,44 @@ void ship::repair_armor(float amount) {
                           class_->durability.armor);
 }
 
+ship_runtime_state ship::runtime_state() const {
+    ship_runtime_state state;
+    state.health = health_;
+    state.capacitor = capacitor_;
+    state.weapons.resize(mounts_.size());
+    for (size_t i = 0; i < mounts_.size(); i++) {
+        if (mounts_[i]) {
+            state.weapons[i] = mounts_[i]->runtime_state();
+        }
+    }
+    return state;
+}
+
+void ship::restore_runtime_state(const ship_runtime_state& state) {
+    health_.shield = Clamp(
+        state.health.shield, 0.0f, class_->durability.shield);
+    health_.armor = Clamp(
+        state.health.armor, 0.0f, class_->durability.armor);
+    health_.structure = Clamp(
+        state.health.structure, 0.0f, class_->durability.structure);
+    capacitor_ = Clamp(state.capacitor, 0.0f, class_->capacitor);
+    if (state.weapons.size() == mounts_.size()) {
+        for (size_t i = 0; i < mounts_.size(); i++) {
+            if (mounts_[i]) {
+                mounts_[i]->restore_runtime_state(state.weapons[i]);
+            }
+        }
+    }
+    if (destroyed()) {
+        death_.started = true;
+        death_.time = kDeathDebrisSeconds + 1.0f;
+        death_.position = position_;
+    } else {
+        death_.started = false;
+        death_.time = 0.0f;
+    }
+}
+
 bool ship::consume_capacitor(float amount) {
     if (amount <= 0.0f) {
         return true;

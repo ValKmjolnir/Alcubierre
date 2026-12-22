@@ -607,6 +607,15 @@ void game::toggle_photo_mode() {
     }
 }
 
+void game::sync_player_runtime() {
+    if (!player_ship_) {
+        return;
+    }
+    player_ship_state& state = fleet_.active();
+    state.runtime = player_ship_->runtime_state();
+    state.has_runtime = true;
+}
+
 void game::handle_input() {
     auto& config = game_config::singleton();
 
@@ -992,8 +1001,11 @@ void game::simulate(float dt) {
         respawn_delay_ += dt;
         if (respawn_delay_ >= kPlayerRespawnSeconds) {
             respawn_delay_ = -1.0f;
+            player_ship_state& state = fleet_.active();
+            state.has_runtime = false;
+            state.runtime = {};
             enter_scene(make_scene(
-                scene_id::fleet, fleet_.active(), &site_states_));
+                scene_id::fleet, state, &site_states_));
             return;
         }
     }
@@ -1058,6 +1070,7 @@ void game::simulate(float dt) {
 
     update_target_lock();
     active_scene_->update(dt);
+    sync_player_runtime();
 }
 
 void game::present(float dt) {
@@ -1183,6 +1196,10 @@ void game::handle_warp_jump() {
     const float orbit_yaw = camera_.yaw();
     const float orbit_pitch = camera_.pitch();
     const float arrival_yaw = player_ship_->yaw_deg();
+    const bool carried_player = player_ship_ != nullptr;
+    const ship_runtime_state carried_runtime =
+        carried_player ? player_ship_->runtime_state()
+                       : ship_runtime_state {};
 
     pending_scene_->set_preview_mode(false);
     pending_scene_->set_preview_scale(1.0f);
@@ -1194,6 +1211,10 @@ void game::handle_warp_jump() {
     pending_corridor_offset_ = {};
 
     if (player_ship_) {
+        if (carried_player) {
+            player_ship_->restore_runtime_state(carried_runtime);
+        }
+        sync_player_runtime();
         player_ship_->set_yaw_deg(arrival_yaw);
 
         camera_.set_target(player_ship_->position());
@@ -1529,6 +1550,7 @@ void game::enter_docked_scene() {
 }
 
 void game::switch_active_ship(int index) {
+    sync_player_runtime();
     if (!fleet_.set_active(index)) {
         return;
     }

@@ -4,10 +4,12 @@
 
 #include "object/asteroid_field.hpp"
 #include "scenes/scene_id.hpp"
+#include "ship/ship_class.hpp"
 
 // Mutable per-site state kept across leaving and re-entering a site.
 struct site_state {
     std::vector<asteroid_field_state> asteroid_fields;
+    std::vector<ship_runtime_state> ships;
 };
 
 class site_state_store {

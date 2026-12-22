@@ -52,6 +52,9 @@ public:
     void toggle_online();
     void toggle_overload();
 
+    weapon_runtime_state runtime_state() const;
+    void restore_runtime_state(const weapon_runtime_state& state);
+
 private:
     void update_transforms(const Matrix& ship_model, bool& in_arc);
     Vector3 fire_direction() const;

@@ -145,10 +145,16 @@ void grid_scene::build(mesh_renderer& renderer) {
     player.set_relation(ship_relation::friendly);
     if (has_player_state_) {
         player.apply_loadout(player_state_.weapons);
+        if (player_state_.has_runtime) {
+            player.restore_runtime_state(player_state_.runtime);
+        }
     } else {
         install_weapons(player, def_->player_weapons);
     }
 
+    const site_state* saved_site =
+        site_states_ ? site_states_->find(def_->id) : nullptr;
+    size_t ship_index = 0;
     for (const grid_ship_spec& spec : def_->ships) {
         ship* unit = nullptr;
         if (spec.warp_in) {
@@ -162,26 +168,34 @@ void grid_scene::build(mesh_renderer& renderer) {
         }
         unit->set_relation(spec.relation);
         install_weapons(*unit, spec.weapons);
-        if (spec.aim_at_player && spec.relation == ship_relation::hostile) {
+        if (saved_site && ship_index < saved_site->ships.size()) {
+            unit->restore_runtime_state(saved_site->ships[ship_index]);
+        }
+        if (spec.aim_at_player && spec.relation == ship_relation::hostile
+            && !unit->destroyed()) {
             unit->aim_at(player);
         }
 
         ships_.push_back(unit);
+        site_ships_.push_back(unit);
+        ship_index++;
         if (spec.relation == ship_relation::hostile) {
             hostiles_.push_back(unit);
         } else if (spec.relation == ship_relation::friendly) {
             friendlies_.push_back(unit);
         }
-        if (spec.auto_engage) {
+        if (spec.auto_engage && !unit->destroyed()) {
             engaged_.push_back(unit);
         }
     }
 
     for (ship* unit : engaged_) {
-        if (unit->current_target() == nullptr) {
-            if (ship* next = nearest_opponent(*unit)) {
-                unit->aim_at(*next);
-            }
+        if (!unit || unit->destroyed()
+            || unit->current_target() != nullptr) {
+            continue;
+        }
+        if (ship* next = nearest_opponent(*unit)) {
+            unit->aim_at(*next);
         }
     }
 }
@@ -264,11 +278,15 @@ void grid_scene::update(float dt) {
         }
     }
 
-    if (site_states_ && !fields_.empty()) {
+    if (site_states_) {
         site_state& state = site_states_->for_site(def_->id);
         state.asteroid_fields.resize(fields_.size());
         for (size_t i = 0; i < fields_.size(); i++) {
             state.asteroid_fields[i] = fields_[i]->export_state();
+        }
+        state.ships.resize(site_ships_.size());
+        for (size_t i = 0; i < site_ships_.size(); i++) {
+            state.ships[i] = site_ships_[i]->runtime_state();
         }
     }
 }

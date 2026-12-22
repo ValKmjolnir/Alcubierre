@@ -282,6 +282,30 @@ void weapon_mount::update_transforms(const Matrix& ship_model, bool& in_arc) {
     gun_transform_ = MatrixMultiply(gun_transform_, ship_model);
 }
 
+weapon_runtime_state weapon_mount::runtime_state() const {
+    weapon_runtime_state state;
+    state.cooldown = cooldown_;
+    state.beam_damage_timer = beam_damage_timer_;
+    state.cycle_progress = cycle_progress_;
+    state.heat = heat_;
+    state.integrity = integrity_;
+    state.online = online_;
+    state.overloaded = overloaded_;
+    state.cycling = cycling_;
+    return state;
+}
+
+void weapon_mount::restore_runtime_state(const weapon_runtime_state& state) {
+    cooldown_ = fmaxf(state.cooldown, 0.0f);
+    beam_damage_timer_ = fmaxf(state.beam_damage_timer, 0.0f);
+    cycle_progress_ = clampf(state.cycle_progress, 0.0f, 1.0f);
+    heat_ = clampf(state.heat, 0.0f, 1.0f);
+    integrity_ = clampf(state.integrity, 0.0f, 1.0f);
+    online_ = state.online;
+    overloaded_ = state.overloaded;
+    cycling_ = state.cycling;
+}
+
 void weapon_mount::sync_pose(const Matrix& ship_model) {
     bool in_arc = true;
     update_transforms(ship_model, in_arc);

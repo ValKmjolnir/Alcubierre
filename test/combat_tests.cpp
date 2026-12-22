@@ -314,6 +314,17 @@ void test_overload_burnout(const ship_class_def& cls,
     mount->toggle_online();
     check(!mount->online(),
           "hot mount cannot restart above the heat threshold");
+    const ship_runtime_state weapon_snapshot = owner.runtime_state();
+    ship restored_owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    check(restored_owner.install_weapon(0, *laser),
+          "service mount installs for the restore check");
+    restored_owner.restore_runtime_state(weapon_snapshot);
+    const weapon_mount* restored_mount = restored_owner.mount_at(0);
+    check(restored_mount != nullptr && !restored_mount->online()
+              && fabsf(restored_mount->heat() - mount->heat()) < 1e-3f
+              && fabsf(restored_mount->integrity() - mount->integrity())
+                  < 1e-3f,
+          "ship runtime state restores weapon heat and burnout");
     owner.clear_targets();
     run_steps(owner, 500);
     check(mount->heat() < 0.4f,
@@ -881,6 +892,23 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
     check(list.row_count() == 7,
           "depleted asteroids disappear from the target list");
     list.set_visible(false);
+
+    ship damaged(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    damaged.take_damage(123.0f);
+    damaged.consume_capacitor(50.0f);
+    ship restored_ship(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    restored_ship.restore_runtime_state(damaged.runtime_state());
+    check(restored_ship.health().shield == damaged.health().shield
+              && restored_ship.health().armor == damaged.health().armor
+              && restored_ship.health().structure == damaged.health().structure
+              && restored_ship.capacitor() == damaged.capacitor(),
+          "ship runtime state restores durability and capacitor");
+    ship dead_probe(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    dead_probe.take_damage(100000.0f);
+    ship restored_dead(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    restored_dead.restore_runtime_state(dead_probe.runtime_state());
+    check(restored_dead.destroyed(),
+          "ship runtime state keeps a destroyed ship destroyed");
 }
 
 void run_combat_tests() {

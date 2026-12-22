@@ -29,6 +29,23 @@ struct ship_durability {
     float structure;
 };
 
+struct weapon_runtime_state {
+    float cooldown = 0.0f;
+    float beam_damage_timer = 0.0f;
+    float cycle_progress = 0.0f;
+    float heat = 0.0f;
+    float integrity = 1.0f;
+    bool online = true;
+    bool overloaded = false;
+    bool cycling = false;
+};
+
+struct ship_runtime_state {
+    ship_durability health {};
+    float capacitor = 0.0f;
+    std::vector<weapon_runtime_state> weapons;
+};
+
 // Hull-local frame in world units: +Y up, -Z nose. Yaw is a half-angle around
 // forward; pitch is measured toward the hardpoint's up axis.
 struct hardpoint_def {

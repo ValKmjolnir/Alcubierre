@@ -183,6 +183,7 @@ private:
     bool docking_active() const { return dock_phase_ != dock_phase::none; }
     bool station_docked() const { return docked_ != docked_berth::none; }
 
+    void sync_player_runtime();
     void handle_input();
     void toggle_star_map();
     void toggle_photo_mode();

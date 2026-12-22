@@ -65,6 +65,9 @@ void station_interior_scene::build(mesh_renderer& renderer) {
         auto& unit = objects_.add<ship>(
             renderer, *ship_class, Vector3 { 0.0f, 0.0f, 0.0f }, 0.0f);
         unit.apply_loadout(player_state_.weapons);
+        if (player_state_.has_runtime) {
+            unit.restore_runtime_state(player_state_.runtime);
+        }
         Vector3 half_extents {};
         if (unit.hull_half_extents(half_extents)) {
             float scale = 1.0f;
