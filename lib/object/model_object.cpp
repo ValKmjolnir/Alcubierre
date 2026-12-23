@@ -35,6 +35,32 @@ Model* load_cached_model(const char* path) {
 // them into the range the hand-authored hulls sit in.
 constexpr float kAlbedoScale = 0.6f;
 
+bool ray_hits_triangle(const Vector3& a, const Vector3& b, const Vector3& v0,
+                       const Vector3& v1, const Vector3& v2) {
+    constexpr float kEpsilon = 1e-6f;
+    const Vector3 dir = Vector3Subtract(b, a);
+    const Vector3 edge1 = Vector3Subtract(v1, v0);
+    const Vector3 edge2 = Vector3Subtract(v2, v0);
+    const Vector3 p = Vector3CrossProduct(dir, edge2);
+    const float det = Vector3DotProduct(edge1, p);
+    if (fabsf(det) < kEpsilon) {
+        return false;
+    }
+    const float inv_det = 1.0f / det;
+    const Vector3 tvec = Vector3Subtract(a, v0);
+    const float u = Vector3DotProduct(tvec, p) * inv_det;
+    if (u < 0.0f || u > 1.0f) {
+        return false;
+    }
+    const Vector3 q = Vector3CrossProduct(tvec, edge1);
+    const float v = Vector3DotProduct(dir, q) * inv_det;
+    if (v < 0.0f || u + v > 1.0f) {
+        return false;
+    }
+    const float t = Vector3DotProduct(edge2, q) * inv_det;
+    return t >= 0.0f && t <= 1.0f;
+}
+
 bool ray_hits_bounds(const Vector3& a, const Vector3& b, const BoundingBox& box) {
     const float origin[3] = { a.x, a.y, a.z };
     const float dir[3] = { b.x - a.x, b.y - a.y, b.z - a.z };
@@ -174,6 +200,56 @@ bool model_object::blocks_line(const Vector3& from, const Vector3& to) const {
 
     const Matrix inv = MatrixInvert(world_);
     return ray_hits_bounds(Vector3Transform(from, inv), Vector3Transform(to, inv), bounds_);
+}
+
+bool model_object::hits_mesh(const Vector3& from, const Vector3& to) const {
+    if (!loaded_ || !model_) {
+        return false;
+    }
+
+    const Matrix inv = MatrixInvert(MatrixMultiply(model_->transform, world_));
+    const Vector3 a = Vector3Transform(from, inv);
+    const Vector3 b = Vector3Transform(to, inv);
+    if (!ray_hits_bounds(a, b, bounds_)) {
+        return false;
+    }
+
+    for (int m = 0; m < model_->meshCount; m++) {
+        const Mesh& mesh = model_->meshes[m];
+        if (!mesh.vertices || mesh.vertexCount < 3 || mesh.triangleCount <= 0) {
+            continue;
+        }
+        for (int tri = 0; tri < mesh.triangleCount; tri++) {
+            int i0 = tri * 3;
+            int i1 = i0 + 1;
+            int i2 = i0 + 2;
+            if (mesh.indices) {
+                i0 = mesh.indices[i0];
+                i1 = mesh.indices[i1];
+                i2 = mesh.indices[i2];
+            }
+            if (i0 >= mesh.vertexCount || i1 >= mesh.vertexCount
+                || i2 >= mesh.vertexCount) {
+                continue;
+            }
+            const Vector3 v0 {
+                mesh.vertices[i0 * 3], mesh.vertices[i0 * 3 + 1],
+                mesh.vertices[i0 * 3 + 2]
+            };
+            const Vector3 v1 {
+                mesh.vertices[i1 * 3], mesh.vertices[i1 * 3 + 1],
+                mesh.vertices[i1 * 3 + 2]
+            };
+            const Vector3 v2 {
+                mesh.vertices[i2 * 3], mesh.vertices[i2 * 3 + 1],
+                mesh.vertices[i2 * 3 + 2]
+            };
+            if (ray_hits_triangle(a, b, v0, v1, v2)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool model_object::hull_half_extents(Vector3& half_extents) const {

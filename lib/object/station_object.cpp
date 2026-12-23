@@ -138,6 +138,13 @@ void station_object::draw(const camera_3d& camera, int window_height) const {
     }
 }
 
+bool station_object::hits_mesh(const Vector3& from, const Vector3& to) const {
+    if (model_ && model_->loaded()) {
+        return model_->hits_mesh(from, to);
+    }
+    return blocks_line(from, to);
+}
+
 bool station_object::blocks_line(const Vector3& from, const Vector3& to) const {
     if (model_ && model_->loaded()) {
         return model_->blocks_line(from, to);

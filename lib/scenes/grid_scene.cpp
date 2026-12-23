@@ -204,7 +204,7 @@ bool grid_scene::hits_station(const Ray& ray) const {
     const Vector3 end = Vector3Add(
         ray.position, Vector3Scale(ray.direction, 20000.0f));
     for (const station_object* station : stations_) {
-        if (station && station->blocks_line(ray.position, end)) {
+        if (station && station->hits_mesh(ray.position, end)) {
             return true;
         }
     }

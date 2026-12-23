@@ -9,6 +9,7 @@
 #include "combat/weapon_def.hpp"
 #include "combat/weapon_mount.hpp"
 #include "object/asteroid_field.hpp"
+#include "object/model_object.hpp"
 #include "rendering/mesh_renderer.hpp"
 #include "ship/ore_def.hpp"
 #include "ship/ship.hpp"
@@ -745,6 +746,28 @@ void test_combat_feed(const ship_class_def& cls, null_renderer& renderer) {
 
 }
 
+void test_model_mesh_picking(null_renderer& renderer) {
+    model_object station(
+        renderer, "assets/models/station.glb", 1956.0f,
+        { 0.0f, 0.0f, 0.0f }, 0.0f);
+    check(station.loaded(), "station model loads for mesh picking checks");
+    if (!station.loaded()) {
+        return;
+    }
+
+    const Vector3 miss_from { -191.3055f, 303.4337f, 198.8593f };
+    const Vector3 miss_to { 997.2592f, -305.0821f, -335.6453f };
+    check(station.blocks_line(miss_from, miss_to),
+          "station bounding box accepts a segment through its empty space");
+    check(!station.hits_mesh(miss_from, miss_to),
+          "station mesh picking ignores empty space inside its bounds");
+
+    const Vector3 hit_from { -455.7215f, 304.5663f, -318.8291f };
+    const Vector3 hit_to { -608.4459f, -248.7973f, -93.3436f };
+    check(station.hits_mesh(hit_from, hit_to),
+          "station mesh picking still hits the actual hull");
+}
+
 void test_mining_lasers_and_asteroids(const ship_class_def& cls,
                                       null_renderer& renderer) {
     const weapon_size sizes[] = {
@@ -932,4 +955,5 @@ void run_combat_tests() {
     test_self_destruction_cleanup(*cls, renderer);
     test_turret_arc_and_online_gating(*cls, renderer);
     test_mining_lasers_and_asteroids(*cls, renderer);
+    test_model_mesh_picking(renderer);
 }
