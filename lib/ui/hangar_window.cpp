@@ -8,6 +8,7 @@
 #include "combat/weapon_def.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/ship_class.hpp"
+#include "ship/station_storage.hpp"
 #include "ui/ship_glyph.hpp"
 #include "ui/ui_metrics.hpp"
 
@@ -102,6 +103,8 @@ std::string equipped_weapon_id(const player_ship_state& state, int slot) {
 void hangar_window::open(const Rectangle& avoid) {
     visible_ = true;
     fitting_ = false;
+    dragging_ = false;
+    selected_ = 0;
     selected_slot_ = 0;
     pressed_kind_ = press_kind::none;
     pressed_index_ = -1;
@@ -111,6 +114,7 @@ void hangar_window::open(const Rectangle& avoid) {
 void hangar_window::close() {
     visible_ = false;
     fitting_ = false;
+    dragging_ = false;
     pressed_kind_ = press_kind::none;
     pressed_index_ = -1;
     rect_ = {};
@@ -121,14 +125,6 @@ bool hangar_window::captures_pointer() const {
         return false;
     }
     return CheckCollisionPointRec(GetMousePosition(), rect_);
-}
-
-bool hangar_window::on_escape() {
-    if (!visible_) {
-        return false;
-    }
-    close();
-    return true;
 }
 
 hangar_window::layout hangar_window::compute_layout(const Rectangle& avoid) const {
@@ -145,26 +141,47 @@ hangar_window::layout hangar_window::compute_layout(const Rectangle& avoid) cons
         float(ui_scaled(int(kPanelHeight), s)), screen_height - 2.0f * margin),
         float(ui_scaled(160, s)));
 
+    return layout_for({
+        margin, (screen_height - height) * 0.5f, width, height
+    });
+}
+
+hangar_window::layout hangar_window::layout_for(
+    const Rectangle& panel) const {
+    const float s = ui_metrics_current().hud_scale;
     layout l;
-    l.panel = { margin, (screen_height - height) * 0.5f, width, height };
+    l.panel = panel;
     l.header_height = ui_scaled(int(kHeaderHeight), s);
     l.column_header_height = ui_scaled(int(kColumnHeaderHeight), s);
     l.row_height = ui_scaled(int(kRowHeight), s, 10);
 
+    const float close_size = float(ui_scaled(20, s, 10));
+    const float close_margin = float(ui_scaled(8, s, 4));
+    l.close = {
+        l.panel.x + l.panel.width - close_margin - close_size,
+        l.panel.y + close_margin,
+        close_size,
+        close_size
+    };
+
     const int padding = ui_scaled(int(kPadding), s);
     const int button_height = ui_scaled(int(kButtonHeight), s);
-    l.button = {
-        l.panel.x + padding,
-        l.panel.y + l.panel.height - padding - button_height,
-        l.panel.width - 2.0f * padding,
-        float(button_height)
-    };
+    if (fitting_) {
+        l.button = {
+            l.panel.x + padding,
+            l.panel.y + l.panel.height - padding - button_height,
+            l.panel.width - 2.0f * padding,
+            float(button_height)
+        };
+    }
 
     const int content_x = int(l.panel.x) + padding;
     const int content_width = int(l.panel.width) - 2 * padding;
     l.rows_top = int(l.panel.y) + l.header_height + ui_scaled(8, s)
         + (fitting_ ? l.column_header_height : 0);
-    const int rows_bottom = int(l.button.y) - ui_scaled(10, s);
+    const int rows_bottom = fitting_
+        ? int(l.button.y) - ui_scaled(10, s)
+        : int(l.panel.y + l.panel.height) - padding;
     l.rows_visible = std::max(
         (rows_bottom - l.rows_top) / l.row_height, 0);
     const float rows_height = float(l.rows_visible * l.row_height);
@@ -206,14 +223,29 @@ int hangar_window::row_at(const Rectangle& area, const layout& l,
 }
 
 hangar_window_result hangar_window::update(const player_fleet& fleet,
+                                           const station_storage& storage,
+                                           scene_id station,
                                            const Rectangle& avoid) {
     hangar_window_result result;
     if (!visible_) {
         return result;
     }
 
-    const layout l = compute_layout(avoid);
-    rect_ = l.panel;
+    const layout initial = compute_layout(avoid);
+    const int screen_width = GetScreenWidth();
+    const int screen_height = GetScreenHeight();
+    if (int(rect_.width) != int(initial.panel.width)
+        || int(rect_.height) != int(initial.panel.height)) {
+        rect_ = initial.panel;
+        dragging_ = false;
+    }
+    rect_.x = std::clamp(
+        rect_.x, 0.0f,
+        float(std::max(screen_width - int(rect_.width), 0)));
+    rect_.y = std::clamp(
+        rect_.y, 0.0f,
+        float(std::max(screen_height - int(rect_.height), 0)));
+    layout l = layout_for(rect_);
     const Vector2 mouse = GetMousePosition();
     const player_ship_state& state = fleet.active();
     const ship_class_def* cls = find_ship_class(state.class_id.c_str());
@@ -236,7 +268,17 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
         pressed_kind_ = press_kind::none;
         pressed_index_ = -1;
-        if (CheckCollisionPointRec(mouse, l.button)) {
+        if (CheckCollisionPointRec(mouse, l.close)) {
+            pressed_kind_ = press_kind::close;
+        } else if (CheckCollisionPointRec(mouse, {
+                l.panel.x, l.panel.y, l.panel.width,
+                float(l.header_height) })) {
+            dragging_ = true;
+            drag_offset_ = {
+                mouse.x - rect_.x,
+                mouse.y - rect_.y
+            };
+        } else if (fitting_ && CheckCollisionPointRec(mouse, l.button)) {
             pressed_kind_ = press_kind::button;
         } else if (!fitting_) {
             const int row = row_at(l.slots_area, l, mouse, ship_rows);
@@ -257,6 +299,22 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
         }
     }
 
+    if (dragging_) {
+        if (!IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
+            dragging_ = false;
+            pressed_kind_ = press_kind::none;
+            pressed_index_ = -1;
+            return result;
+        }
+        rect_.x = std::clamp(
+            mouse.x - drag_offset_.x, 0.0f,
+            float(std::max(screen_width - int(rect_.width), 0)));
+        rect_.y = std::clamp(
+            mouse.y - drag_offset_.y, 0.0f,
+            float(std::max(screen_height - int(rect_.height), 0)));
+        l = layout_for(rect_);
+    }
+
     if (!IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
         return result;
     }
@@ -266,14 +324,16 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
     pressed_kind_ = press_kind::none;
     pressed_index_ = -1;
 
-    if (pressed_kind == press_kind::button
+    if (pressed_kind == press_kind::close
+        && CheckCollisionPointRec(mouse, l.close)) {
+        close();
+        return result;
+    }
+
+    if (pressed_kind == press_kind::button && fitting_
         && CheckCollisionPointRec(mouse, l.button)) {
-        if (fitting_) {
-            fitting_ = false;
-            selected_slot_ = 0;
-        } else {
-            close();
-        }
+        fitting_ = false;
+        selected_slot_ = 0;
         return result;
     }
 
@@ -301,21 +361,31 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
         if (pressed_index == 0) {
             result.action = hangar_window_action::clear_slot;
         } else {
-            result.action = hangar_window_action::fit_weapon;
-            result.weapon_id = candidates[pressed_index - 1]->id;
+            const weapon_def* candidate = candidates[pressed_index - 1];
+            const std::string current_id =
+                equipped_weapon_id(state, selected_slot_);
+            const bool owned =
+                storage.cargo_count(station, candidate->id) > 0;
+            if (owned || current_id == candidate->id) {
+                result.action = hangar_window_action::fit_weapon;
+                result.weapon_id = candidate->id;
+            }
         }
     }
     return result;
 }
 
 void hangar_window::draw(const player_fleet& fleet,
+                         const station_storage& storage,
+                         scene_id station,
                          const Rectangle& avoid) const {
     if (!visible_) {
         return;
     }
 
     const float s = ui_metrics_current().hud_scale;
-    const layout l = compute_layout(avoid);
+    (void)avoid;
+    const layout l = layout_for(rect_);
     const int padding = ui_scaled(int(kPadding), s);
     const int title_font = ui_scaled(18, s, 12);
     const int subtitle_font = ui_scaled(10, s, 8);
@@ -363,6 +433,16 @@ void hangar_window::draw(const player_fleet& fleet,
              subtitle_font, kAccentMuted);
 
     const Vector2 mouse = GetMousePosition();
+    if (CheckCollisionPointRec(mouse, l.close)) {
+        DrawRectangleRec(l.close, Color { 0, 221, 255, 50 });
+    }
+    const bool close_hot = CheckCollisionPointRec(mouse, l.close);
+    const Color close_color = close_hot ? WHITE : kText;
+    const float cx = l.close.x + l.close.width * 0.5f;
+    const float cy = l.close.y + l.close.height * 0.5f;
+    const float r = l.close.width * 0.28f;
+    DrawLineEx({ cx - r, cy - r }, { cx + r, cy + r }, 1.5f, close_color);
+    DrawLineEx({ cx - r, cy + r }, { cx + r, cy - r }, 1.5f, close_color);
     if (!fitting_) {
         const int rows = std::min(fleet.size(), l.rows_visible);
         for (int i = 0; i < rows; i++) {
@@ -509,17 +589,37 @@ void hangar_window::draw(const player_fleet& fleet,
                                  kRowStripe);
             }
 
+            const int owned = weapon_id
+                ? storage.cargo_count(station, weapon_id)
+                : 0;
+            const bool available = i == 0 || equipped || owned > 0;
             DrawText(weapon_name, int(l.weapons_area.x) + ui_scaled(8, s),
                      row_y + (l.row_height - row_font) / 2,
                      row_font,
-                     equipped ? WHITE : (i == 0 ? kAccentMuted : kText));
+                     equipped ? WHITE
+                              : (i == 0 ? kAccentMuted
+                                        : (available ? kText : kMuted)));
+            if (weapon_id) {
+                char owned_text[16];
+                snprintf(owned_text, sizeof(owned_text), "x%d", owned);
+                const int owned_width = MeasureText(owned_text, small_font);
+                DrawText(owned_text,
+                         int(l.weapons_area.x + l.weapons_area.width)
+                             - ui_scaled(8, s) - owned_width,
+                         row_y + (l.row_height - small_font) / 2,
+                         small_font,
+                         owned > 0 ? kAccentMuted : kMuted);
+            }
         }
     }
 
+    if (!fitting_) {
+        return;
+    }
     const bool hovered = CheckCollisionPointRec(mouse, l.button);
     DrawRectangleRec(l.button, hovered ? kButtonHover : kButton);
     DrawRectangleLinesEx(l.button, 1.0f, hovered ? kAccent : kBorder);
-    const char* label = fitting_ ? "BACK" : "CLOSE";
+    const char* label = "BACK";
     const int button_font = ui_scaled(14, s, 10);
     const int label_width = MeasureText(label, button_font);
     DrawText(label,

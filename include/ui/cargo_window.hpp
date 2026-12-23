@@ -9,6 +9,12 @@
 
 struct cargo_entry;
 
+struct cargo_window_result {
+    bool transferred = false;
+    const char* item_id = nullptr;
+    int count = 0;
+};
+
 enum class cargo_side {
     center,
     left,
@@ -24,9 +30,10 @@ public:
 
     bool visible() const override { return visible_; }
     bool captures_pointer() const override;
-    bool blocks_settings_input() const override { return visible_; }
+    bool blocks_settings_input() const override { return false; }
 
-    void update(const std::vector<cargo_entry>& items);
+    cargo_window_result update(const std::vector<cargo_entry>& items,
+                               bool allow_transfer = false);
     void draw(const std::vector<cargo_entry>& items) const;
 
     Rectangle bounds() const { return rect_; }
@@ -64,4 +71,6 @@ private:
     int item_count_ = 0;
     int visible_rows_ = 0;
     int scroll_ = 0;
+    bool transfer_enabled_ = false;
+    int pressed_row_ = -1;
 };

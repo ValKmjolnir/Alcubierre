@@ -86,13 +86,23 @@ Rectangle station_panel::button_bounds(const Rectangle& panel, int index) const 
     const float padding = ui_scaled(int(kPadding), s);
     const float button_height = ui_scaled(int(kButtonHeight), s);
     const float gap = ui_scaled(int(kButtonGap), s);
-    // Index 2 (UNDOCK) sits at the bottom; STORAGE and HANGAR stack above it.
     const float bottom = panel.y + panel.height - padding - button_height;
-    const float y = bottom - float(2 - index) * (button_height + gap);
+    if (index == 3) {
+        return {
+            panel.x + padding,
+            bottom,
+            panel.width - 2.0f * padding,
+            button_height
+        };
+    }
+    const float row_gap = ui_scaled(6, s, 3);
+    const float row_width =
+        (panel.width - 2.0f * padding - row_gap * 2.0f) / 3.0f;
+    const float y = bottom - row_gap - button_height;
     return {
-        panel.x + padding,
+        panel.x + padding + float(index) * (row_width + row_gap),
         y,
-        panel.width - 2.0f * padding,
+        row_width,
         button_height
     };
 }
@@ -114,19 +124,14 @@ station_panel_action station_panel::update() {
 
     const Vector2 mouse = GetMousePosition();
     const Rectangle panel = panel_bounds();
-    const Rectangle storage = button_bounds(panel, 0);
-    const Rectangle hangar = button_bounds(panel, 1);
-    const Rectangle undock = button_bounds(panel, 2);
 
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        if (CheckCollisionPointRec(mouse, storage)) {
-            pressed_ = 0;
-        } else if (CheckCollisionPointRec(mouse, hangar)) {
-            pressed_ = 1;
-        } else if (CheckCollisionPointRec(mouse, undock)) {
-            pressed_ = 2;
-        } else {
-            pressed_ = -1;
+        pressed_ = -1;
+        for (int i = 0; i < 4; i++) {
+            if (CheckCollisionPointRec(mouse, button_bounds(panel, i))) {
+                pressed_ = i;
+                break;
+            }
         }
     }
 
@@ -136,19 +141,21 @@ station_panel_action station_panel::update() {
 
     const int pressed = pressed_;
     pressed_ = -1;
-    if (pressed == 0 && CheckCollisionPointRec(mouse, storage)) {
-        return station_panel_action::storage;
+    if (pressed < 0 || !CheckCollisionPointRec(
+            mouse, button_bounds(panel, pressed))) {
+        return station_panel_action::none;
     }
-    if (pressed == 1 && CheckCollisionPointRec(mouse, hangar)) {
-        return station_panel_action::hangar;
+    switch (pressed) {
+    case 0: return station_panel_action::storage;
+    case 1: return station_panel_action::hangar;
+    case 2: return station_panel_action::market;
+    case 3: return station_panel_action::undock;
+    default: return station_panel_action::none;
     }
-    if (pressed == 2 && CheckCollisionPointRec(mouse, undock)) {
-        return station_panel_action::undock;
-    }
-    return station_panel_action::none;
 }
 
-void station_panel::draw(const char* region, const char* system) const {
+void station_panel::draw(const char* region, const char* system,
+                         int aurels) const {
     if (!visible_) {
         return;
     }
@@ -212,14 +219,19 @@ void station_panel::draw(const char* region, const char* system) const {
     draw_row(panel, top, "SHIP",
              ship_name_.empty() ? "UNKNOWN" : ship_name_.c_str(),
              padding, row_label_font, row_value_font);
+    top += row_height;
+    char aurels_text[32];
+    snprintf(aurels_text, sizeof(aurels_text), "%d", aurels);
+    draw_row(panel, top, "AURELS", aurels_text,
+             padding, row_label_font, row_value_font);
 
     const Rectangle storage = button_bounds(panel, 0);
     const int button_divider_y = int(storage.y) - ui_scaled(12, s);
     DrawRectangle(divider_x, button_divider_y, divider_width, 1, kDivider);
 
-    const char* labels[] = { "STORAGE", "HANGAR", "UNDOCK" };
+    const char* labels[] = { "STORAGE", "HANGAR", "MARKET", "UNDOCK" };
     const int label_size = ui_scaled(16, s, 11);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         const Rectangle button = button_bounds(panel, i);
         const bool hovered =
             CheckCollisionPointRec(GetMousePosition(), button);

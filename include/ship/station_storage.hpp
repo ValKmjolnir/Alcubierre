@@ -13,6 +13,10 @@ public:
     bool remove_cargo(scene_id station, const char* item_id, int count);
     int cargo_count(scene_id station, const char* item_id) const;
     const std::vector<cargo_entry>& cargo(scene_id station) const;
+    bool transfer_from_ship(scene_id station, player_ship_state& ship,
+                            const char* item_id, int count);
+    bool transfer_to_ship(scene_id station, player_ship_state& ship,
+                          const char* item_id, int count);
 
 private:
     struct bin {

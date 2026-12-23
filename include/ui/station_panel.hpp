@@ -10,6 +10,7 @@ enum class station_panel_action {
     none,
     storage,
     hangar,
+    market,
     undock
 };
 
@@ -24,7 +25,7 @@ public:
 
     Rectangle bounds() const { return panel_bounds(); }
     station_panel_action update();
-    void draw(const char* region, const char* system) const;
+    void draw(const char* region, const char* system, int aurels) const;
 
 private:
     Rectangle panel_bounds() const;

@@ -1,7 +1,7 @@
 #include "ship/player_fleet.hpp"
 
 #include "combat/weapon_def.hpp"
-#include "ship/ore_def.hpp"
+#include "economy/economy.hpp"
 #include "ship/ship_class.hpp"
 
 namespace {
@@ -68,7 +68,7 @@ bool cargo_add(std::vector<cargo_entry>& items, const char* item_id,
     if (!item_id || count <= 0) {
         return false;
     }
-    if (!find_weapon(item_id) && !find_ore(item_id)) {
+    if (!find_item(item_id)) {
         return false;
     }
     for (cargo_entry& entry : items) {

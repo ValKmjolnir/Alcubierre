@@ -3,8 +3,10 @@
 #include <raylib.h>
 
 #include "ui/modal_stack.hpp"
+#include "scenes/scene_id.hpp"
 
 class player_fleet;
+class station_storage;
 
 enum class hangar_window_action {
     none,
@@ -30,17 +32,21 @@ public:
 
     bool visible() const override { return visible_; }
     bool captures_pointer() const override;
-    bool blocks_settings_input() const override { return visible_; }
-    bool on_escape() override;
+    bool blocks_settings_input() const override { return false; }
 
     hangar_window_result update(const player_fleet& fleet,
+                                const station_storage& storage,
+                                scene_id station,
                                 const Rectangle& avoid);
     void draw(const player_fleet& fleet,
+              const station_storage& storage,
+              scene_id station,
               const Rectangle& avoid) const;
 
 private:
     enum class press_kind {
         none,
+        close,
         button,
         ship_row,
         slot_row,
@@ -49,6 +55,7 @@ private:
 
     struct layout {
         Rectangle panel {};
+        Rectangle close {};
         Rectangle button {};
         Rectangle slots_area {};
         Rectangle weapons_area {};
@@ -60,11 +67,14 @@ private:
     };
 
     layout compute_layout(const Rectangle& avoid) const;
+    layout layout_for(const Rectangle& panel) const;
     int row_at(const Rectangle& area, const layout& l,
                Vector2 mouse, int row_count) const;
 
     bool visible_ = false;
     bool fitting_ = false;
+    bool dragging_ = false;
+    Vector2 drag_offset_ {};
     int selected_ = 0;
     int selected_slot_ = 0;
     press_kind pressed_kind_ = press_kind::none;

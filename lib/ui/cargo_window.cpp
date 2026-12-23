@@ -3,8 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 
-#include "combat/weapon_def.hpp"
-#include "ship/ore_def.hpp"
+#include "economy/economy.hpp"
 #include "ship/player_fleet.hpp"
 #include "ui/ui_metrics.hpp"
 
@@ -19,6 +18,7 @@ constexpr int kColumnHeaderHeight = 18;
 constexpr int kRowHeight = 22;
 constexpr int kQtyColumn = 48;
 constexpr int kSizeColumn = 74;
+constexpr int kFooterHeight = 18;
 
 const Color kBackground { 10, 14, 20, 230 };
 const Color kHeaderFill { 0, 221, 255, 28 };
@@ -28,18 +28,9 @@ const Color kText { 200, 212, 226, 255 };
 const Color kTextBright { 236, 245, 255, 255 };
 const Color kMuted { 128, 140, 154, 255 };
 const Color kStripe { 20, 30, 42, 90 };
+const Color kRowHover { 0, 221, 255, 26 };
 const Color kTrack { 26, 32, 42, 210 };
 const Color kThumb { 0, 221, 255, 140 };
-
-const char* weapon_size_label(weapon_size size) {
-    switch (size) {
-    case weapon_size::small: return "SMALL";
-    case weapon_size::medium: return "MEDIUM";
-    case weapon_size::large: return "LARGE";
-    case weapon_size::capital: return "CAPITAL";
-    }
-    return "SMALL";
-}
 
 void draw_right(const char* text, int right_x, int y, int font_size, Color color) {
     DrawText(text, right_x - MeasureText(text, font_size), y, font_size, color);
@@ -70,6 +61,8 @@ void cargo_window::open(const char* title, const char* subtitle,
     scroll_ = 0;
     item_count_ = 0;
     visible_rows_ = 0;
+    transfer_enabled_ = false;
+    pressed_row_ = -1;
     rect_ = {};
 }
 
@@ -87,6 +80,8 @@ void cargo_window::close() {
     scroll_ = 0;
     item_count_ = 0;
     visible_rows_ = 0;
+    transfer_enabled_ = false;
+    pressed_row_ = -1;
     rect_ = {};
 }
 
@@ -121,7 +116,8 @@ cargo_window::layout cargo_window::layout_for(
     l.row_height = ui_scaled(kRowHeight, s, 12);
     l.rows_top = int(l.panel.y) + l.header_height + l.column_header_height
         + ui_scaled(4, s);
-    l.rows_bottom = int(l.panel.y + l.panel.height) - l.padding;
+    l.rows_bottom = int(l.panel.y + l.panel.height) - l.padding
+        - (transfer_enabled_ ? ui_scaled(kFooterHeight, s, 12) : 0);
     l.rows_visible = std::max(
         (l.rows_bottom - l.rows_top) / l.row_height, 0);
     l.content_right = int(l.panel.x + l.panel.width) - l.padding;
@@ -131,9 +127,15 @@ cargo_window::layout cargo_window::layout_for(
     return l;
 }
 
-void cargo_window::update(const std::vector<cargo_entry>& items) {
+cargo_window_result cargo_window::update(
+    const std::vector<cargo_entry>& items, bool allow_transfer) {
+    cargo_window_result result;
     if (!visible_) {
-        return;
+        return result;
+    }
+    transfer_enabled_ = allow_transfer;
+    if (!transfer_enabled_) {
+        pressed_row_ = -1;
     }
 
     int width = 0;
@@ -177,7 +179,7 @@ void cargo_window::update(const std::vector<cargo_entry>& items) {
             pressing_close_ = false;
             if (over_close) {
                 close();
-                return;
+                return result;
             }
         }
         dragging_ = false;
@@ -218,6 +220,34 @@ void cargo_window::update(const std::vector<cargo_entry>& items) {
         }
     }
     scroll_ = std::clamp(scroll_, 0, max_scroll);
+
+    int hover_row = -1;
+    if (transfer_enabled_
+        && CheckCollisionPointRec(mouse, {
+               l.panel.x + 1.0f, float(l.rows_top),
+               l.panel.width - 2.0f,
+               float(l.rows_bottom - l.rows_top) })) {
+        const int visible = int(mouse.y - float(l.rows_top)) / l.row_height;
+        if (visible >= 0 && visible < l.rows_visible) {
+            const int index = scroll_ + visible;
+            if (index < item_count_) {
+                hover_row = index;
+            }
+        }
+    }
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        pressed_row_ = hover_row;
+    }
+    if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
+        if (pressed_row_ >= 0 && pressed_row_ == hover_row) {
+            const cargo_entry& entry = items[pressed_row_];
+            result.transferred = true;
+            result.item_id = entry.item_id.c_str();
+            result.count = entry.count;
+        }
+        pressed_row_ = -1;
+    }
+    return result;
 }
 
 void cargo_window::draw(const std::vector<cargo_entry>& items) const {
@@ -299,16 +329,20 @@ void cargo_window::draw(const std::vector<cargo_entry>& items) const {
             break;
         }
         const cargo_entry& entry = items[index];
-        const weapon_def* weapon = find_weapon(entry.item_id.c_str());
-        const ore_def* ore = find_ore(entry.item_id.c_str());
-        const char* name = weapon ? weapon->name
-            : (ore ? ore->name : entry.item_id.c_str());
-        const char* type = weapon ? weapon_size_label(weapon->size)
-            : (ore ? "ORE" : "--");
+        const item_def* item = find_item(entry.item_id.c_str());
+        const char* name = item ? item->name : entry.item_id.c_str();
+        const char* type = item ? item_kind_label(item->kind) : "--";
 
         const int row_y = l.rows_top + visible * l.row_height;
         if ((index % 2) == 1) {
             DrawRectangle(x + 1, row_y, panel_width - 2, l.row_height, kStripe);
+        }
+        if (transfer_enabled_ && CheckCollisionPointRec(
+                GetMousePosition(),
+                { l.panel.x + 1.0f, float(row_y),
+                  l.panel.width - 2.0f, float(l.row_height) })) {
+            DrawRectangle(x + 1, row_y, panel_width - 2, l.row_height,
+                          kRowHover);
         }
         const int text_y = row_y + (l.row_height - row_font) / 2;
         DrawText(name, l.item_left, text_y, row_font, kTextBright);
@@ -333,5 +367,13 @@ void cargo_window::draw(const std::vector<cargo_entry>& items) const {
             + (track_height - thumb_height) * scroll_ / max_scroll;
         DrawRectangle(track_x, thumb_y, ui_scaled(2, s, 1),
                       thumb_height, kThumb);
+    }
+
+    if (transfer_enabled_) {
+        const int hint_font = ui_scaled(10, s, 8);
+        const char* hint = "CLICK ITEM TO TRANSFER";
+        DrawText(hint, x + l.padding,
+                 int(l.panel.y + l.panel.height) - l.padding - hint_font,
+                 hint_font, kMuted);
     }
 }

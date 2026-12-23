@@ -13,6 +13,8 @@
 #include "combat/combat_feed.hpp"
 #include "combat/targetable.hpp"
 #include "combat/warp_timing.hpp"
+#include "combat/weapon_def.hpp"
+#include "economy/economy.hpp"
 #include "object/asteroid_field.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
@@ -213,6 +215,12 @@ game::game()
 
     tunnel_.load();
 
+    const weapon_def* weapons = weapon_catalog();
+    const int weapon_count = weapon_catalog_size();
+    for (int i = 0; i < weapon_count; i++) {
+        station_storage_.add_cargo(scene_id::station, weapons[i].id, 10);
+    }
+
     setup_scene();
     setup_ui();
     setup_post_processing();
@@ -286,6 +294,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     map_.close();
     ship_hold_.close();
     station_storage_window_.close();
+    market_.close();
 
     const bool station_interior =
         active_scene_->id() == scene_id::station_interior;
@@ -498,7 +507,6 @@ void game::build_settings_menu() {
 }
 
 void game::open_settings(settings_context context) {
-    hangar_.close();
     if (settings_context_ != context) {
         settings_context_ = context;
         build_settings_menu();
@@ -515,6 +523,7 @@ void game::return_to_title() {
     station_menu_.close();
     station_panel_.set_visible(false);
     hangar_.close();
+    market_.close();
     ship_hold_.close();
     station_storage_window_.close();
     side_bar_.cancel_input();
@@ -537,6 +546,7 @@ void game::setup_ui() {
     modals_.add(menu_);
     modals_.add(station_panel_);
     modals_.add(hangar_);
+    modals_.add(market_);
     modals_.add(ship_hold_);
     modals_.add(station_storage_window_);
     modals_.add(debug_window_);
@@ -602,8 +612,10 @@ void game::toggle_star_map() {
     anchor_menu_.close();
     close_ship_menu();
     station_menu_.close();
+    hangar_.close();
     ship_hold_.close();
     station_storage_window_.close();
+    market_.close();
     pick_armed_ = false;
     side_bar_.cancel_input();
 }
@@ -876,7 +888,8 @@ void game::handle_input() {
         }
 
         if (station_panel_.visible() && !docking_active()
-            && !hangar_.visible() && !station_storage_window_.visible()) {
+            && !hangar_.visible() && !market_.visible()
+            && !station_storage_window_.visible()) {
             const station_panel_action panel_action = station_panel_.update();
             if (panel_action == station_panel_action::storage) {
                 const std::string subtitle =
@@ -890,15 +903,18 @@ void game::handle_input() {
                     ship_hold_.set_side(cargo_side::left);
                 }
             } else if (panel_action == station_panel_action::hangar) {
-                ship_hold_.close();
                 hangar_.open(station_panel_.bounds());
+            } else if (panel_action == station_panel_action::market) {
+                market_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::undock) {
                 start_undocking();
             }
         }
-        if (hangar_.visible() && !docking_active()) {
+        if (!photo_mode_ && !menu_.get_show_menu()
+            && hangar_.visible() && !docking_active()) {
             const hangar_window_result hangar_action =
-                hangar_.update(fleet_, station_panel_.bounds());
+                hangar_.update(fleet_, station_storage_, dock_origin_scene_,
+                               station_panel_.bounds());
             if (hangar_action.action == hangar_window_action::select_ship) {
                 switch_active_ship(hangar_action.ship_index);
             } else if (hangar_action.action == hangar_window_action::fit_weapon) {
@@ -907,13 +923,56 @@ void game::handle_input() {
                 clear_slot(hangar_action.slot_index);
             }
         }
+        if (!photo_mode_ && !menu_.get_show_menu()
+            && market_.visible() && !docking_active()) {
+            const market_window_result market_action = market_.update(
+                station_storage_, dock_origin_scene_, aurels_,
+                station_panel_.bounds());
+            if (market_action.item_id) {
+                const std::string item_id = market_action.item_id;
+                switch (market_action.action) {
+                case market_window_action::buy:
+                    market_buy(station_storage_, dock_origin_scene_, aurels_,
+                               item_id.c_str(), market_action.quantity);
+                    break;
+                case market_window_action::sell:
+                    market_sell(station_storage_, dock_origin_scene_, aurels_,
+                                item_id.c_str(), market_action.quantity);
+                    break;
+                case market_window_action::refine:
+                    refinery_refine_all(
+                        station_storage_, dock_origin_scene_,
+                        item_id.c_str());
+                    break;
+                case market_window_action::none:
+                    break;
+                }
+            }
+        }
+        const bool can_transfer = !photo_mode_ && !menu_.get_show_menu()
+            && station_docked() && !docking_active();
         if (!photo_mode_ && !menu_.get_show_menu() && ship_hold_.visible()) {
-            ship_hold_.update(fleet_.active().cargo);
+            const cargo_window_result hold_action =
+                ship_hold_.update(fleet_.active().cargo, can_transfer);
+            if (hold_action.transferred && hold_action.item_id) {
+                const std::string item_id = hold_action.item_id;
+                station_storage_.transfer_from_ship(
+                    dock_origin_scene_, fleet_.active(),
+                    item_id.c_str(), hold_action.count);
+            }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
             && station_storage_window_.visible()) {
-            station_storage_window_.update(
-                station_storage_.cargo(dock_origin_scene_));
+            const cargo_window_result storage_action =
+                station_storage_window_.update(
+                    station_storage_.cargo(dock_origin_scene_),
+                    can_transfer);
+            if (storage_action.transferred && storage_action.item_id) {
+                const std::string item_id = storage_action.item_id;
+                station_storage_.transfer_to_ship(
+                    dock_origin_scene_, fleet_.active(),
+                    item_id.c_str(), storage_action.count);
+            }
         }
 
         const ship_action action = ship_menu_.update();
@@ -1050,6 +1109,7 @@ void game::simulate(float dt) {
             station_menu_.close();
             ship_hold_.close();
             station_storage_window_.close();
+            market_.close();
             break;
         case warp_driver::event::jump:
             handle_warp_jump();
@@ -1302,6 +1362,7 @@ void game::start_docking_request() {
     map_.close();
     ship_hold_.close();
     station_storage_window_.close();
+    market_.close();
     undocking_ = false;
     dock_phase_ = dock_phase::requesting;
     dock_timer_ = 0.0f;
@@ -1323,6 +1384,7 @@ void game::start_undocking() {
     map_.close();
     station_panel_.set_visible(false);
     hangar_.close();
+    market_.close();
     ship_hold_.close();
     station_storage_window_.close();
     player_ship_->halt_navigation();
@@ -1495,22 +1557,42 @@ bool game::fitting_allowed() const {
 }
 
 bool game::fit_weapon(int slot_index, const char* weapon_id) {
-    if (!fitting_allowed()) {
+    if (!fitting_allowed() || !weapon_id) {
         return false;
     }
     player_ship_state& state = fleet_.active();
     if (state.class_id != player_ship_->ship_class().id) {
         return false;
     }
-    if (!player_fleet_fit_weapon(state, slot_index, weapon_id)) {
+    const ship_class_def* cls = find_ship_class(state.class_id.c_str());
+    if (!cls || slot_index < 0
+        || slot_index >= static_cast<int>(cls->hardpoints.size())) {
         return false;
     }
     const weapon_def* weapon = find_weapon(weapon_id);
-    if (weapon && player_ship_->install_weapon(slot_index, *weapon)) {
+    if (!weapon
+        || !weapon_fits(cls->hardpoints[slot_index].size, weapon->size)) {
+        return false;
+    }
+    const std::string old_id = slot_index < static_cast<int>(state.weapons.size())
+        ? state.weapons[slot_index]
+        : std::string();
+    if (old_id == weapon_id) {
         return true;
     }
-    player_fleet_clear_weapon(state, slot_index);
-    return false;
+    if (station_storage_.cargo_count(dock_origin_scene_, weapon_id) <= 0) {
+        return false;
+    }
+    if (!player_fleet_fit_weapon(state, slot_index, weapon_id)
+        || !player_ship_->install_weapon(slot_index, *weapon)) {
+        return false;
+    }
+    station_storage_.remove_cargo(dock_origin_scene_, weapon_id, 1);
+    if (!old_id.empty()) {
+        station_storage_.add_cargo(
+            dock_origin_scene_, old_id.c_str(), 1);
+    }
+    return true;
 }
 
 bool game::clear_slot(int slot_index) {
@@ -1521,10 +1603,23 @@ bool game::clear_slot(int slot_index) {
     if (state.class_id != player_ship_->ship_class().id) {
         return false;
     }
+    const std::string old_id = slot_index < static_cast<int>(state.weapons.size())
+        ? state.weapons[slot_index]
+        : std::string();
     if (!player_fleet_clear_weapon(state, slot_index)) {
         return false;
     }
     player_ship_->remove_weapon(slot_index);
+    if (!old_id.empty()
+        && !station_storage_.add_cargo(
+            dock_origin_scene_, old_id.c_str(), 1)) {
+        player_fleet_fit_weapon(state, slot_index, old_id.c_str());
+        const weapon_def* weapon = find_weapon(old_id.c_str());
+        if (weapon) {
+            player_ship_->install_weapon(slot_index, *weapon);
+        }
+        return false;
+    }
     return true;
 }
 
@@ -1827,8 +1922,13 @@ void game::render() {
     if (!warp_active) {
         if (docked) {
             station_panel_.draw(active_scene_->region_name(),
-                                active_scene_->system_name());
-            hangar_.draw(fleet_, station_panel_.bounds());
+                                active_scene_->system_name(), aurels_);
+            if (!menu_.get_show_menu()) {
+                hangar_.draw(fleet_, station_storage_, dock_origin_scene_,
+                             station_panel_.bounds());
+                market_.draw(station_storage_, dock_origin_scene_, aurels_,
+                             station_panel_.bounds());
+            }
         } else {
             broadcast_.draw(window_.width(), window_.height(),
                             combat_feed::singleton());

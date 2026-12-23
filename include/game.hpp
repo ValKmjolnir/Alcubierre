@@ -16,6 +16,7 @@
 #include "ui/dock_status.hpp"
 #include "ui/cargo_window.hpp"
 #include "ui/hangar_window.hpp"
+#include "ui/market_window.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/station_menu.hpp"
 #include "ui/station_panel.hpp"
@@ -92,6 +93,7 @@ private:
     station_menu station_menu_;
     station_panel station_panel_;
     hangar_window hangar_;
+    market_window market_;
     cargo_window ship_hold_;
     cargo_window station_storage_window_;
     dock_status dock_status_;
@@ -127,6 +129,7 @@ private:
 
     player_fleet fleet_;
     station_storage station_storage_;
+    int aurels_ = 1000;
     site_state_store site_states_;
     ship* player_ship_ = nullptr;
     std::vector<ship*> hostiles_;

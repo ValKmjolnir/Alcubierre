@@ -7,6 +7,7 @@
 
 #include "camera.hpp"
 #include "combat/weapon_def.hpp"
+#include "economy/economy.hpp"
 #include "scenes/scene_rebase.hpp"
 #include "scenes/scene_id.hpp"
 #include "ship/player_fleet.hpp"
@@ -380,6 +381,103 @@ void test_station_storage() {
           "station storage reports ore counts");
 }
 
+void test_economy() {
+    const item_def* iron_ore = find_item("iron_ore");
+    const item_def* iron_ingot = find_item("iron_ingot");
+    const item_def* laser = find_item("pulse_laser_s");
+    check(iron_ore && iron_ore->kind == item_kind::ore,
+          "economy catalog contains raw ore");
+    check(iron_ingot && iron_ingot->kind == item_kind::refined,
+          "economy catalog contains refined metal");
+    check(laser && laser->kind == item_kind::weapon,
+          "economy catalog contains weapon modules");
+    check(item_catalog_size() >= 4 + weapon_catalog_size(),
+          "economy catalog covers materials and every weapon");
+    check(!find_item("no_such_item"), "economy catalog rejects unknown items");
+    check(iron_ingot && iron_ingot->sell_price > iron_ore->sell_price,
+          "refined metal is worth more than its raw ore");
+
+    {
+        station_storage storage;
+        int aurels = 100;
+        check(market_buy(storage, scene_id::station, aurels, "iron_ore", 10),
+              "market buys a stack the player can afford");
+        check(aurels == 20
+                  && storage.cargo_count(scene_id::station, "iron_ore") == 10,
+              "buying deducts aurels and stores the goods");
+        check(!market_buy(storage, scene_id::station, aurels, "iron_ore", 3),
+              "market rejects purchases the player cannot afford");
+        check(aurels == 20
+                  && storage.cargo_count(scene_id::station, "iron_ore") == 10,
+              "rejected purchase leaves balance and storage unchanged");
+        check(!market_buy(storage, scene_id::station, aurels, "bogus", 1),
+              "market rejects unknown items");
+    }
+
+    {
+        station_storage storage;
+        storage.add_cargo(scene_id::station, "iron_ingot", 3);
+        int aurels = 0;
+        const int sell_price = find_item("iron_ingot")->sell_price;
+        check(market_sell(storage, scene_id::station, aurels, "iron_ingot", 2),
+              "market sells goods held in station storage");
+        check(aurels == sell_price * 2
+                  && storage.cargo_count(scene_id::station, "iron_ingot") == 1,
+              "selling credits aurels and removes the goods");
+        check(!market_sell(storage, scene_id::station, aurels,
+                           "iron_ingot", 2),
+              "market rejects selling more than station storage holds");
+        check(aurels == sell_price * 2
+                  && storage.cargo_count(scene_id::station, "iron_ingot") == 1,
+              "rejected sale leaves balance and storage unchanged");
+    }
+
+    {
+        station_storage storage;
+        storage.add_cargo(scene_id::station, "iron_ore", 5);
+        check(refinery_batches(storage, scene_id::station, "iron_ore") == 2,
+              "refinery reports whole batches available");
+        check(refinery_refine_all(storage, scene_id::station, "iron_ore") == 2,
+              "refinery converts every whole ore batch");
+        check(storage.cargo_count(scene_id::station, "iron_ore") == 1
+                  && storage.cargo_count(scene_id::station, "iron_ingot") == 2,
+              "refining consumes ore and adds ingots");
+        check(refinery_refine_all(storage, scene_id::station, "iron_ore") == 0,
+              "refinery skips when no whole batch remains");
+    }
+
+    {
+        player_ship_state ship;
+        ship.class_id = "corvette_glb";
+        station_storage storage;
+        check(player_fleet_add_cargo(ship, "iron_ore", 4),
+              "ship hold accepts iron ore");
+        check(player_fleet_add_cargo(ship, "iron_ingot", 2),
+              "ship hold accepts refined metal");
+        check(storage.transfer_from_ship(
+                  scene_id::station, ship, "iron_ore", 3),
+              "ship cargo transfers into station storage");
+        check(player_fleet_cargo_count(ship, "iron_ore") == 1
+                  && storage.cargo_count(scene_id::station, "iron_ore") == 3,
+              "ship-to-station transfer moves the exact count");
+        check(!storage.transfer_from_ship(
+                  scene_id::station, ship, "iron_ore", 2),
+              "ship-to-station transfer rejects more than the hold has");
+        check(player_fleet_cargo_count(ship, "iron_ore") == 1
+                  && storage.cargo_count(scene_id::station, "iron_ore") == 3,
+              "rejected transfer leaves both inventories unchanged");
+        check(storage.transfer_to_ship(
+                  scene_id::station, ship, "iron_ore", 2),
+              "station storage transfers back into ship cargo");
+        check(player_fleet_cargo_count(ship, "iron_ore") == 3
+                  && storage.cargo_count(scene_id::station, "iron_ore") == 1,
+              "station-to-ship transfer moves the exact count");
+        check(!storage.transfer_to_ship(
+                  scene_id::station, ship, "iron_ore", 2),
+              "station-to-ship transfer rejects more than storage has");
+    }
+}
+
 void run_core_tests() {
     test_game_config();
     test_scene_rebase();
@@ -388,4 +486,5 @@ void run_core_tests() {
     test_player_fleet_fitting();
     test_player_fleet_cargo();
     test_station_storage();
+    test_economy();
 }

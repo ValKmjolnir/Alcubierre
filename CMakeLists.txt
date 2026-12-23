@@ -45,6 +45,7 @@ set(SOURCES
     lib/combat/target_lock.cpp
     lib/combat/warp_driver.cpp
     lib/combat/warp_timing.cpp
+    lib/economy/economy.cpp
     lib/ship/ship.cpp
     lib/ship/shield_bubble.cpp
     lib/ship/explosion_burst.cpp
@@ -78,6 +79,7 @@ set(SOURCES
     lib/ui/station_menu.cpp
     lib/ui/station_panel.cpp
     lib/ui/hangar_window.cpp
+    lib/ui/market_window.cpp
     lib/ui/cargo_window.cpp
     lib/ui/dock_status.cpp
     lib/ui/target_marker.cpp
