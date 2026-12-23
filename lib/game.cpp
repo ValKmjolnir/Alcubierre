@@ -1916,6 +1916,20 @@ void game::render() {
         DrawRectangle(0, 0, window_.width(), window_.height(),
                       Fade(BLACK, transition_amount_));
     }
+
+    const bool undocking_state =
+        (undocking_ && dock_phase_ == dock_phase::fade_out)
+        || dock_phase_ == dock_phase::undock_exit;
+    if (!warp_active && undocking_state) {
+        float alpha = 1.0f;
+        if (dock_phase_ == dock_phase::undock_exit) {
+            alpha = Clamp(
+                (kUndockExitSeconds - undock_exit_elapsed_) / 0.4f,
+                0.0f, 1.0f);
+        }
+        dock_status_.draw(window_.width(), window_.height(),
+                          "UNDOCKING", alpha);
+    }
 }
 
 // ============================================================================
