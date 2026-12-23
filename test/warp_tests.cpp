@@ -275,6 +275,40 @@ void test_warp_in_ship(const ship_class_def& cls, null_renderer& renderer) {
     }
     check(Vector3Distance(unit.position(), end) < 0.01f,
           "warp-in ship stays at its endpoint after arrival");
+
+    const ship_runtime_state arrived = unit.runtime_state();
+    check(!arrived.warp_in_active,
+          "arrived warp-in ship reports no active warp");
+    warp_in_ship resumed_arrived(renderer, cls, start, end, 0.0f);
+    resumed_arrived.restore_runtime_state(arrived);
+    check(!resumed_arrived.warping()
+              && Vector3Distance(resumed_arrived.position(), end) < 0.01f,
+          "restoring an arrived ship does not replay the warp");
+
+    warp_in_ship midway(renderer, cls, start, end, 0.0f);
+    for (int i = 0; i < 180; i++) {
+        midway.update(kStep);
+    }
+    const Vector3 midway_position = midway.position();
+    const ship_runtime_state partial = midway.runtime_state();
+    check(partial.warp_in_active,
+          "mid-warp ship reports an active warp");
+    warp_in_ship resumed(renderer, cls, start, end, 0.0f);
+    resumed.restore_runtime_state(partial);
+    check(resumed.warping()
+              && Vector3Distance(resumed.position(), midway_position) < 0.01f,
+          "restoring a mid-warp ship resumes from its saved progress");
+
+    warp_in_ship dead(renderer, cls, start, end, 0.0f);
+    dead.take_damage(1.0e6f);
+    const ship_runtime_state dead_state = dead.runtime_state();
+    warp_in_ship resumed_dead(renderer, cls, start, end, 0.0f);
+    resumed_dead.restore_runtime_state(dead_state);
+    check(resumed_dead.destroyed() && !resumed_dead.warping(),
+          "restoring a destroyed ship does not replay the warp");
+    dead.update(kStep);
+    check(!dead.warping() && !dead.runtime_state().warp_in_active,
+          "a destroyed ship stops warping in");
 }
 
 }

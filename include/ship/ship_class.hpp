@@ -44,6 +44,8 @@ struct ship_runtime_state {
     ship_durability health {};
     float capacitor = 0.0f;
     std::vector<weapon_runtime_state> weapons;
+    float warp_in_elapsed = 0.0f;
+    bool warp_in_active = false;
 };
 
 // Hull-local frame in world units: +Y up, -Z nose. Yaw is a half-angle around

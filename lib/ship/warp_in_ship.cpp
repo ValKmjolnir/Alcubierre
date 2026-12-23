@@ -50,21 +50,47 @@ warp_in_ship::warp_in_ship(mesh_renderer& renderer, const ship_class_def& cls,
 
 void warp_in_ship::update(float dt) {
     if (warping_) {
-        elapsed_ += dt;
-        set_position(Vector3Lerp(
-            start_, end_, warp_timing::progress(elapsed_, kArrivalProfile)));
-        if (elapsed_ >= kArrivalSeconds) {
-            set_position(end_);
+        if (destroyed()) {
             warping_ = false;
+        } else {
+            elapsed_ += dt;
+            set_position(Vector3Lerp(
+                start_, end_, warp_timing::progress(elapsed_, kArrivalProfile)));
+            if (elapsed_ >= kArrivalSeconds) {
+                set_position(end_);
+                warping_ = false;
+            }
         }
     }
     ship::update(dt);
 }
 
+ship_runtime_state warp_in_ship::runtime_state() const {
+    ship_runtime_state state = ship::runtime_state();
+    state.warp_in_elapsed = elapsed_;
+    state.warp_in_active = warping_;
+    return state;
+}
+
+void warp_in_ship::restore_runtime_state(const ship_runtime_state& state) {
+    ship::restore_runtime_state(state);
+    elapsed_ = Clamp(state.warp_in_elapsed, 0.0f, kArrivalSeconds);
+    warping_ = state.warp_in_active
+        && elapsed_ < kArrivalSeconds
+        && !destroyed();
+    if (warping_) {
+        set_position(Vector3Lerp(
+            start_, end_, warp_timing::progress(elapsed_, kArrivalProfile)));
+    } else {
+        elapsed_ = kArrivalSeconds;
+        set_position(end_);
+    }
+}
+
 void warp_in_ship::draw(const camera_3d& cam, int window_height) const {
     ship::draw(cam, window_height);
 
-    if (!warping_) {
+    if (!warping_ || destroyed()) {
         return;
     }
 

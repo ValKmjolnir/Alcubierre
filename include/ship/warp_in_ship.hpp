@@ -9,6 +9,9 @@ public:
 
     void update(float dt) override;
     void draw(const camera_3d& cam, int window_height) const override;
+    ship_runtime_state runtime_state() const override;
+    void restore_runtime_state(const ship_runtime_state& state) override;
+    bool warping() const { return warping_; }
 
 private:
     Vector3 start_ {};

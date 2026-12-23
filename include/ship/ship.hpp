@@ -109,8 +109,8 @@ public:
     float capacitor_max() const { return class_->capacitor; }
     bool consume_capacitor(float amount);
 
-    ship_runtime_state runtime_state() const;
-    void restore_runtime_state(const ship_runtime_state& state);
+    virtual ship_runtime_state runtime_state() const;
+    virtual void restore_runtime_state(const ship_runtime_state& state);
 
     ship_relation relation() const override { return relation_; }
     void set_relation(ship_relation relation) { relation_ = relation; }
