@@ -78,6 +78,9 @@ public:
     void aim_at(targetable& target);
     void clear_aim();
     void clear_targets();
+    void clear_lock_on(const targetable* target);
+    void set_warping(bool warping) { warping_ = warping; }
+    bool warping() const { return warping_; }
 
     // Outbound locks: a ship may hold several at once, each acquiring on its
     // own timer. Weapons only open fire on a target whose lock has completed.
@@ -165,6 +168,7 @@ private:
     bool has_target_ = false;
     targetable* target_entity_ = nullptr;
     std::vector<outgoing_lock> locks_;
+    bool warping_ = false;
     std::function<void(const char*, int)> ore_callback_;
     float preview_scale_ = 1.0f;
     float capacitor_ = 0.0f;

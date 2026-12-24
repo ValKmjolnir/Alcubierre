@@ -257,7 +257,8 @@ ship* grid_scene::nearest_opponent(const ship& seeker) const {
     float best_distance = 0.0f;
 
     auto consider = [&](ship* candidate) {
-        if (!candidate || candidate == &seeker || candidate->destroyed()) {
+        if (!candidate || candidate == &seeker || candidate->destroyed()
+            || candidate->warping()) {
             return;
         }
         if (candidate->relation() == ship_relation::neutral) {

@@ -611,6 +611,30 @@ void test_locks_yaw_and_align(const ship_class_def& cls,
     }
 
     {
+        ship hunter(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+        hunter.aim_at(target);
+        run_steps(hunter, 160);
+        check(hunter.is_locked(&target),
+              "hunter locks a target before it warps");
+        const ship_durability before_warp = target.health();
+        target.set_warping(true);
+        target.take_damage(5000.0f);
+        check_near(target.health().shield, before_warp.shield, 0.01f,
+                   "warping ships ignore incoming damage");
+        hunter.update(kStep);
+        check(hunter.lock_count() == 0 && hunter.current_target() == nullptr,
+              "starting warp drops existing locks on the warping ship");
+        hunter.aim_at(target);
+        check(hunter.lock_count() == 0,
+              "warping ships cannot be locked again");
+        target.set_warping(false);
+        hunter.aim_at(target);
+        check(hunter.lock_count() == 1,
+              "a ship can be locked again after warp protection ends");
+    }
+
+    {
         ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
         unit.set_yaw_deg(190.0f);
         check_near(unit.yaw_deg(), -170.0f, 1e-4f,

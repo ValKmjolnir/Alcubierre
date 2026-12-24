@@ -1398,6 +1398,15 @@ void game::simulate(float dt) {
             hole_turn_active_ = active_scene_->has_black_hole()
                 && pending_scene_ && pending_scene_->has_black_hole();
             clear_target();
+            player_ship_->clear_targets();
+            player_ship_->set_warping(true);
+            if (active_scene_) {
+                for (ship* unit : active_scene_->ships()) {
+                    if (unit) {
+                        unit->clear_lock_on(player_ship_);
+                    }
+                }
+            }
             camera_.set_target(player_ship_->position());
             anchor_menu_.close();
             close_ship_menu();

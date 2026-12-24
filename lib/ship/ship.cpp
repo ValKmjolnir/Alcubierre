@@ -609,7 +609,11 @@ float ship::lock_progress(const targetable* target) const {
 
 void ship::remove_dead_locks() {
     for (auto it = locks_.begin(); it != locks_.end();) {
-        if (it->target == nullptr || it->target->destroyed()) {
+        const bool warping_target = it->target != nullptr
+            && it->target->kind() == target_kind::ship
+            && static_cast<ship*>(it->target)->warping();
+        if (it->target == nullptr || it->target->destroyed()
+            || warping_target) {
             if (it->target == target_entity_) {
                 clear_aim();
             }
@@ -617,6 +621,22 @@ void ship::remove_dead_locks() {
         } else {
             ++it;
         }
+    }
+}
+
+void ship::clear_lock_on(const targetable* target) {
+    if (!target) {
+        return;
+    }
+    for (auto it = locks_.begin(); it != locks_.end();) {
+        if (it->target == target) {
+            it = locks_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if (target_entity_ == target) {
+        clear_aim();
     }
 }
 
@@ -633,6 +653,10 @@ void ship::aim_at(const Vector3& world_point) {
 }
 
 void ship::aim_at(targetable& target) {
+    if (target.kind() == target_kind::ship
+        && static_cast<ship*>(&target)->warping()) {
+        return;
+    }
     if (lock_index(&target) < 0) {
         target_lock timer;
         timer.set_duration(target_lock_seconds(
@@ -730,6 +754,9 @@ const weapon_mount* ship::mount_at(int slot_index) const {
 }
 
 void ship::take_damage(float amount) {
+    if (warping_) {
+        return;
+    }
     float remaining = fmaxf(amount, 0.0f);
 
     const float shield_absorbed = fminf(health_.shield, remaining);
@@ -797,6 +824,9 @@ bool ship::shield_impact(const Vector3& from, const Vector3& to, Vector3& out) c
 }
 
 void ship::take_damage(float amount, const Vector3& impact_world) {
+    if (warping_) {
+        return;
+    }
     const bool hit_shield = amount > 0.0f && health_.shield > 0.0f;
     take_damage(amount);
 
