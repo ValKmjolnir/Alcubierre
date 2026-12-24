@@ -5,6 +5,7 @@
 
 #include "economy/economy.hpp"
 #include "ship/station_storage.hpp"
+#include "ui/close_button.hpp"
 #include "ui/ui_metrics.hpp"
 
 namespace {
@@ -121,14 +122,7 @@ market_window::layout market_window::layout_for(
     l.column_header_height = ui_scaled(int(kColumnHeaderHeight), s, 12);
     l.row_height = ui_scaled(int(kRowHeight), s, 13);
 
-    const float close_size = float(ui_scaled(20, s, 10));
-    const float close_margin = float(ui_scaled(8, s, 4));
-    l.close = {
-        l.panel.x + l.panel.width - close_margin - close_size,
-        l.panel.y + close_margin,
-        close_size,
-        close_size
-    };
+    l.close = close_button_rect(l.panel);
 
     const float tab_gap = float(ui_scaled(6, s, 3));
     const float tab_width =
@@ -392,16 +386,7 @@ void market_window::draw(const station_storage& storage, scene_id station,
     DrawText(subtitle, x + l.padding, y + ui_scaled(34, s),
              subtitle_font, kAccentMuted);
 
-    if (CheckCollisionPointRec(mouse, l.close)) {
-        DrawRectangleRec(l.close, Color { 0, 221, 255, 50 });
-    }
-    const bool close_hot = CheckCollisionPointRec(mouse, l.close);
-    const Color close_color = close_hot ? WHITE : kText;
-    const float cx = l.close.x + l.close.width * 0.5f;
-    const float cy = l.close.y + l.close.height * 0.5f;
-    const float r = l.close.width * 0.28f;
-    DrawLineEx({ cx - r, cy - r }, { cx + r, cy + r }, 1.5f, close_color);
-    DrawLineEx({ cx - r, cy + r }, { cx + r, cy - r }, 1.5f, close_color);
+    draw_close_button(l.close, CheckCollisionPointRec(mouse, l.close));
 
     draw_button(l.tab_market, "MARKET", true,
                 tab_ == tab::market

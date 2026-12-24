@@ -9,6 +9,7 @@
 #include "ship/player_fleet.hpp"
 #include "ship/ship_class.hpp"
 #include "ship/station_storage.hpp"
+#include "ui/close_button.hpp"
 #include "ui/ship_glyph.hpp"
 #include "ui/ui_metrics.hpp"
 
@@ -155,14 +156,7 @@ hangar_window::layout hangar_window::layout_for(
     l.column_header_height = ui_scaled(int(kColumnHeaderHeight), s);
     l.row_height = ui_scaled(int(kRowHeight), s, 10);
 
-    const float close_size = float(ui_scaled(20, s, 10));
-    const float close_margin = float(ui_scaled(8, s, 4));
-    l.close = {
-        l.panel.x + l.panel.width - close_margin - close_size,
-        l.panel.y + close_margin,
-        close_size,
-        close_size
-    };
+    l.close = close_button_rect(l.panel);
 
     const int padding = ui_scaled(int(kPadding), s);
     const int button_height = ui_scaled(int(kButtonHeight), s);
@@ -433,16 +427,7 @@ void hangar_window::draw(const player_fleet& fleet,
              subtitle_font, kAccentMuted);
 
     const Vector2 mouse = GetMousePosition();
-    if (CheckCollisionPointRec(mouse, l.close)) {
-        DrawRectangleRec(l.close, Color { 0, 221, 255, 50 });
-    }
-    const bool close_hot = CheckCollisionPointRec(mouse, l.close);
-    const Color close_color = close_hot ? WHITE : kText;
-    const float cx = l.close.x + l.close.width * 0.5f;
-    const float cy = l.close.y + l.close.height * 0.5f;
-    const float r = l.close.width * 0.28f;
-    DrawLineEx({ cx - r, cy - r }, { cx + r, cy + r }, 1.5f, close_color);
-    DrawLineEx({ cx - r, cy + r }, { cx + r, cy - r }, 1.5f, close_color);
+    draw_close_button(l.close, CheckCollisionPointRec(mouse, l.close));
     if (!fitting_) {
         const int rows = std::min(fleet.size(), l.rows_visible);
         for (int i = 0; i < rows; i++) {

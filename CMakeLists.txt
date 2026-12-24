@@ -61,6 +61,7 @@ set(SOURCES
     lib/ui/widget/slider.cpp
     lib/ui/widget/textbox.cpp
     lib/ui/ui_window.cpp
+    lib/ui/close_button.cpp
     lib/ui/ui_theme.cpp
     lib/ui/ui_metrics.cpp
     lib/ui/modal_stack.cpp

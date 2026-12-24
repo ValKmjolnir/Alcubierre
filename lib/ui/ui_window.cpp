@@ -1,5 +1,7 @@
 #include "ui/ui_window.hpp"
 
+#include "ui/close_button.hpp"
+
 ui_window::ui_window(int x, int y, int width, int height, Color background) :
     x_(x), y_(y),
     width_(width), height_(height),
@@ -41,10 +43,8 @@ Rectangle ui_window::title_rect() const {
 }
 
 Rectangle ui_window::close_rect() const {
-    return {
-        float(x_ + width_ - kTitleHeight), float(y_),
-        float(kTitleHeight), float(kTitleHeight)
-    };
+    return close_button_rect({ float(x_), float(y_),
+                               float(width_), float(height_) });
 }
 
 bool ui_window::is_hovered(int mouse_x, int mouse_y) const {
@@ -218,14 +218,8 @@ void ui_window::draw() {
 
     if (closable_) {
         const Rectangle close = close_rect();
-        const bool hot = CheckCollisionPointRec(GetMousePosition(), close);
-        const Color color = hot ? Color { 255, 255, 255, 255 }
-                               : Color { 0, 221, 255, 200 };
-        const float cx = close.x + close.width * 0.5f;
-        const float cy = close.y + close.height * 0.5f;
-        const float r = 4.5f;
-        DrawLineEx({ cx - r, cy - r }, { cx + r, cy + r }, 1.5f, color);
-        DrawLineEx({ cx - r, cy + r }, { cx + r, cy - r }, 1.5f, color);
+        draw_close_button(
+            close, CheckCollisionPointRec(GetMousePosition(), close));
     }
 
     BeginScissorMode(x_ + 1, y_ + 1, width_ - 2, height_ - 2);

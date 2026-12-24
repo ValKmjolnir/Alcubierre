@@ -10,6 +10,7 @@ debug_window::debug_window(game_window& window) :
     panel.set_title("Debug");
     panel.set_draggable(true);
     panel.set_border(Color { 0x00, 0xdd, 0xff, 150 });
+    panel.set_closable(true);
 
     panel.add_new_textbox(12, 36, 100, 20, 16, WHITE, "Bloom (B)");
     panel.add_new_checkbox(120, 36, 18,
@@ -26,11 +27,6 @@ debug_window::debug_window(game_window& window) :
     velocity_ = &panel.add_new_textbox(12, 136, 350, 20, 16, WHITE, "");
     camera_ = &panel.add_new_textbox(12, 158, 350, 20, 16, WHITE, "");
     timings_ = &panel.add_new_textbox(12, 180, 356, 168, 16, WHITE, "");
-
-    panel.add_new_button(380 - 26, 3, 20, 20,
-        button_operation::SET_FALSE,
-        "x",
-        &game_config::set_enable_debug_hud);
 }
 
 void debug_window::update(float beta,
@@ -76,5 +72,9 @@ void debug_window::update(float beta,
 void debug_window::draw() {
     panel.clamp_inside_screen();
     panel.update_input();
+    if (panel.take_close_request()) {
+        game_config::singleton().set_enable_debug_hud(false);
+        panel.set_visible(false);
+    }
     panel.draw();
 }

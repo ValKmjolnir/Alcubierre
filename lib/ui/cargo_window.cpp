@@ -5,6 +5,7 @@
 
 #include "economy/economy.hpp"
 #include "ship/player_fleet.hpp"
+#include "ui/close_button.hpp"
 #include "ui/ui_metrics.hpp"
 
 namespace {
@@ -34,17 +35,6 @@ const Color kThumb { 0, 221, 255, 140 };
 
 void draw_right(const char* text, int right_x, int y, int font_size, Color color) {
     DrawText(text, right_x - MeasureText(text, font_size), y, font_size, color);
-}
-
-Rectangle close_button_rect(const Rectangle& panel, int header_height, float s) {
-    (void)header_height;
-    const int size = ui_scaled(20, s, 10);
-    const int margin = ui_scaled(8, s, 4);
-    return {
-        panel.x + panel.width - margin - size,
-        panel.y + margin,
-        float(size), float(size)
-    };
 }
 
 }
@@ -167,9 +157,7 @@ cargo_window_result cargo_window::update(
 
     layout l = layout_for(rect_);
     const Vector2 mouse = GetMousePosition();
-    const float s = ui_metrics_current().hud_scale;
-    const Rectangle close_rect =
-        close_button_rect(rect_, l.header_height, s);
+    const Rectangle close_rect = close_button_rect(rect_);
     const bool over_close = CheckCollisionPointRec(mouse, close_rect);
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && over_close) {
         pressing_close_ = true;
@@ -291,18 +279,9 @@ void cargo_window::draw(const std::vector<cargo_entry>& items) const {
     draw_right(count_text, x + panel_width - l.padding,
                y + ui_scaled(34, s, 20), label_font, kMuted);
 
-    const Rectangle close_rect =
-        close_button_rect(l.panel, l.header_height, s);
-    if (CheckCollisionPointRec(GetMousePosition(), close_rect)) {
-        DrawRectangleRec(close_rect, Color { 0, 221, 255, 50 });
-    }
-    const bool hot = CheckCollisionPointRec(GetMousePosition(), close_rect);
-    const Color close_color = hot ? Color { 255, 255, 255, 255 } : kText;
-    const float cx = close_rect.x + close_rect.width * 0.5f;
-    const float cy = close_rect.y + close_rect.height * 0.5f;
-    const float r = close_rect.width * 0.28f;
-    DrawLineEx({ cx - r, cy - r }, { cx + r, cy + r }, 1.5f, close_color);
-    DrawLineEx({ cx - r, cy + r }, { cx + r, cy - r }, 1.5f, close_color);
+    const Rectangle close_rect = close_button_rect(l.panel);
+    draw_close_button(
+        close_rect, CheckCollisionPointRec(GetMousePosition(), close_rect));
 
     const int column_y = y + l.header_height
         + (l.column_header_height - label_font) / 2;
