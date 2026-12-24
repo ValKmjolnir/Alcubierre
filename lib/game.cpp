@@ -220,6 +220,13 @@ game::game()
     for (int i = 0; i < weapon_count; i++) {
         station_storage_.add_cargo(scene_id::station, weapons[i].id, 10);
     }
+    const item_def* items = item_catalog();
+    const int item_count = item_catalog_size();
+    for (int i = 0; i < item_count; i++) {
+        if (items[i].kind == item_kind::blueprint) {
+            station_storage_.add_cargo(scene_id::station, items[i].id, 1);
+        }
+    }
 
     setup_scene();
     setup_ui();
@@ -926,7 +933,7 @@ void game::handle_input() {
         if (!photo_mode_ && !menu_.get_show_menu()
             && market_.visible() && !docking_active()) {
             const market_window_result market_action = market_.update(
-                station_storage_, dock_origin_scene_, aurels_,
+                station_storage_, manufacturing_, dock_origin_scene_, aurels_,
                 station_panel_.bounds());
             if (market_action.item_id) {
                 const std::string item_id = market_action.item_id;
@@ -943,6 +950,15 @@ void game::handle_input() {
                     refinery_refine_all(
                         station_storage_, dock_origin_scene_,
                         item_id.c_str());
+                    break;
+                case market_window_action::manufacture_start:
+                    manufacturing_start(
+                        manufacturing_, station_storage_, dock_origin_scene_,
+                        item_id.c_str());
+                    break;
+                case market_window_action::manufacture_claim:
+                    manufacturing_claim(
+                        manufacturing_, station_storage_, dock_origin_scene_);
                     break;
                 case market_window_action::none:
                     break;
@@ -1069,6 +1085,7 @@ void game::update(float dt) {
 }
 
 void game::simulate(float dt) {
+    manufacturing_update(manufacturing_, dt);
     if (player_ship_ && player_ship_->destroyed()) {
         close_ship_menu();
         if (respawn_delay_ < 0.0f) {
@@ -1926,7 +1943,7 @@ void game::render() {
             if (!menu_.get_show_menu()) {
                 hangar_.draw(fleet_, station_storage_, dock_origin_scene_,
                              station_panel_.bounds());
-                market_.draw(station_storage_, dock_origin_scene_, aurels_,
+                market_.draw(station_storage_, manufacturing_, dock_origin_scene_, aurels_,
                              station_panel_.bounds());
             }
         } else {

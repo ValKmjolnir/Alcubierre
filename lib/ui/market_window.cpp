@@ -126,17 +126,21 @@ market_window::layout market_window::layout_for(
 
     const float tab_gap = float(ui_scaled(6, s, 3));
     const float tab_width =
-        (l.panel.width - 2.0f * l.padding - tab_gap) * 0.5f;
+        (l.panel.width - 2.0f * l.padding - tab_gap * 2.0f) / 3.0f;
     l.tabs_top = int(l.panel.y) + l.header_height
         + ui_scaled(int(kPadding), s) / 2;
     l.tab_market = { l.panel.x + l.padding, float(l.tabs_top),
                      tab_width, float(l.tabs_height) };
     l.tab_refinery = { l.panel.x + l.padding + tab_width + tab_gap,
                        float(l.tabs_top), tab_width, float(l.tabs_height) };
+    l.tab_industry = {
+        l.panel.x + l.padding + 2.0f * (tab_width + tab_gap),
+        float(l.tabs_top), tab_width, float(l.tabs_height) };
 
     const int action_top = int(l.panel.y + l.panel.height) - l.padding
         - ui_scaled(int(kActionHeight), s, 22);
-    l.action_count = tab_ == tab::market ? 4 : 1;
+    l.action_count = tab_ == tab::market ? 4
+        : tab_ == tab::industry ? 2 : 1;
     const float action_gap = float(ui_scaled(6, s, 3));
     const float action_width = (l.panel.width - 2.0f * l.padding
                                 - action_gap * float(l.action_count - 1))
@@ -154,7 +158,9 @@ market_window::layout market_window::layout_for(
 
     l.rows_top = l.tabs_top + l.tabs_height + l.column_header_height
         + ui_scaled(4, s);
-    l.rows_bottom = action_top - ui_scaled(8, s);
+    const int status_height = tab_ == tab::industry
+        ? ui_scaled(20, s, 12) : 0;
+    l.rows_bottom = action_top - ui_scaled(8, s) - status_height;
     l.rows_visible = std::max(
         (l.rows_bottom - l.rows_top) / l.row_height, 0);
 
@@ -189,6 +195,7 @@ int market_window::row_at(const layout& l, Vector2 mouse,
 }
 
 market_window_result market_window::update(const station_storage& storage,
+                                           const manufacturing_state& manufacturing,
                                            scene_id station, int aurels,
                                            const Rectangle& avoid) {
     market_window_result result;
@@ -214,7 +221,8 @@ market_window_result market_window::update(const station_storage& storage,
     const Vector2 mouse = GetMousePosition();
     const int row_count = tab_ == tab::market
         ? item_catalog_size()
-        : refinery_recipe_count();
+        : tab_ == tab::refinery ? refinery_recipe_count()
+                                : blueprint_recipe_count();
     if (row_count > 0) {
         selected_ = std::clamp(selected_, 0, row_count - 1);
     } else {
@@ -239,6 +247,8 @@ market_window_result market_window::update(const station_storage& storage,
             pressed_kind_ = press_kind::tab_market;
         } else if (CheckCollisionPointRec(mouse, l.tab_refinery)) {
             pressed_kind_ = press_kind::tab_refinery;
+        } else if (CheckCollisionPointRec(mouse, l.tab_industry)) {
+            pressed_kind_ = press_kind::tab_industry;
         } else {
             bool action_pressed = false;
             for (int i = 0; i < l.action_count; i++) {
@@ -311,6 +321,13 @@ market_window_result market_window::update(const station_storage& storage,
         scroll_ = 0;
         return result;
     }
+    if (kind == press_kind::tab_industry
+        && CheckCollisionPointRec(mouse, l.tab_industry)) {
+        tab_ = tab::industry;
+        selected_ = 0;
+        scroll_ = 0;
+        return result;
+    }
     if (kind == press_kind::row
         && row_at(l, mouse, row_count) == index) {
         selected_ = index;
@@ -341,6 +358,23 @@ market_window_result market_window::update(const station_storage& storage,
         return result;
     }
 
+    if (tab_ == tab::industry) {
+        const blueprint_recipe* recipe =
+            &blueprint_recipes()[selected_];
+        if (index == 0) {
+            if (manufacturing_can_start(
+                    manufacturing, storage, station,
+                    recipe->blueprint_id)) {
+                result.action = market_window_action::manufacture_start;
+                result.item_id = recipe->blueprint_id;
+            }
+        } else if (manufacturing_ready(manufacturing, station)) {
+            result.action = market_window_action::manufacture_claim;
+            result.item_id = manufacturing.job.output_id;
+        }
+        return result;
+    }
+
     const refinery_recipe* recipe = &refinery_recipes()[selected_];
     if (refinery_batches(storage, station, recipe->ore_id) > 0) {
         result.action = market_window_action::refine;
@@ -350,8 +384,10 @@ market_window_result market_window::update(const station_storage& storage,
     return result;
 }
 
-void market_window::draw(const station_storage& storage, scene_id station,
-                         int aurels, const Rectangle& avoid) const {
+void market_window::draw(const station_storage& storage,
+                         const manufacturing_state& manufacturing,
+                         scene_id station, int aurels,
+                         const Rectangle& avoid) const {
     if (!visible_) {
         return;
     }
@@ -396,25 +432,35 @@ void market_window::draw(const station_storage& storage, scene_id station,
                 tab_ == tab::refinery
                     || CheckCollisionPointRec(mouse, l.tab_refinery),
                 tab_font);
-    if (tab_ == tab::market) {
-        DrawRectangle(int(l.tab_market.x), int(l.tab_market.y + l.tab_market.height) - 2,
-                      int(l.tab_market.width), 2, kAccent);
-    } else {
-        DrawRectangle(int(l.tab_refinery.x), int(l.tab_refinery.y + l.tab_refinery.height) - 2,
-                      int(l.tab_refinery.width), 2, kAccent);
-    }
+    draw_button(l.tab_industry, "INDUSTRY", true,
+                tab_ == tab::industry
+                    || CheckCollisionPointRec(mouse, l.tab_industry),
+                tab_font);
+    const Rectangle active_tab = tab_ == tab::market ? l.tab_market
+        : tab_ == tab::refinery ? l.tab_refinery : l.tab_industry;
+    DrawRectangle(int(active_tab.x),
+                  int(active_tab.y + active_tab.height) - 2,
+                  int(active_tab.width), 2, kAccent);
 
     const int column_y = l.tabs_top + l.tabs_height
         + (l.column_header_height - column_font) / 2;
     DrawText("ITEM", l.item_left, column_y, column_font, kMuted);
-    draw_right("TYPE", l.type_right, column_y, column_font, kMuted);
-    draw_right("BUY", l.buy_right, column_y, column_font, kMuted);
-    draw_right("SELL", l.sell_right, column_y, column_font, kMuted);
-    draw_right("OWN", l.owned_right, column_y, column_font, kMuted);
+    if (tab_ == tab::industry) {
+        draw_right("FE", l.type_right, column_y, column_font, kMuted);
+        draw_right("TI", l.buy_right, column_y, column_font, kMuted);
+        draw_right("TIME", l.sell_right, column_y, column_font, kMuted);
+        draw_right("BP", l.owned_right, column_y, column_font, kMuted);
+    } else {
+        draw_right("TYPE", l.type_right, column_y, column_font, kMuted);
+        draw_right("BUY", l.buy_right, column_y, column_font, kMuted);
+        draw_right("SELL", l.sell_right, column_y, column_font, kMuted);
+        draw_right("OWN", l.owned_right, column_y, column_font, kMuted);
+    }
 
     const int row_count = tab_ == tab::market
         ? item_catalog_size()
-        : refinery_recipe_count();
+        : tab_ == tab::refinery ? refinery_recipe_count()
+                                : blueprint_recipe_count();
     for (int visible = 0; visible < l.rows_visible; visible++) {
         const int index = scroll_ + visible;
         if (index >= row_count) {
@@ -450,7 +496,7 @@ void market_window::draw(const station_storage& storage, scene_id station,
             draw_right(sell, l.sell_right, text_y, row_font, kText);
             draw_right(own, l.owned_right, text_y, row_font,
                        owned > 0 ? kText : kMuted);
-        } else {
+        } else if (tab_ == tab::refinery) {
             const refinery_recipe& recipe = refinery_recipes()[index];
             const item_def* ore = find_item(recipe.ore_id);
             const item_def* output = find_item(recipe.output_id);
@@ -473,6 +519,28 @@ void market_window::draw(const station_storage& storage, scene_id station,
                        owned > 0 ? kText : kMuted);
             draw_right(batch_text, l.owned_right, text_y, row_font,
                        batches > 0 ? kText : kMuted);
+        } else {
+            const blueprint_recipe& recipe = blueprint_recipes()[index];
+            const item_def* output = find_item(recipe.output_id);
+            const int blueprints =
+                storage.cargo_count(station, recipe.blueprint_id);
+            char iron[24];
+            char titanium[24];
+            char duration[24];
+            char owned_bp[24];
+            snprintf(iron, sizeof(iron), "%d", recipe.iron_ingots);
+            snprintf(titanium, sizeof(titanium), "%d", recipe.titanium_ingots);
+            snprintf(duration, sizeof(duration), "%ds",
+                     int(recipe.seconds));
+            snprintf(owned_bp, sizeof(owned_bp), "x%d", blueprints);
+            DrawText(output ? output->name : recipe.output_id,
+                     l.item_left, text_y, row_font,
+                     selected ? WHITE : kTextBright);
+            draw_right(iron, l.type_right, text_y, row_font, kText);
+            draw_right(titanium, l.buy_right, text_y, row_font, kText);
+            draw_right(duration, l.sell_right, text_y, row_font, kText);
+            draw_right(owned_bp, l.owned_right, text_y, row_font,
+                       blueprints > 0 ? kText : kMuted);
         }
     }
 
@@ -489,6 +557,31 @@ void market_window::draw(const station_storage& storage, scene_id station,
             + (track_height - thumb_height) * scroll_ / max_scroll;
         DrawRectangle(track_x, thumb_y, ui_scaled(2, s, 1), thumb_height,
                       kThumb);
+    }
+
+    if (tab_ == tab::industry) {
+        const int status_y = l.rows_bottom + ui_scaled(4, s, 2);
+        char status[128];
+        Color status_color = kMuted;
+        if (!manufacturing.job.active) {
+            snprintf(status, sizeof(status), "NO ACTIVE JOB");
+        } else if (manufacturing.job.station != station) {
+            snprintf(status, sizeof(status), "INDUSTRY BUSY AT ANOTHER STATION");
+        } else {
+            const item_def* output =
+                find_item(manufacturing.job.output_id);
+            const char* name = output ? output->name
+                                      : manufacturing.job.output_id;
+            if (manufacturing_ready(manufacturing, station)) {
+                snprintf(status, sizeof(status), "%s  READY - CLAIM", name);
+                status_color = kAccent;
+            } else {
+                snprintf(status, sizeof(status), "%s  %.1f / %.1fs",
+                         name, manufacturing.job.elapsed,
+                         manufacturing.job.duration);
+            }
+        }
+        DrawText(status, l.item_left, status_y, small_font, status_color);
     }
 
     if (tab_ == tab::market) {
@@ -511,7 +604,7 @@ void market_window::draw(const station_storage& storage, scene_id station,
                     CheckCollisionPointRec(mouse, l.actions[2]), button_font);
         draw_button(l.actions[3], "SELL ALL", can_sell_all,
                     CheckCollisionPointRec(mouse, l.actions[3]), button_font);
-    } else {
+    } else if (tab_ == tab::refinery) {
         const refinery_recipe* recipe = row_count > 0
             ? &refinery_recipes()[selected_]
             : nullptr;
@@ -520,5 +613,17 @@ void market_window::draw(const station_storage& storage, scene_id station,
             : 0;
         draw_button(l.actions[0], "REFINE ALL", batches > 0,
                     CheckCollisionPointRec(mouse, l.actions[0]), button_font);
+    } else {
+        const blueprint_recipe* recipe = row_count > 0
+            ? &blueprint_recipes()[selected_]
+            : nullptr;
+        const bool can_start = recipe
+            && manufacturing_can_start(manufacturing, storage, station,
+                                       recipe->blueprint_id);
+        const bool can_claim = manufacturing_ready(manufacturing, station);
+        draw_button(l.actions[0], "START", can_start,
+                    CheckCollisionPointRec(mouse, l.actions[0]), button_font);
+        draw_button(l.actions[1], "CLAIM", can_claim,
+                    CheckCollisionPointRec(mouse, l.actions[1]), button_font);
     }
 }

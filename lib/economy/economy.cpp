@@ -2,6 +2,9 @@
 
 #include <raylib.h>
 
+#include <algorithm>
+#include <deque>
+#include <string>
 #include <vector>
 
 #include "combat/weapon_def.hpp"
@@ -26,25 +29,93 @@ int weapon_buy_price(const weapon_def& weapon) {
     return base;
 }
 
-const std::vector<item_def>& catalog() {
-    static const std::vector<item_def> items = [] {
-        std::vector<item_def> out;
-        out.push_back({ "iron_ore", "Iron Ore", item_kind::ore, 8, 5 });
-        out.push_back({ "titanium_ore", "Titanium Ore", item_kind::ore, 16, 10 });
-        out.push_back({ "iron_ingot", "Iron Ingot", item_kind::refined, 24, 15 });
-        out.push_back({ "titanium_ingot", "Titanium Ingot", item_kind::refined, 52, 34 });
+struct item_stack {
+    int iron;
+    int titanium;
+    float seconds;
+};
+
+item_stack blueprint_materials(const weapon_def& weapon) {
+    item_stack c { 3, 1, 5.0f };
+    switch (weapon.size) {
+    case weapon_size::small: c = { 3, 1, 5.0f }; break;
+    case weapon_size::medium: c = { 15, 5, 15.0f }; break;
+    case weapon_size::large: c = { 60, 20, 45.0f }; break;
+    case weapon_size::capital: c = { 220, 75, 120.0f }; break;
+    }
+    int pct = 100;
+    switch (weapon.category) {
+    case weapon_category::offensive: pct = 100; break;
+    case weapon_category::defensive: pct = 80; break;
+    case weapon_category::support: pct = 90; break;
+    case weapon_category::mining: pct = 90; break;
+    }
+    c.iron = std::max(1, c.iron * pct / 100);
+    c.titanium = std::max(1, c.titanium * pct / 100);
+    return c;
+}
+
+struct catalog_holder {
+    std::deque<std::string> text;
+    std::vector<item_def> items;
+};
+
+const catalog_holder& catalog_holder_instance() {
+    static const catalog_holder holder = [] {
+        catalog_holder h;
+        h.items.push_back({ "iron_ore", "Iron Ore", item_kind::ore, 8, 5 });
+        h.items.push_back({ "titanium_ore", "Titanium Ore", item_kind::ore, 16, 10 });
+        h.items.push_back({ "iron_ingot", "Iron Ingot", item_kind::refined, 24, 15 });
+        h.items.push_back({ "titanium_ingot", "Titanium Ingot", item_kind::refined, 52, 34 });
         const weapon_def* weapons = weapon_catalog();
         const int count = weapon_catalog_size();
         for (int i = 0; i < count; i++) {
             const int buy = weapon_buy_price(weapons[i]);
-            out.push_back({
+            h.items.push_back({
                 weapons[i].id, weapons[i].name, item_kind::weapon,
                 buy, buy * 60 / 100
             });
         }
-        return out;
+        for (int i = 0; i < count; i++) {
+            const int buy = weapon_buy_price(weapons[i]) * 3;
+            h.text.push_back(std::string("bp_") + weapons[i].id);
+            const char* id = h.text.back().c_str();
+            h.text.push_back(std::string(weapons[i].name) + " Blueprint");
+            const char* name = h.text.back().c_str();
+            h.items.push_back({
+                id, name, item_kind::blueprint, buy, buy * 60 / 100
+            });
+        }
+        return h;
     }();
-    return items;
+    return holder;
+}
+
+const std::vector<item_def>& catalog() {
+    return catalog_holder_instance().items;
+}
+
+struct recipe_holder {
+    std::deque<std::string> text;
+    std::vector<blueprint_recipe> recipes;
+};
+
+const recipe_holder& recipe_holder_instance() {
+    static const recipe_holder holder = [] {
+        recipe_holder h;
+        const weapon_def* weapons = weapon_catalog();
+        const int count = weapon_catalog_size();
+        for (int i = 0; i < count; i++) {
+            const item_stack cost = blueprint_materials(weapons[i]);
+            h.text.push_back(std::string("bp_") + weapons[i].id);
+            h.recipes.push_back({
+                h.text.back().c_str(), weapons[i].id, 1,
+                cost.iron, cost.titanium, cost.seconds
+            });
+        }
+        return h;
+    }();
+    return holder;
 }
 
 const refinery_recipe kRecipes[] = {
@@ -95,6 +166,7 @@ const char* item_kind_label(item_kind kind) {
     case item_kind::ore: return "ORE";
     case item_kind::refined: return "REFINED";
     case item_kind::weapon: return "WEAPON";
+    case item_kind::blueprint: return "BLUEPRINT";
     }
     return "--";
 }
@@ -170,4 +242,100 @@ bool market_sell(station_storage& storage, scene_id station, int& aurels,
     }
     aurels += item->sell_price * quantity;
     return true;
+}
+
+const blueprint_recipe* blueprint_recipes() {
+    return recipe_holder_instance().recipes.data();
+}
+
+int blueprint_recipe_count() {
+    return static_cast<int>(recipe_holder_instance().recipes.size());
+}
+
+const blueprint_recipe* find_blueprint_recipe(const char* blueprint_id) {
+    if (!blueprint_id) {
+        return nullptr;
+    }
+    const std::vector<blueprint_recipe>& recipes =
+        recipe_holder_instance().recipes;
+    for (const blueprint_recipe& recipe : recipes) {
+        if (TextIsEqual(recipe.blueprint_id, blueprint_id)) {
+            return &recipe;
+        }
+    }
+    return nullptr;
+}
+
+bool manufacturing_can_start(const manufacturing_state& state,
+                             const station_storage& storage,
+                             scene_id station,
+                             const char* blueprint_id) {
+    const blueprint_recipe* recipe = find_blueprint_recipe(blueprint_id);
+    if (!recipe || state.job.active) {
+        return false;
+    }
+    if (storage.cargo_count(station, recipe->blueprint_id) <= 0) {
+        return false;
+    }
+    if (storage.cargo_count(station, "iron_ingot") < recipe->iron_ingots) {
+        return false;
+    }
+    return storage.cargo_count(station, "titanium_ingot")
+        >= recipe->titanium_ingots;
+}
+
+bool manufacturing_start(manufacturing_state& state,
+                         station_storage& storage,
+                         scene_id station,
+                         const char* blueprint_id) {
+    const blueprint_recipe* recipe = find_blueprint_recipe(blueprint_id);
+    if (!recipe || !manufacturing_can_start(
+            state, storage, station, blueprint_id)) {
+        return false;
+    }
+    if (!storage.remove_cargo(
+            station, "iron_ingot", recipe->iron_ingots)) {
+        return false;
+    }
+    if (!storage.remove_cargo(
+            station, "titanium_ingot", recipe->titanium_ingots)) {
+        storage.add_cargo(station, "iron_ingot", recipe->iron_ingots);
+        return false;
+    }
+    state.job = {};
+    state.job.active = true;
+    state.job.station = station;
+    state.job.blueprint_id = recipe->blueprint_id;
+    state.job.output_id = recipe->output_id;
+    state.job.output_count = recipe->output_count;
+    state.job.duration = recipe->seconds;
+    return true;
+}
+
+void manufacturing_update(manufacturing_state& state, float dt) {
+    if (!state.job.active || dt <= 0.0f) {
+        return;
+    }
+    state.job.elapsed = std::min(
+        state.job.elapsed + dt, state.job.duration);
+}
+
+bool manufacturing_ready(const manufacturing_state& state, scene_id station) {
+    return state.job.active && state.job.station == station
+        && state.job.elapsed >= state.job.duration;
+}
+
+int manufacturing_claim(manufacturing_state& state,
+                        station_storage& storage,
+                        scene_id station) {
+    if (!manufacturing_ready(state, station)) {
+        return 0;
+    }
+    const int count = state.job.output_count;
+    const char* output_id = state.job.output_id;
+    if (!storage.add_cargo(station, output_id, count)) {
+        return 0;
+    }
+    state.job = {};
+    return count;
 }

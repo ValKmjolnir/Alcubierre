@@ -6,12 +6,15 @@
 #include "ui/modal_stack.hpp"
 
 class station_storage;
+struct manufacturing_state;
 
 enum class market_window_action {
     none,
     buy,
     sell,
-    refine
+    refine,
+    manufacture_start,
+    manufacture_claim
 };
 
 struct market_window_result {
@@ -30,15 +33,19 @@ public:
     bool blocks_settings_input() const override { return false; }
 
     market_window_result update(const station_storage& storage,
+                                const manufacturing_state& manufacturing,
                                 scene_id station, int aurels,
                                 const Rectangle& avoid);
-    void draw(const station_storage& storage, scene_id station, int aurels,
+    void draw(const station_storage& storage,
+              const manufacturing_state& manufacturing,
+              scene_id station, int aurels,
               const Rectangle& avoid) const;
 
 private:
     enum class tab {
         market,
-        refinery
+        refinery,
+        industry
     };
 
     enum class press_kind {
@@ -46,6 +53,7 @@ private:
         close,
         tab_market,
         tab_refinery,
+        tab_industry,
         row,
         action
     };
@@ -55,6 +63,7 @@ private:
         Rectangle close {};
         Rectangle tab_market {};
         Rectangle tab_refinery {};
+        Rectangle tab_industry {};
         Rectangle actions[4] {};
         int action_count = 0;
         int padding = 0;

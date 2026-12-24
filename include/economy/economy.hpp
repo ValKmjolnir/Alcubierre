@@ -7,7 +7,8 @@ class station_storage;
 enum class item_kind {
     ore,
     refined,
-    weapon
+    weapon,
+    blueprint
 };
 
 struct item_def {
@@ -40,3 +41,44 @@ bool market_buy(station_storage& storage, scene_id station, int& aurels,
                 const char* item_id, int quantity);
 bool market_sell(station_storage& storage, scene_id station, int& aurels,
                  const char* item_id, int quantity);
+
+struct blueprint_recipe {
+    const char* blueprint_id;
+    const char* output_id;
+    int output_count;
+    int iron_ingots;
+    int titanium_ingots;
+    float seconds;
+};
+
+const blueprint_recipe* blueprint_recipes();
+int blueprint_recipe_count();
+const blueprint_recipe* find_blueprint_recipe(const char* blueprint_id);
+
+struct manufacturing_job {
+    bool active = false;
+    scene_id station = scene_id::station;
+    const char* blueprint_id = nullptr;
+    const char* output_id = nullptr;
+    int output_count = 0;
+    float elapsed = 0.0f;
+    float duration = 0.0f;
+};
+
+struct manufacturing_state {
+    manufacturing_job job;
+};
+
+bool manufacturing_can_start(const manufacturing_state& state,
+                             const station_storage& storage,
+                             scene_id station,
+                             const char* blueprint_id);
+bool manufacturing_start(manufacturing_state& state,
+                         station_storage& storage,
+                         scene_id station,
+                         const char* blueprint_id);
+void manufacturing_update(manufacturing_state& state, float dt);
+bool manufacturing_ready(const manufacturing_state& state, scene_id station);
+int manufacturing_claim(manufacturing_state& state,
+                        station_storage& storage,
+                        scene_id station);

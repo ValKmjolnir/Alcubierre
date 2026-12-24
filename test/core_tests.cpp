@@ -391,8 +391,18 @@ void test_economy() {
           "economy catalog contains refined metal");
     check(laser && laser->kind == item_kind::weapon,
           "economy catalog contains weapon modules");
-    check(item_catalog_size() >= 4 + weapon_catalog_size(),
-          "economy catalog covers materials and every weapon");
+    check(item_catalog_size() >= 4 + 2 * weapon_catalog_size(),
+          "economy catalog covers materials, weapons and blueprints");
+    const item_def* blueprint = find_item("bp_pulse_laser_s");
+    check(blueprint && blueprint->kind == item_kind::blueprint,
+          "economy catalog contains weapon blueprints");
+    check(blueprint_recipe_count() == weapon_catalog_size(),
+          "every weapon has one blueprint recipe");
+    const blueprint_recipe* recipe =
+        find_blueprint_recipe("bp_pulse_laser_s");
+    check(recipe && recipe->iron_ingots > 0
+              && recipe->titanium_ingots > 0 && recipe->seconds > 0.0f,
+          "blueprints define ingot costs and production time");
     check(!find_item("no_such_item"), "economy catalog rejects unknown items");
     check(iron_ingot && iron_ingot->sell_price > iron_ore->sell_price,
           "refined metal is worth more than its raw ore");
@@ -444,6 +454,72 @@ void test_economy() {
               "refining consumes ore and adds ingots");
         check(refinery_refine_all(storage, scene_id::station, "iron_ore") == 0,
               "refinery skips when no whole batch remains");
+    }
+
+    {
+        station_storage storage;
+        manufacturing_state manufacturing;
+        const blueprint_recipe* bp =
+            find_blueprint_recipe("bp_pulse_laser_s");
+        check(!manufacturing_can_start(
+                  manufacturing, storage, scene_id::station,
+                  "bp_pulse_laser_s"),
+              "industry refuses a job without blueprint and ingots");
+        storage.add_cargo(scene_id::station, "iron_ingot", bp->iron_ingots);
+        storage.add_cargo(
+            scene_id::station, "titanium_ingot", bp->titanium_ingots);
+        check(!manufacturing_can_start(
+                  manufacturing, storage, scene_id::station,
+                  "bp_pulse_laser_s"),
+              "industry requires the blueprint in station storage");
+        storage.add_cargo(scene_id::station, "bp_pulse_laser_s", 1);
+        check(manufacturing_can_start(
+                  manufacturing, storage, scene_id::station,
+                  "bp_pulse_laser_s"),
+              "industry accepts a job with blueprint and materials");
+        check(manufacturing_start(
+                  manufacturing, storage, scene_id::station,
+                  "bp_pulse_laser_s"),
+              "industry starts a manufacturing job");
+        check(storage.cargo_count(scene_id::station, "iron_ingot") == 0
+                  && storage.cargo_count(
+                         scene_id::station, "titanium_ingot") == 0
+                  && storage.cargo_count(
+                         scene_id::station, "bp_pulse_laser_s") == 1,
+              "starting consumes ingots and keeps the reusable blueprint");
+        check(!manufacturing_start(
+                  manufacturing, storage, scene_id::station,
+                  "bp_pulse_laser_s"),
+              "industry allows only one active job");
+        manufacturing_update(manufacturing, bp->seconds * 0.5f);
+        check(!manufacturing_ready(manufacturing, scene_id::station)
+                  && manufacturing_claim(
+                         manufacturing, storage, scene_id::station) == 0,
+              "industry withholds output until the job finishes");
+        manufacturing_update(manufacturing, bp->seconds);
+        check(manufacturing_ready(manufacturing, scene_id::station),
+              "industry job becomes ready after its duration");
+        check(manufacturing_claim(
+                  manufacturing, storage, scene_id::station) == 1
+                  && storage.cargo_count(
+                         scene_id::station, "pulse_laser_s") == 1,
+              "claiming adds the finished weapon to station storage");
+        check(!manufacturing.job.active
+                  && manufacturing_claim(
+                         manufacturing, storage, scene_id::station) == 0,
+              "claiming clears the job and cannot repeat");
+        storage.add_cargo(scene_id::station, "iron_ingot", bp->iron_ingots);
+        storage.add_cargo(
+            scene_id::station, "titanium_ingot", bp->titanium_ingots);
+        check(manufacturing_start(
+                  manufacturing, storage, scene_id::station,
+                  "bp_pulse_laser_s"),
+              "industry can start another job after claiming");
+        manufacturing_update(manufacturing, bp->seconds);
+        check(manufacturing_claim(
+                  manufacturing, storage, scene_id::cygnus_relay) == 0
+                  && manufacturing.job.active,
+              "industry rejects claiming a job at another station");
     }
 
     {

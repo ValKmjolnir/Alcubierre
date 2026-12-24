@@ -36,6 +36,7 @@
 #include "ui/weapon_rack.hpp"
 #include "ui/warp_status.hpp"
 #include "utils/input_manager.hpp"
+#include "economy/economy.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/station_storage.hpp"
 #include "scenes/site_state.hpp"
@@ -129,6 +130,7 @@ private:
 
     player_fleet fleet_;
     station_storage station_storage_;
+    manufacturing_state manufacturing_;
     int aurels_ = 1000;
     site_state_store site_states_;
     ship* player_ship_ = nullptr;
