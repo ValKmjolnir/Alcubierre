@@ -87,7 +87,7 @@ Rectangle station_panel::button_bounds(const Rectangle& panel, int index) const 
     const float button_height = ui_scaled(int(kButtonHeight), s);
     const float gap = ui_scaled(int(kButtonGap), s);
     const float bottom = panel.y + panel.height - padding - button_height;
-    if (index == 3) {
+    if (index == 4) {
         return {
             panel.x + padding,
             bottom,
@@ -97,7 +97,7 @@ Rectangle station_panel::button_bounds(const Rectangle& panel, int index) const 
     }
     const float row_gap = ui_scaled(6, s, 3);
     const float row_width =
-        (panel.width - 2.0f * padding - row_gap * 2.0f) / 3.0f;
+        (panel.width - 2.0f * padding - row_gap * 3.0f) / 4.0f;
     const float y = bottom - row_gap - button_height;
     return {
         panel.x + padding + float(index) * (row_width + row_gap),
@@ -127,7 +127,7 @@ station_panel_action station_panel::update() {
 
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
         pressed_ = -1;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             if (CheckCollisionPointRec(mouse, button_bounds(panel, i))) {
                 pressed_ = i;
                 break;
@@ -149,7 +149,8 @@ station_panel_action station_panel::update() {
     case 0: return station_panel_action::storage;
     case 1: return station_panel_action::hangar;
     case 2: return station_panel_action::market;
-    case 3: return station_panel_action::undock;
+    case 3: return station_panel_action::mission;
+    case 4: return station_panel_action::undock;
     default: return station_panel_action::none;
     }
 }
@@ -229,9 +230,11 @@ void station_panel::draw(const char* region, const char* system,
     const int button_divider_y = int(storage.y) - ui_scaled(12, s);
     DrawRectangle(divider_x, button_divider_y, divider_width, 1, kDivider);
 
-    const char* labels[] = { "STORAGE", "HANGAR", "MARKET", "UNDOCK" };
-    const int label_size = ui_scaled(16, s, 11);
-    for (int i = 0; i < 4; i++) {
+    const char* labels[] = {
+        "STORAGE", "HANGAR", "MARKET", "MISSIONS", "UNDOCK"
+    };
+    const int label_size = ui_scaled(14, s, 10);
+    for (int i = 0; i < 5; i++) {
         const Rectangle button = button_bounds(panel, i);
         const bool hovered =
             CheckCollisionPointRec(GetMousePosition(), button);

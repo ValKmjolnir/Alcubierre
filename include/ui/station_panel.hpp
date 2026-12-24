@@ -11,6 +11,7 @@ enum class station_panel_action {
     storage,
     hangar,
     market,
+    mission,
     undock
 };
 

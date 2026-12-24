@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -53,6 +54,9 @@ public:
     void set_black_hole_direction(const Vector3& direction);
 
     ship* player() const { return player_; }
+    void set_ship_destroyed_callback(std::function<void(ship&)> callback) {
+        ship_destroyed_callback_ = std::move(callback);
+    }
     const std::vector<ship*>& hostiles() const { return hostiles_; }
     const std::vector<ship*>& friendlies() const { return friendlies_; }
     // Every non-player ship, friends and hostiles; brackets and picking use it.
@@ -109,4 +113,5 @@ protected:
     std::vector<wreck*> wrecks_;
     std::vector<map_marker> map_static_;
     std::vector<warp_anchor> anchors_;
+    std::function<void(ship&)> ship_destroyed_callback_;
 };

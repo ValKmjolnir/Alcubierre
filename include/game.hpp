@@ -17,6 +17,7 @@
 #include "ui/cargo_window.hpp"
 #include "ui/hangar_window.hpp"
 #include "ui/market_window.hpp"
+#include "ui/mission_window.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/station_menu.hpp"
 #include "ui/station_panel.hpp"
@@ -38,6 +39,7 @@
 #include "ui/warp_status.hpp"
 #include "utils/input_manager.hpp"
 #include "economy/economy.hpp"
+#include "missions/mission.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/station_storage.hpp"
 #include "scenes/site_state.hpp"
@@ -97,6 +99,7 @@ private:
     station_panel station_panel_;
     hangar_window hangar_;
     market_window market_;
+    mission_window mission_ui_;
     cargo_window ship_hold_;
     cargo_window station_storage_window_;
     dock_status dock_status_;
@@ -134,6 +137,7 @@ private:
     player_fleet fleet_;
     station_storage station_storage_;
     manufacturing_state manufacturing_;
+    mission_state missions_;
     int aurels_ = 1000;
     site_state_store site_states_;
     ship* player_ship_ = nullptr;

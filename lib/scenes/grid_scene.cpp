@@ -297,6 +297,9 @@ void grid_scene::update(float dt) {
             continue;
         }
         wreck_spawned_.push_back(unit);
+        if (ship_destroyed_callback_) {
+            ship_destroyed_callback_(*unit);
+        }
         const ship_class_def& cls = unit->ship_class();
         if (TextIsEqual(cls.id, "capsule")) {
             continue;

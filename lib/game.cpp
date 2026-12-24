@@ -252,6 +252,7 @@ game::game()
             station_storage_.add_cargo(scene_id::station, items[i].id, 1);
         }
     }
+    mission_state_init(missions_);
 
     setup_scene();
     setup_ui();
@@ -332,6 +333,12 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     ship_hold_.close();
     station_storage_window_.close();
     market_.close();
+    mission_ui_.close();
+    active_scene_->set_ship_destroyed_callback([this](ship& unit) {
+        if (unit.relation() == ship_relation::hostile && active_scene_) {
+            mission_on_hostile_destroyed(missions_, active_scene_->id());
+        }
+    });
 
     const bool station_interior =
         active_scene_->id() == scene_id::station_interior;
@@ -565,6 +572,7 @@ void game::return_to_title() {
     station_panel_.set_visible(false);
     hangar_.close();
     market_.close();
+    mission_ui_.close();
     ship_hold_.close();
     station_storage_window_.close();
     death_dialog_.close();
@@ -597,6 +605,7 @@ void game::setup_ui() {
     modals_.add(station_panel_);
     modals_.add(hangar_);
     modals_.add(market_);
+    modals_.add(mission_ui_);
     modals_.add(ship_hold_);
     modals_.add(station_storage_window_);
     modals_.add(debug_window_);
@@ -667,6 +676,7 @@ void game::toggle_star_map() {
     ship_hold_.close();
     station_storage_window_.close();
     market_.close();
+    mission_ui_.close();
     pick_armed_ = false;
     side_bar_.cancel_input();
 }
@@ -754,6 +764,7 @@ void game::handle_player_ship_destroyed() {
     anchor_menu_.close();
     hangar_.close();
     market_.close();
+    mission_ui_.close();
     ship_hold_.close();
     station_storage_window_.close();
     side_bar_.cancel_input();
@@ -1144,6 +1155,7 @@ void game::handle_input() {
 
         if (station_panel_.visible() && !docking_active()
             && !hangar_.visible() && !market_.visible()
+            && !mission_ui_.visible()
             && !station_storage_window_.visible()) {
             const station_panel_action panel_action = station_panel_.update();
             if (panel_action == station_panel_action::storage) {
@@ -1161,6 +1173,8 @@ void game::handle_input() {
                 hangar_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::market) {
                 market_.open(station_panel_.bounds());
+            } else if (panel_action == station_panel_action::mission) {
+                mission_ui_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::undock) {
                 start_undocking();
             }
@@ -1212,6 +1226,17 @@ void game::handle_input() {
                 case market_window_action::none:
                     break;
                 }
+            }
+        }
+        if (!photo_mode_ && !menu_.get_show_menu()
+            && mission_ui_.visible() && !docking_active()) {
+            const mission_window_result mission_action = mission_ui_.update(
+                missions_, station_storage_, station_panel_.bounds());
+            if (mission_action.action == mission_window_action::accept) {
+                mission_accept(missions_, mission_action.index);
+            } else if (mission_action.action == mission_window_action::claim) {
+                mission_claim(missions_, mission_action.index, station_storage_,
+                              aurels_, dock_origin_scene_);
             }
         }
         const bool can_transfer = !photo_mode_ && !menu_.get_show_menu()
@@ -1371,6 +1396,7 @@ void game::simulate(float dt) {
             anchor_menu_.close();
             hangar_.close();
             market_.close();
+            mission_ui_.close();
             ship_hold_.close();
             station_storage_window_.close();
             pending_wreck_ = nullptr;
@@ -1415,6 +1441,7 @@ void game::simulate(float dt) {
             ship_hold_.close();
             station_storage_window_.close();
             market_.close();
+            mission_ui_.close();
             break;
         case warp_driver::event::jump:
             handle_warp_jump();
@@ -1673,6 +1700,7 @@ void game::start_docking_request() {
     ship_hold_.close();
     station_storage_window_.close();
     market_.close();
+    mission_ui_.close();
     undocking_ = false;
     dock_phase_ = dock_phase::requesting;
     dock_timer_ = 0.0f;
@@ -1695,6 +1723,7 @@ void game::start_undocking() {
     station_panel_.set_visible(false);
     hangar_.close();
     market_.close();
+    mission_ui_.close();
     ship_hold_.close();
     station_storage_window_.close();
     player_ship_->halt_navigation();
@@ -2287,6 +2316,7 @@ void game::render() {
                              station_panel_.bounds());
                 market_.draw(station_storage_, manufacturing_, dock_origin_scene_, aurels_,
                              station_panel_.bounds());
+                mission_ui_.draw(missions_, station_storage_);
             }
         } else {
             broadcast_.draw(window_.width(), window_.height(),

@@ -9,6 +9,7 @@
 #include "combat/loot.hpp"
 #include "combat/weapon_def.hpp"
 #include "economy/economy.hpp"
+#include "missions/mission.hpp"
 #include "scenes/scene_rebase.hpp"
 #include "scenes/scene_id.hpp"
 #include "ship/player_fleet.hpp"
@@ -656,6 +657,95 @@ void test_economy() {
     }
 }
 
+void test_missions() {
+    int fleet_index = -1;
+    int supply_index = -1;
+    int courier_index = -1;
+    for (int i = 0; i < mission_definition_count(); i++) {
+        const mission_def& def = mission_definitions()[i];
+        if (TextIsEqual(def.id, "fleet_sweep")) {
+            fleet_index = i;
+        } else if (TextIsEqual(def.id, "iron_supply")) {
+            supply_index = i;
+        } else if (TextIsEqual(def.id, "titanium_run")) {
+            courier_index = i;
+        }
+    }
+    check(fleet_index >= 0 && supply_index >= 0 && courier_index >= 0,
+          "mission catalog defines combat, supply and courier jobs");
+
+    mission_state state;
+    mission_state_init(state);
+    station_storage storage;
+    int aurels = 0;
+
+    check(mission_can_accept(state, fleet_index),
+          "an available mission can be accepted");
+    check(mission_accept(state, fleet_index),
+          "accepting puts a mission into the active slot");
+    check(mission_status_for(state, fleet_index, storage)
+              == mission_status::active,
+          "accepted combat mission starts active");
+    check(!mission_can_accept(state, supply_index),
+          "only one mission can be active at a time");
+    mission_on_hostile_destroyed(state, scene_id::gate);
+    check(mission_progress(state, fleet_index, storage) == 0,
+          "kills in the wrong site do not advance a combat mission");
+    mission_on_hostile_destroyed(state, scene_id::fleet);
+    check(mission_status_for(state, fleet_index, storage)
+              == mission_status::ready,
+          "kills in the target site ready the combat mission");
+    check(mission_claim(state, fleet_index, storage, aurels,
+                        scene_id::station),
+          "a ready combat mission can be claimed");
+    check(aurels == mission_definitions()[fleet_index].reward_aurels
+              && mission_status_for(state, fleet_index, storage)
+                  == mission_status::completed,
+          "claiming a combat mission pays and completes it");
+    check(storage.cargo_count(scene_id::station, "damaged_components")
+              == mission_definitions()[fleet_index].reward_item_count,
+          "claiming grants the mission reward item");
+
+    aurels = 0;
+    check(mission_accept(state, supply_index),
+          "another mission can be accepted after claiming");
+    storage.add_cargo(scene_id::station, "iron_ore", 10);
+    check(mission_status_for(state, supply_index, storage)
+              == mission_status::active,
+          "supply mission waits for the full delivery");
+    storage.add_cargo(scene_id::station, "iron_ore", 10);
+    check(mission_progress(state, supply_index, storage) == 20
+              && mission_status_for(state, supply_index, storage)
+                  == mission_status::ready,
+          "supply mission tracks station storage deliveries");
+    const int ingots_before =
+        storage.cargo_count(scene_id::station, "iron_ingot");
+    check(mission_claim(state, supply_index, storage, aurels,
+                        scene_id::station),
+          "a ready supply mission can be claimed");
+    check(storage.cargo_count(scene_id::station, "iron_ore") == 0
+              && storage.cargo_count(scene_id::station, "iron_ingot")
+                  == ingots_before
+                      + mission_definitions()[supply_index].reward_item_count
+              && aurels == mission_definitions()[supply_index].reward_aurels,
+          "supply claim consumes the delivery and pays the reward");
+
+    aurels = 0;
+    check(mission_accept(state, courier_index),
+          "courier mission can be accepted");
+    storage.add_cargo(scene_id::cygnus_relay, "titanium_ingot", 15);
+    check(mission_status_for(state, courier_index, storage)
+              == mission_status::ready,
+          "courier mission reads the destination station storage");
+    check(mission_claim(state, courier_index, storage, aurels,
+                        scene_id::cygnus_relay)
+              && storage.cargo_count(
+                     scene_id::cygnus_relay, "titanium_ingot") == 0
+              && storage.cargo_count(
+                     scene_id::cygnus_relay, "pulse_laser_s") == 2,
+          "courier claim consumes the delivery at the destination");
+}
+
 void run_core_tests() {
     test_game_config();
     test_scene_rebase();
@@ -666,4 +756,5 @@ void run_core_tests() {
     test_wreck_loot();
     test_station_storage();
     test_economy();
+    test_missions();
 }

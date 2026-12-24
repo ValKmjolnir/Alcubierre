@@ -38,6 +38,7 @@ set(SOURCES
     lib/object/model_object.cpp
     lib/object/wreck.cpp
     lib/combat/loot.cpp
+    lib/missions/mission.cpp
     lib/object/station_object.cpp
     lib/object/gate_object.cpp
     lib/object/asteroid_field.cpp
@@ -64,6 +65,7 @@ set(SOURCES
     lib/ui/widget/textbox.cpp
     lib/ui/ui_window.cpp
     lib/ui/close_button.cpp
+    lib/ui/mission_window.cpp
     lib/ui/death_dialog.cpp
     lib/ui/ui_theme.cpp
     lib/ui/ui_metrics.cpp
