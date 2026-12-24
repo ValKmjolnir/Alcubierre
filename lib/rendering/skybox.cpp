@@ -292,7 +292,7 @@ void skybox::init_mesh() {
 }
 
 void skybox::load_shader() {
-    auto load_res = shader_manager::instance().load("skybox.vs", "skybox.fs");
+    auto load_res = shader_manager::instance().load_with_includes("skybox.vs", "skybox.fs");
     shader_ = load_res.shader;
     if (!load_res.success) {
         TraceLog(LOG_FATAL, "skybox: Failed to load shader");

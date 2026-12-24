@@ -41,7 +41,7 @@ black_hole::black_hole(const Vector3& direction)
     , object()
     , sky_direction_(Vector3Normalize(direction))
     , disk_normal_(disk_normal_for(Vector3Normalize(direction))) {
-    auto shader_res = shader_manager::instance().load("black_hole.vs", "black_hole.fs");
+    auto shader_res = shader_manager::instance().load_with_includes("black_hole.vs", "black_hole.fs");
     shader_ = shader_res.shader;
 
     Image blank = GenImageColor(1, 1, WHITE);
