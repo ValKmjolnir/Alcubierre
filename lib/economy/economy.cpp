@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "combat/weapon_def.hpp"
+#include "ship/player_fleet.hpp"
+#include "ship/ship_class.hpp"
 #include "ship/station_storage.hpp"
 
 namespace {
@@ -32,16 +34,17 @@ int weapon_buy_price(const weapon_def& weapon) {
 struct item_stack {
     int iron;
     int titanium;
+    int components;
     float seconds;
 };
 
 item_stack blueprint_materials(const weapon_def& weapon) {
-    item_stack c { 3, 1, 5.0f };
+    item_stack c { 3, 1, 0, 5.0f };
     switch (weapon.size) {
-    case weapon_size::small: c = { 3, 1, 5.0f }; break;
-    case weapon_size::medium: c = { 15, 5, 15.0f }; break;
-    case weapon_size::large: c = { 60, 20, 45.0f }; break;
-    case weapon_size::capital: c = { 220, 75, 120.0f }; break;
+    case weapon_size::small: c = { 3, 1, 0, 5.0f }; break;
+    case weapon_size::medium: c = { 15, 5, 0, 15.0f }; break;
+    case weapon_size::large: c = { 60, 20, 0, 45.0f }; break;
+    case weapon_size::capital: c = { 220, 75, 0, 120.0f }; break;
     }
     int pct = 100;
     switch (weapon.category) {
@@ -53,6 +56,27 @@ item_stack blueprint_materials(const weapon_def& weapon) {
     c.iron = std::max(1, c.iron * pct / 100);
     c.titanium = std::max(1, c.titanium * pct / 100);
     return c;
+}
+
+item_stack ship_materials(const ship_class_def& cls) {
+    switch (cls.size) {
+    case ship_size::capsule: return { 0, 0, 0, 0.0f };
+    case ship_size::frigate: return { 30, 10, 1, 30.0f };
+    case ship_size::destroyer: return { 70, 22, 2, 50.0f };
+    case ship_size::cruiser: return { 150, 48, 4, 90.0f };
+    case ship_size::battlecruiser: return { 230, 78, 6, 130.0f };
+    case ship_size::battleship: return { 360, 125, 9, 200.0f };
+    case ship_size::carrier: return { 600, 220, 15, 300.0f };
+    case ship_size::dreadnought: return { 800, 300, 20, 360.0f };
+    case ship_size::supercarrier: return { 1200, 480, 30, 480.0f };
+    case ship_size::titan: return { 1900, 800, 45, 600.0f };
+    }
+    return { 30, 10, 1, 30.0f };
+}
+
+int ship_blueprint_price(const ship_class_def& cls) {
+    const item_stack cost = ship_materials(cls);
+    return (cost.iron * 24 + cost.titanium * 52 + cost.components * 44) * 2;
 }
 
 struct catalog_holder {
@@ -88,6 +112,21 @@ const catalog_holder& catalog_holder_instance() {
                 id, name, item_kind::blueprint, buy, buy * 60 / 100
             });
         }
+        const ship_class_def* classes = ship_class_catalog();
+        const int class_count = ship_class_catalog_size();
+        for (int i = 0; i < class_count; i++) {
+            if (!classes[i].hangar_ship) {
+                continue;
+            }
+            const int buy = ship_blueprint_price(classes[i]);
+            h.text.push_back(std::string("bp_") + classes[i].id);
+            const char* id = h.text.back().c_str();
+            h.text.push_back(std::string(classes[i].name) + " Blueprint");
+            const char* name = h.text.back().c_str();
+            h.items.push_back({
+                id, name, item_kind::blueprint, buy, buy * 60 / 100
+            });
+        }
         return h;
     }();
     return holder;
@@ -105,6 +144,19 @@ struct recipe_holder {
 const recipe_holder& recipe_holder_instance() {
     static const recipe_holder holder = [] {
         recipe_holder h;
+        const ship_class_def* classes = ship_class_catalog();
+        const int class_count = ship_class_catalog_size();
+        for (int i = 0; i < class_count; i++) {
+            if (!classes[i].hangar_ship) {
+                continue;
+            }
+            const item_stack cost = ship_materials(classes[i]);
+            h.text.push_back(std::string("bp_") + classes[i].id);
+            h.recipes.push_back({
+                h.text.back().c_str(), classes[i].id, 1,
+                cost.iron, cost.titanium, cost.components, cost.seconds
+            });
+        }
         const weapon_def* weapons = weapon_catalog();
         const int count = weapon_catalog_size();
         for (int i = 0; i < count; i++) {
@@ -112,7 +164,7 @@ const recipe_holder& recipe_holder_instance() {
             h.text.push_back(std::string("bp_") + weapons[i].id);
             h.recipes.push_back({
                 h.text.back().c_str(), weapons[i].id, 1,
-                cost.iron, cost.titanium, cost.seconds
+                cost.iron, cost.titanium, cost.components, cost.seconds
             });
         }
         return h;
@@ -283,8 +335,13 @@ bool manufacturing_can_start(const manufacturing_state& state,
     if (storage.cargo_count(station, "iron_ingot") < recipe->iron_ingots) {
         return false;
     }
-    return storage.cargo_count(station, "titanium_ingot")
-        >= recipe->titanium_ingots;
+    if (storage.cargo_count(station, "titanium_ingot")
+        < recipe->titanium_ingots) {
+        return false;
+    }
+    return recipe->damaged_components <= 0
+        || storage.cargo_count(station, "damaged_components")
+            >= recipe->damaged_components;
 }
 
 bool manufacturing_start(manufacturing_state& state,
@@ -303,6 +360,13 @@ bool manufacturing_start(manufacturing_state& state,
     if (!storage.remove_cargo(
             station, "titanium_ingot", recipe->titanium_ingots)) {
         storage.add_cargo(station, "iron_ingot", recipe->iron_ingots);
+        return false;
+    }
+    if (recipe->damaged_components > 0
+        && !storage.remove_cargo(
+            station, "damaged_components", recipe->damaged_components)) {
+        storage.add_cargo(station, "iron_ingot", recipe->iron_ingots);
+        storage.add_cargo(station, "titanium_ingot", recipe->titanium_ingots);
         return false;
     }
     state.job = {};
@@ -330,12 +394,20 @@ bool manufacturing_ready(const manufacturing_state& state, scene_id station) {
 
 int manufacturing_claim(manufacturing_state& state,
                         station_storage& storage,
-                        scene_id station) {
+                        scene_id station,
+                        player_fleet* fleet) {
     if (!manufacturing_ready(state, station)) {
         return 0;
     }
     const int count = state.job.output_count;
     const char* output_id = state.job.output_id;
+    if (const ship_class_def* cls = find_ship_class(output_id)) {
+        if (!cls->hangar_ship || !fleet || !fleet->add_ship(output_id)) {
+            return 0;
+        }
+        state.job = {};
+        return 1;
+    }
     if (!storage.add_cargo(station, output_id, count)) {
         return 0;
     }

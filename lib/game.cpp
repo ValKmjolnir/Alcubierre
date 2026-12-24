@@ -1206,7 +1206,8 @@ void game::handle_input() {
                     break;
                 case market_window_action::manufacture_claim:
                     manufacturing_claim(
-                        manufacturing_, station_storage_, dock_origin_scene_);
+                        manufacturing_, station_storage_, dock_origin_scene_,
+                        &fleet_);
                     break;
                 case market_window_action::none:
                     break;

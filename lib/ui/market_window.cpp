@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "economy/economy.hpp"
+#include "ship/ship_class.hpp"
 #include "ship/station_storage.hpp"
 #include "ui/close_button.hpp"
 #include "ui/ui_metrics.hpp"
@@ -44,6 +45,16 @@ void draw_right(const char* text, int right_x, int y, int font_size,
                 Color color) {
     DrawText(text, right_x - MeasureText(text, font_size), y, font_size,
              color);
+}
+
+const char* output_name_for(const char* output_id) {
+    if (const item_def* item = find_item(output_id)) {
+        return item->name;
+    }
+    if (const ship_class_def* cls = find_ship_class(output_id)) {
+        return cls->name;
+    }
+    return output_id;
 }
 
 void draw_button(const Rectangle& rect, const char* label, bool enabled,
@@ -445,11 +456,17 @@ void market_window::draw(const station_storage& storage,
     const int column_y = l.tabs_top + l.tabs_height
         + (l.column_header_height - column_font) / 2;
     DrawText("ITEM", l.item_left, column_y, column_font, kMuted);
+    const int bp_right = l.owned_right;
+    const int time_right = bp_right - ui_scaled(44, s, 26);
+    const int cp_right = time_right - ui_scaled(42, s, 24);
+    const int ti_right = cp_right - ui_scaled(38, s, 22);
+    const int fe_right = ti_right - ui_scaled(38, s, 22);
     if (tab_ == tab::industry) {
-        draw_right("FE", l.type_right, column_y, column_font, kMuted);
-        draw_right("TI", l.buy_right, column_y, column_font, kMuted);
-        draw_right("TIME", l.sell_right, column_y, column_font, kMuted);
-        draw_right("BP", l.owned_right, column_y, column_font, kMuted);
+        draw_right("FE", fe_right, column_y, column_font, kMuted);
+        draw_right("TI", ti_right, column_y, column_font, kMuted);
+        draw_right("CP", cp_right, column_y, column_font, kMuted);
+        draw_right("TIME", time_right, column_y, column_font, kMuted);
+        draw_right("BP", bp_right, column_y, column_font, kMuted);
     } else {
         draw_right("TYPE", l.type_right, column_y, column_font, kMuted);
         draw_right("BUY", l.buy_right, column_y, column_font, kMuted);
@@ -521,25 +538,29 @@ void market_window::draw(const station_storage& storage,
                        batches > 0 ? kText : kMuted);
         } else {
             const blueprint_recipe& recipe = blueprint_recipes()[index];
-            const item_def* output = find_item(recipe.output_id);
             const int blueprints =
                 storage.cargo_count(station, recipe.blueprint_id);
             char iron[24];
             char titanium[24];
+            char components[24];
             char duration[24];
             char owned_bp[24];
             snprintf(iron, sizeof(iron), "%d", recipe.iron_ingots);
             snprintf(titanium, sizeof(titanium), "%d", recipe.titanium_ingots);
+            snprintf(components, sizeof(components), "%d",
+                     recipe.damaged_components);
             snprintf(duration, sizeof(duration), "%ds",
                      int(recipe.seconds));
             snprintf(owned_bp, sizeof(owned_bp), "x%d", blueprints);
-            DrawText(output ? output->name : recipe.output_id,
+            DrawText(output_name_for(recipe.output_id),
                      l.item_left, text_y, row_font,
                      selected ? WHITE : kTextBright);
-            draw_right(iron, l.type_right, text_y, row_font, kText);
-            draw_right(titanium, l.buy_right, text_y, row_font, kText);
-            draw_right(duration, l.sell_right, text_y, row_font, kText);
-            draw_right(owned_bp, l.owned_right, text_y, row_font,
+            draw_right(iron, fe_right, text_y, row_font, kText);
+            draw_right(titanium, ti_right, text_y, row_font, kText);
+            draw_right(components, cp_right, text_y, row_font,
+                       recipe.damaged_components > 0 ? kText : kMuted);
+            draw_right(duration, time_right, text_y, row_font, kText);
+            draw_right(owned_bp, bp_right, text_y, row_font,
                        blueprints > 0 ? kText : kMuted);
         }
     }
@@ -568,10 +589,7 @@ void market_window::draw(const station_storage& storage,
         } else if (manufacturing.job.station != station) {
             snprintf(status, sizeof(status), "INDUSTRY BUSY AT ANOTHER STATION");
         } else {
-            const item_def* output =
-                find_item(manufacturing.job.output_id);
-            const char* name = output ? output->name
-                                      : manufacturing.job.output_id;
+            const char* name = output_name_for(manufacturing.job.output_id);
             if (manufacturing_ready(manufacturing, station)) {
                 snprintf(status, sizeof(status), "%s  READY - CLAIM", name);
                 status_color = kAccent;

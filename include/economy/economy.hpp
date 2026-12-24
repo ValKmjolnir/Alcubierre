@@ -3,6 +3,7 @@
 #include "scenes/scene_id.hpp"
 
 class station_storage;
+class player_fleet;
 
 enum class item_kind {
     ore,
@@ -49,6 +50,7 @@ struct blueprint_recipe {
     int output_count;
     int iron_ingots;
     int titanium_ingots;
+    int damaged_components;
     float seconds;
 };
 
@@ -82,4 +84,5 @@ void manufacturing_update(manufacturing_state& state, float dt);
 bool manufacturing_ready(const manufacturing_state& state, scene_id station);
 int manufacturing_claim(manufacturing_state& state,
                         station_storage& storage,
-                        scene_id station);
+                        scene_id station,
+                        player_fleet* fleet = nullptr);
