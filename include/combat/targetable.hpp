@@ -6,7 +6,8 @@
 
 enum class target_kind {
     ship,
-    asteroid
+    asteroid,
+    wreck
 };
 
 class targetable {
@@ -20,5 +21,9 @@ public:
     virtual const char* target_name() const = 0;
     virtual const char* target_type() const = 0;
     virtual float marker_length() const = 0;
+    virtual float lock_signature_radius() const {
+        const float length = marker_length();
+        return length > 1.0f ? length : 1.0f;
+    }
     virtual ship_relation relation() const = 0;
 };

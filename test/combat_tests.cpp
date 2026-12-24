@@ -10,6 +10,7 @@
 #include "combat/weapon_mount.hpp"
 #include "object/asteroid_field.hpp"
 #include "object/model_object.hpp"
+#include "object/wreck.hpp"
 #include "rendering/mesh_renderer.hpp"
 #include "ship/ore_def.hpp"
 #include "ship/ship.hpp"
@@ -163,12 +164,12 @@ void test_weapon_fitting_and_gating(const ship_class_def& cls,
         owner.aim_at(target);
         run_steps(owner, 30);
         check(!owner.is_locked(&target),
-              "lock is still acquiring at half a second");
+              "lock is still acquiring half a second in");
         check(!mount->cycling(),
               "weapon does not cycle before the lock completes");
         check_near(target.health().shield, target.max_health().shield, 0.01f,
                    "weapon deals no damage before the lock completes");
-        run_steps(owner, 40);
+        run_steps(owner, 150);
         check(owner.is_locked(&target), "lock completes in flight");
         check(target.health().shield < target.max_health().shield,
               "weapon fires once the lock completes");
@@ -180,7 +181,7 @@ void test_weapon_fitting_and_gating(const ship_class_def& cls,
         ship target(renderer, cls, { 0.0f, 0.0f, -beyond_range }, 0.0f);
         check(owner.install_weapon(0, *laser), "laser installs for range check");
         owner.aim_at(target);
-        run_steps(owner, 120);
+        run_steps(owner, 170);
         check(owner.is_locked(&target),
               "out-of-range target still completes the lock");
         check(!owner.mount_at(0)->cycling(),
@@ -206,7 +207,7 @@ void test_capacitor_gating(const ship_class_def& cls,
     owner.aim_at(target);
 
     bool unpowered_cycle_kept = false;
-    for (int i = 0; i < 60; i++) {
+    for (int i = 0; i < 170; i++) {
         owner.update(kStep);
         owner.consume_capacitor(owner.capacitor());
         if (owner.is_locked(&target) && mount->cycling()
@@ -417,7 +418,7 @@ void test_projectile_weapon(const ship_class_def& cls,
     check_near(target.health().shield, target.max_health().shield, 0.01f,
                "projectile deals no damage before the lock completes");
 
-    run_steps(owner, 150);
+    run_steps(owner, 220);
     check(mount->cycling(),
           "projectile weapon cycles while its target is engaged");
     check(target.health().shield < target.max_health().shield,
@@ -474,7 +475,7 @@ void test_turret_arc_and_online_gating(const ship_class_def& cls,
             return;
         }
         owner.aim_at(target);
-        run_steps(owner, 90);
+        run_steps(owner, 170);
         check(owner.is_locked(&target),
               "overhead target lock still completes");
         check(!mount->cycling(),
@@ -493,7 +494,7 @@ void test_turret_arc_and_online_gating(const ship_class_def& cls,
             return;
         }
         owner.aim_at(target);
-        run_steps(owner, 90);
+        run_steps(owner, 170);
         check(mount->cycling(),
               "weapon cycles while engaged and online");
         const float damaged_shield = target.health().shield;
@@ -584,14 +585,14 @@ void test_locks_yaw_and_align(const ship_class_def& cls,
         check(hunter.current_target() == &target_b,
               "aiming switches the current target");
 
-        run_steps(hunter, 24);
+        run_steps(hunter, 75);
         check_near(hunter.lock_progress(&target_a), 0.5f, 0.02f,
                    "first lock reaches half progress");
         check_near(hunter.lock_progress(&target_b), 0.5f, 0.02f,
                    "second lock acquires in parallel");
         check(!hunter.is_locked(&target_a) && !hunter.is_locked(&target_b),
-              "locks are still open at half a second");
-        run_steps(hunter, 30);
+              "locks are still open at half progress");
+        run_steps(hunter, 80);
         check(hunter.is_locked(&target_a) && hunter.is_locked(&target_b),
               "both locks complete after the acquire time");
 
@@ -841,7 +842,7 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
         }
     });
     miner.aim_at(*rock);
-    run_steps(miner, 80);
+    run_steps(miner, 170);
     check(miner.is_locked(rock), "mining laser locks onto an asteroid");
     check(rock->reserve < rock->max_reserve,
           "mining beam drains the asteroid reserve");
@@ -934,6 +935,64 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
           "ship runtime state keeps a destroyed ship destroyed");
 }
 
+void test_lock_timing_by_ship_state() {
+    const ship_class_def* corvette = find_ship_class("corvette_glb");
+    const ship_class_def* battleship = find_ship_class("battleship");
+    const ship_class_def* titan = find_ship_class("titan_blockout");
+    check(corvette && battleship && titan,
+          "lock timing classes exist in the catalog");
+    if (!corvette || !battleship || !titan) {
+        return;
+    }
+    const float corvette_time = target_lock_seconds(
+        corvette->scan_resolution, corvette->signature_radius);
+    check_near(corvette_time, target_lock::kMinAcquireSeconds, 0.01f,
+               "corvette locks a corvette at the minimum acquire time");
+    const float battleship_time = target_lock_seconds(
+        battleship->scan_resolution, corvette->signature_radius);
+    check(battleship_time > corvette_time,
+          "a battleship takes longer than a corvette to lock a corvette");
+    const float titan_time = target_lock_seconds(
+        titan->scan_resolution, corvette->signature_radius);
+    check(titan_time > battleship_time
+              && titan_time <= target_lock::kMaxAcquireSeconds + 0.01f,
+          "a titan locks slowest and is clamped to the maximum");
+    const float corvette_on_titan = target_lock_seconds(
+        corvette->scan_resolution, titan->signature_radius);
+    check(corvette_on_titan <= corvette_time + 0.01f,
+          "a larger target never makes the lock slower");
+}
+
+void test_wreck_behavior(const ship_class_def& cls, null_renderer& renderer) {
+    wreck hull(renderer, cls, { 4.0f, 1.0f, -2.0f }, 25.0f,
+               { cargo_entry { "iron_ingot", 2 } },
+               { cargo_entry { "metal_scraps", 4 } });
+    check(!hull.destroyed() && hull.has_cargo(),
+          "a fresh wreck keeps its loot");
+    check(hull.kind() == target_kind::wreck
+              && TextIsEqual(hull.target_type(), "WRECK"),
+          "wrecks are their own targetable kind");
+    const std::vector<cargo_entry> looted = hull.take_cargo();
+    check(looted.size() == 1 && looted[0].count == 2
+              && !hull.has_cargo(),
+          "looting moves the wreck cargo out");
+    const std::vector<cargo_entry> salvaged = hull.take_salvage();
+    check(salvaged.size() == 1 && salvaged[0].count == 4
+              && hull.destroyed(),
+          "salvaging collects salvage and removes the wreck");
+    check(hull.take_salvage().empty(),
+          "a salvaged wreck cannot be salvaged twice");
+
+    const ship_class_def* capsule = find_ship_class("capsule");
+    check(capsule && !capsule->hangar_ship && capsule->hardpoints.empty(),
+          "capsule class has no hardpoints and stays out of the hangar");
+    if (capsule) {
+        model_object pod_model(renderer, capsule->model_path,
+                               capsule->model_target_length, { 0.0f, 0.0f, 0.0f });
+        check(pod_model.loaded(), "capsule model asset loads");
+    }
+}
+
 void run_combat_tests() {
     test_weapon_catalog_contracts();
     test_shield_bubble_lifecycle();
@@ -943,6 +1002,8 @@ void run_combat_tests() {
         return;
     }
     null_renderer renderer;
+    test_lock_timing_by_ship_state();
+    test_wreck_behavior(*cls, renderer);
     test_damage_and_repair(*cls, renderer);
     test_shield_geometry(*cls, renderer);
     test_weapon_fitting_and_gating(*cls, renderer);

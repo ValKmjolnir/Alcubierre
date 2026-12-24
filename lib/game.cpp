@@ -11,18 +11,42 @@
 #include "scenes/grid_scene.hpp"
 #include "scenes/station_interior_scene.hpp"
 #include "combat/combat_feed.hpp"
+#include "combat/loot.hpp"
 #include "combat/targetable.hpp"
 #include "combat/warp_timing.hpp"
 #include "combat/weapon_def.hpp"
 #include "economy/economy.hpp"
 #include "object/asteroid_field.hpp"
+#include "object/wreck.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
 
 namespace {
 
 constexpr bool kShowExitCorridor = true;
-constexpr float kPlayerRespawnSeconds = 2.5f;
+constexpr float kWreckInteractRange = 250.0f;
+constexpr float kSalvageSeconds = 3.0f;
+constexpr float kPodDeathSeconds = 2.4f;
+
+scene_id nearest_station_for(scene_id current) {
+    switch (current) {
+    case scene_id::cygnus_gate:
+    case scene_id::cygnus_relay:
+    case scene_id::cygnus_shoal:
+    case scene_id::cygnus_periapsis:
+    case scene_id::cygnus_picket:
+        return scene_id::cygnus_relay;
+    default:
+        return scene_id::station;
+    }
+}
+
+void add_cargo_entries(std::vector<cargo_entry>& dst,
+                       const std::vector<cargo_entry>& src) {
+    for (const cargo_entry& entry : src) {
+        cargo_add(dst, entry.item_id.c_str(), entry.count);
+    }
+}
 // A hitch must never let navigation, lock timers or weapon cycles integrate a
 // whole second in one step.
 constexpr float kMaxFrameTime = 1.0f / 30.0f;
@@ -117,6 +141,7 @@ void clamp_camera_to_free(camera_3d& camera, FreePoint is_free) {
 
 const char* ship_size_label(ship_size size) {
     switch (size) {
+    case ship_size::capsule: return "CAPSULE";
     case ship_size::frigate: return "FRIGATE";
     case ship_size::destroyer: return "DESTROYER";
     case ship_size::cruiser: return "CRUISER";
@@ -286,14 +311,19 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     player_ship_ = active_scene_->player();
     if (player_ship_) {
         player_ship_->set_ore_callback([this](const char* ore_id, int amount) {
-            player_fleet_add_cargo(fleet_.active(), ore_id, amount);
+            if (!in_pod_ && !fleet_.empty()) {
+                player_fleet_add_cargo(fleet_.active(), ore_id, amount);
+            }
         });
     }
     hostiles_ = active_scene_->hostiles();
     combat_feed::singleton().clear();
     combat_feed::singleton().set_player(player_ship_);
     active_anchor_ = nullptr;
-    respawn_delay_ = -1.0f;
+    pending_wreck_ = nullptr;
+    pending_wreck_action_ = ship_action::none;
+    salvage_wreck_ = nullptr;
+    salvage_remaining_ = 0.0f;
     clear_target();
     anchor_menu_.close();
     close_ship_menu();
@@ -354,8 +384,12 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
 }
 
 void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_end) {
+    player_ship_state pod_state;
+    pod_state.class_id = "capsule";
+    const player_ship_state& carried_state =
+        in_pod_ ? pod_state : fleet_.active();
     std::unique_ptr<game_scene> next = make_scene(
-        destination, fleet_.active(), &site_states_);
+        destination, carried_state, &site_states_);
     next->build(window_);
 
     const Vector3 player_position = next->player()
@@ -533,15 +567,24 @@ void game::return_to_title() {
     market_.close();
     ship_hold_.close();
     station_storage_window_.close();
+    death_dialog_.close();
     side_bar_.cancel_input();
     pick_armed_ = false;
     pending_scene_.reset();
     pending_corridor_offset_ = {};
+    pending_wreck_ = nullptr;
+    pending_wreck_action_ = ship_action::none;
+    salvage_wreck_ = nullptr;
+    salvage_remaining_ = 0.0f;
+    in_pod_ = false;
+    player_dead_ = false;
+    death_elapsed_ = 0.0f;
     undocking_ = false;
     dock_phase_ = dock_phase::none;
     dock_timer_ = 0.0f;
     transition_amount_ = 0.0f;
     window_.get_transition_renderer().set_amount(0.0f);
+    ensure_starter_ship();
     enter_initial_scene();
     started_ = false;
 }
@@ -563,6 +606,7 @@ void game::setup_ui() {
     modals_.add(station_menu_);
     modals_.add(anchor_menu_);
     modals_.add(map_);
+    modals_.add(death_dialog_);
 }
 
 void game::setup_post_processing() {
@@ -643,12 +687,193 @@ void game::toggle_photo_mode() {
 }
 
 void game::sync_player_runtime() {
-    if (!player_ship_) {
+    if (!player_ship_ || in_pod_ || fleet_.empty()) {
         return;
     }
     player_ship_state& state = fleet_.active();
     state.runtime = player_ship_->runtime_state();
     state.has_runtime = true;
+}
+
+void game::ensure_starter_ship() {
+    if (fleet_.empty()) {
+        fleet_.add_ship("corvette_glb");
+    }
+}
+
+void game::handle_player_ship_destroyed() {
+    if (!player_ship_ || !active_scene_) {
+        return;
+    }
+    static unsigned int roll_seed = 1;
+    const ship_class_def& cls = player_ship_->ship_class();
+    const Vector3 position = player_ship_->position();
+    const float yaw = player_ship_->yaw_deg();
+
+    std::vector<cargo_entry> loot;
+    if (!fleet_.empty()) {
+        const player_ship_state& state = fleet_.active();
+        for (const cargo_entry& entry : state.cargo) {
+            cargo_add(loot, entry.item_id.c_str(), entry.count);
+        }
+        for (const std::string& weapon_id : state.weapons) {
+            if (!weapon_id.empty()) {
+                cargo_add(loot, weapon_id.c_str(), 1);
+            }
+        }
+    }
+    std::vector<cargo_entry> salvage =
+        roll_wreck_salvage(cls, roll_seed++);
+
+    if (!fleet_.empty()) {
+        fleet_.remove(fleet_.active_index());
+    }
+    if (!TextIsEqual(cls.id, "capsule")) {
+        active_scene_->add_wreck(
+            cls, position, yaw, std::move(loot), std::move(salvage));
+    }
+
+    const float offset = fmaxf(1.5f, cls.length * 0.12f);
+    const Vector3 pod_position =
+        Vector3Add(position, Vector3{ 0.0f, offset, 0.0f });
+    ship& pod = active_scene_->spawn_player_pod(pod_position, yaw);
+    player_ship_ = &pod;
+    in_pod_ = true;
+    player_dead_ = false;
+    death_elapsed_ = 0.0f;
+    warp_.reset();
+    pending_scene_.reset();
+    pending_corridor_offset_ = {};
+    pending_wreck_ = nullptr;
+    pending_wreck_action_ = ship_action::none;
+    salvage_wreck_ = nullptr;
+    salvage_remaining_ = 0.0f;
+
+    close_ship_menu();
+    station_menu_.close();
+    anchor_menu_.close();
+    hangar_.close();
+    market_.close();
+    ship_hold_.close();
+    station_storage_window_.close();
+    side_bar_.cancel_input();
+    clear_target();
+    camera_.set_target(player_ship_->position());
+    camera_.set_orbit_limits(
+        camera_min_distance_for(player_ship_), kDefaultCameraMaxDistance,
+        kDefaultCameraMinPitch, kDefaultCameraMaxPitch);
+    combat_feed::singleton().set_player(player_ship_);
+    TraceLog(LOG_INFO, "player ship destroyed: capsule ejected");
+}
+
+void game::respawn_at_nearest_station() {
+    if (!active_scene_) {
+        return;
+    }
+    const scene_id station_scene = nearest_station_for(active_scene_->id());
+    const grid_def& def = grid_def_for(station_scene);
+    dock_origin_scene_ = station_scene;
+    dock_origin_region_ = def.region;
+    dock_origin_system_ = def.system;
+    ensure_starter_ship();
+    if (!fleet_.empty()) {
+        player_ship_state& state = fleet_.active();
+        state.has_runtime = false;
+        state.runtime = {};
+    }
+    in_pod_ = false;
+    player_dead_ = false;
+    death_elapsed_ = 0.0f;
+    death_dialog_.close();
+    pending_wreck_ = nullptr;
+    pending_wreck_action_ = ship_action::none;
+    salvage_wreck_ = nullptr;
+    salvage_remaining_ = 0.0f;
+    enter_docked_scene();
+}
+
+void game::perform_wreck_action(wreck& target, ship_action action) {
+    if (in_pod_ || !player_ship_ || player_ship_->destroyed()
+        || !active_scene_) {
+        return;
+    }
+    if (action != ship_action::loot && action != ship_action::salvage) {
+        return;
+    }
+    const float distance =
+        Vector3Distance(player_ship_->position(), target.aim_point());
+    if (distance > kWreckInteractRange) {
+        player_ship_->order_approach(target);
+        pending_wreck_ = &target;
+        pending_wreck_action_ = action;
+        return;
+    }
+    if (action == ship_action::loot) {
+        if (!target.has_cargo() || fleet_.empty()) {
+            return;
+        }
+        std::vector<cargo_entry> items = target.take_cargo();
+        add_cargo_entries(fleet_.active().cargo, items);
+        return;
+    }
+    if (salvage_wreck_) {
+        return;
+    }
+    player_ship_->halt_navigation();
+    salvage_wreck_ = &target;
+    salvage_remaining_ = kSalvageSeconds;
+    pending_wreck_ = nullptr;
+    pending_wreck_action_ = ship_action::none;
+}
+
+void game::update_wreck_actions(float dt) {
+    if (in_pod_ || !player_ship_ || player_ship_->destroyed()) {
+        pending_wreck_ = nullptr;
+        pending_wreck_action_ = ship_action::none;
+        salvage_wreck_ = nullptr;
+        salvage_remaining_ = 0.0f;
+        return;
+    }
+    if (pending_wreck_) {
+        if (pending_wreck_->destroyed()) {
+            pending_wreck_ = nullptr;
+            pending_wreck_action_ = ship_action::none;
+        } else if (Vector3Distance(
+                       player_ship_->position(),
+                       pending_wreck_->aim_point()) <= kWreckInteractRange) {
+            wreck* target = pending_wreck_;
+            const ship_action action = pending_wreck_action_;
+            pending_wreck_ = nullptr;
+            pending_wreck_action_ = ship_action::none;
+            perform_wreck_action(*target, action);
+        } else if (player_ship_->navigation_mode() == nav_mode::idle) {
+            pending_wreck_ = nullptr;
+            pending_wreck_action_ = ship_action::none;
+        }
+    }
+    if (salvage_wreck_) {
+        if (salvage_wreck_->destroyed()) {
+            salvage_wreck_ = nullptr;
+            salvage_remaining_ = 0.0f;
+            return;
+        }
+        const float distance = Vector3Distance(
+            player_ship_->position(), salvage_wreck_->aim_point());
+        if (distance > kWreckInteractRange * 1.35f) {
+            salvage_wreck_ = nullptr;
+            salvage_remaining_ = 0.0f;
+            return;
+        }
+        salvage_remaining_ -= dt;
+        if (salvage_remaining_ <= 0.0f) {
+            std::vector<cargo_entry> items = salvage_wreck_->take_salvage();
+            if (!fleet_.empty()) {
+                add_cargo_entries(fleet_.active().cargo, items);
+            }
+            salvage_wreck_ = nullptr;
+            salvage_remaining_ = 0.0f;
+        }
+    }
 }
 
 void game::handle_input() {
@@ -657,6 +882,17 @@ void game::handle_input() {
     if (return_to_title_pending_) {
         return_to_title_pending_ = false;
         return_to_title();
+    }
+
+    if (player_dead_ || death_dialog_.visible()) {
+        const death_dialog_action action = death_dialog_.update();
+        if (action == death_dialog_action::respawn) {
+            respawn_at_nearest_station();
+        } else if (action == death_dialog_action::quit_to_title) {
+            death_dialog_.close();
+            return_to_title();
+        }
+        return;
     }
 
     if (IsKeyPressed(KEY_ESCAPE)) {
@@ -751,7 +987,7 @@ void game::handle_input() {
             }
             break;
         case side_bar_action::hold:
-            if (!menu_.get_show_menu()) {
+            if (!menu_.get_show_menu() && !in_pod_ && !fleet_.empty()) {
                 if (ship_hold_.visible()) {
                     ship_hold_.close();
                 } else {
@@ -790,16 +1026,28 @@ void game::handle_input() {
                 ship* hit = player_ship_ && !player_ship_->destroyed()
                     ? raycast_ship(ray, active_scene_->ships())
                     : nullptr;
-                asteroid_rock* asteroid_hit =
-                    (!hit && player_ship_ && !player_ship_->destroyed())
-                    ? raycast_asteroid(ray, active_scene_->asteroids())
-                    : nullptr;
-                if (hit || asteroid_hit) {
+                wreck* wreck_hit = nullptr;
+                asteroid_rock* asteroid_hit = nullptr;
+                if (!hit && player_ship_ && !player_ship_->destroyed()) {
+                    wreck_hit = raycast_wreck(ray, active_scene_->wrecks());
+                    if (!wreck_hit) {
+                        asteroid_hit = raycast_asteroid(
+                            ray, active_scene_->asteroids());
+                    }
+                }
+                if (hit || wreck_hit || asteroid_hit) {
                     station_menu_.close();
-                    menu_target_ = asteroid_hit
-                        ? static_cast<targetable*>(asteroid_hit)
-                        : static_cast<targetable*>(hit);
-                    ship_menu_.open(mouse, window_.width(), window_.height());
+                    if (wreck_hit) {
+                        menu_target_ = static_cast<targetable*>(wreck_hit);
+                        ship_menu_.open(mouse, window_.width(),
+                                        window_.height(), target_kind::wreck);
+                    } else {
+                        menu_target_ = asteroid_hit
+                            ? static_cast<targetable*>(asteroid_hit)
+                            : static_cast<targetable*>(hit);
+                        ship_menu_.open(mouse, window_.width(),
+                                        window_.height());
+                    }
                 } else if (active_scene_->hits_station(ray)) {
                     close_ship_menu();
                     anchor_menu_.close();
@@ -967,7 +1215,8 @@ void game::handle_input() {
         }
         const bool can_transfer = !photo_mode_ && !menu_.get_show_menu()
             && station_docked() && !docking_active();
-        if (!photo_mode_ && !menu_.get_show_menu() && ship_hold_.visible()) {
+        if (!photo_mode_ && !menu_.get_show_menu() && ship_hold_.visible()
+            && !in_pod_ && !fleet_.empty()) {
             const cargo_window_result hold_action =
                 ship_hold_.update(fleet_.active().cargo, can_transfer);
             if (hold_action.transferred && hold_action.item_id) {
@@ -1011,6 +1260,13 @@ void game::handle_input() {
                 break;
             case ship_action::align_to:
                 player_ship_->order_align_to(*menu_target_);
+                break;
+            case ship_action::loot:
+            case ship_action::salvage:
+                if (menu_target_->kind() == target_kind::wreck) {
+                    perform_wreck_action(
+                        *static_cast<wreck*>(menu_target_), action);
+                }
                 break;
             case ship_action::none:
                 break;
@@ -1064,6 +1320,11 @@ void game::update(float dt) {
         return;
     }
 
+    if (death_dialog_.visible()) {
+        simulation_accumulator_ = 0.0;
+        return;
+    }
+
     if (map_.visible() || menu_.get_show_menu()) {
         simulation_accumulator_ = 0.0;
         return;
@@ -1086,20 +1347,37 @@ void game::update(float dt) {
 
 void game::simulate(float dt) {
     manufacturing_update(manufacturing_, dt);
-    if (player_ship_ && player_ship_->destroyed()) {
-        close_ship_menu();
-        if (respawn_delay_ < 0.0f) {
-            respawn_delay_ = 0.0f;
+    if (player_dead_) {
+        death_elapsed_ += dt;
+        if (active_scene_) {
+            active_scene_->update(dt);
         }
-        respawn_delay_ += dt;
-        if (respawn_delay_ >= kPlayerRespawnSeconds) {
-            respawn_delay_ = -1.0f;
-            player_ship_state& state = fleet_.active();
-            state.has_runtime = false;
-            state.runtime = {};
-            enter_scene(make_scene(
-                scene_id::fleet, state, &site_states_));
-            return;
+        combat_feed::singleton().update(dt);
+        if (!death_dialog_.visible()
+            && death_elapsed_ >= kPodDeathSeconds) {
+            death_dialog_.open();
+        }
+        return;
+    }
+    if (player_ship_ && player_ship_->destroyed()) {
+        if (!in_pod_) {
+            handle_player_ship_destroyed();
+        } else if (!player_dead_) {
+            player_dead_ = true;
+            death_elapsed_ = 0.0f;
+            close_ship_menu();
+            station_menu_.close();
+            anchor_menu_.close();
+            hangar_.close();
+            market_.close();
+            ship_hold_.close();
+            station_storage_window_.close();
+            pending_wreck_ = nullptr;
+            pending_wreck_action_ = ship_action::none;
+            salvage_wreck_ = nullptr;
+            salvage_remaining_ = 0.0f;
+            side_bar_.cancel_input();
+            clear_target();
         }
     }
 
@@ -1164,6 +1442,7 @@ void game::simulate(float dt) {
 
     update_target_lock();
     active_scene_->update(dt);
+    update_wreck_actions(dt);
     sync_player_runtime();
 }
 
@@ -1191,7 +1470,8 @@ void game::present(float dt) {
         }
     }
 
-    if (player_ship_ && !warp_.active() && !menu_.get_show_menu()
+    if (player_ship_ && !in_pod_ && !warp_.active()
+        && !menu_.get_show_menu()
         && !anchor_menu_.visible() && !ship_menu_.visible()
         && !station_menu_.visible() && !photo_mode_
         && !docked) {
@@ -1280,7 +1560,8 @@ void game::update_target_lock() {
         clear_target();
         return;
     }
-    if (player_ship_ && target_) {
+    if (player_ship_ && target_
+        && target_->kind() != target_kind::wreck) {
         player_ship_->aim_at(*target_);
     }
 }
@@ -1336,7 +1617,9 @@ void game::set_target(targetable* target) {
     }
     target_ = target;
     if (player_ship_) {
-        if (target) {
+        if (target && target->kind() == target_kind::ship) {
+            player_ship_->aim_at(*target);
+        } else if (target && target->kind() == target_kind::asteroid) {
             player_ship_->aim_at(*target);
         } else {
             player_ship_->clear_aim();
@@ -1643,6 +1926,10 @@ bool game::clear_slot(int slot_index) {
 void game::enter_docked_scene() {
     pending_scene_.reset();
     pending_corridor_offset_ = {};
+    ensure_starter_ship();
+    in_pod_ = false;
+    player_dead_ = false;
+    death_elapsed_ = 0.0f;
     const ship_class_def* cls =
         find_ship_class(fleet_.active().class_id.c_str());
     if (ship_uses_exterior_berth(cls)) {
@@ -1724,6 +2011,29 @@ ship* game::raycast_ship(const Ray& ray,
     return best;
 }
 
+wreck* game::raycast_wreck(
+    const Ray& ray, const std::vector<wreck*>& candidates) const {
+    const Vector3 end = Vector3Add(
+        ray.position, Vector3Scale(ray.direction, 20000.0f));
+    wreck* best = nullptr;
+    float best_distance = 0.0f;
+    for (wreck* candidate : candidates) {
+        if (!candidate || candidate->destroyed()) {
+            continue;
+        }
+        if (!candidate->blocks_line(ray.position, end)) {
+            continue;
+        }
+        const float distance =
+            Vector3Distance(ray.position, candidate->aim_point());
+        if (!best || distance < best_distance) {
+            best = candidate;
+            best_distance = distance;
+        }
+    }
+    return best;
+}
+
 asteroid_rock* game::raycast_asteroid(
     const Ray& ray, const std::vector<asteroid_rock*>& candidates) const {
     const Vector3 end = Vector3Add(
@@ -1764,6 +2074,12 @@ void game::issue_double_click_order() {
         return;
     }
 
+    if (wreck* hit = raycast_wreck(ray, active_scene_->wrecks())) {
+        set_target(hit);
+        player_ship_->order_approach(*hit);
+        return;
+    }
+
     if (asteroid_rock* hit = raycast_asteroid(ray, active_scene_->asteroids())) {
         if (player_ship_->has_mining_weapon()) {
             set_target(hit);
@@ -1795,6 +2111,13 @@ void game::select_target_at_mouse() {
         return;
     }
 
+    if (active_scene_) {
+        if (wreck* hit = raycast_wreck(ray, active_scene_->wrecks())) {
+            set_target(hit);
+            return;
+        }
+    }
+
     if (player_ship_ && player_ship_->has_mining_weapon() && active_scene_) {
         if (asteroid_rock* hit =
                 raycast_asteroid(ray, active_scene_->asteroids())) {
@@ -1808,6 +2131,15 @@ void game::select_target_at_mouse() {
     if (best) {
         set_target(best);
         return;
+    }
+
+    if (active_scene_) {
+        if (wreck* hit = brackets_.pick_wreck(
+                camera_, window_.width(), window_.height(),
+                active_scene_->wrecks(), target_, mouse)) {
+            set_target(hit);
+            return;
+        }
     }
 
     if (player_ship_ && player_ship_->has_mining_weapon() && active_scene_) {
@@ -1951,7 +2283,7 @@ void game::render() {
                             combat_feed::singleton());
             brackets_.draw(camera_, window_.width(), window_.height(),
                            active_scene_->ships(), active_scene_->asteroids(),
-                           target_, player_ship_);
+                           active_scene_->wrecks(), target_, player_ship_);
 
             if (player_ship_) {
                 for (const warp_anchor& anchor : active_scene_->anchors()) {
@@ -1961,7 +2293,7 @@ void game::render() {
             }
 
             status_.draw();
-            if (player_ship_) {
+            if (player_ship_ && !in_pod_) {
                 weapon_rack_.draw(*player_ship_, status_.bounds(),
                                   target_status_.bounds());
             }
@@ -1990,6 +2322,10 @@ void game::render() {
                 dock_status_.draw(window_.width(), window_.height(),
                                   "DOCKING REQUEST ACCEPTED", alpha);
             }
+            if (salvage_wreck_ && salvage_remaining_ > 0.0f) {
+                dock_status_.draw(window_.width(), window_.height(),
+                                  "SALVAGING WRECK", 1.0f);
+            }
         }
     } else if (warp_.spooling()) {
         const float elapsed = warp_.tunnel_time();
@@ -2003,7 +2339,7 @@ void game::render() {
     }
 
     if (!menu_.get_show_menu()) {
-        if (ship_hold_.visible()) {
+        if (ship_hold_.visible() && !in_pod_ && !fleet_.empty()) {
             ship_hold_.draw(fleet_.active().cargo);
         }
         if (station_storage_window_.visible()) {
@@ -2046,6 +2382,18 @@ void game::render() {
         }
         dock_status_.draw(window_.width(), window_.height(),
                           "UNDOCKING", alpha);
+    }
+
+    if (player_dead_) {
+        const float fade = death_dialog_.visible()
+            ? 1.0f
+            : Clamp(death_elapsed_ / kPodDeathSeconds, 0.0f, 1.0f);
+        DrawRectangle(0, 0, window_.width(), window_.height(),
+                      Fade(BLACK, fade));
+    }
+    death_dialog_.draw(window_.width(), window_.height());
+    if (death_dialog_.visible()) {
+        cursor_.draw();
     }
 }
 

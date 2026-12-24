@@ -31,16 +31,25 @@ void run_steps(ship& unit, int steps) {
 void test_target_lock() {
     target_lock lock;
     lock.reset();
-    lock.update(0.4f);
+    lock.set_duration(4.0f);
+    lock.update(2.0f);
     check_near(lock.progress(), 0.5f, 0.01f,
-               "target_lock reports half progress at 0.4 s");
-    check(!lock.locked(), "target_lock is not locked before 0.8 s");
+               "target_lock reports half progress at half its duration");
+    check(!lock.locked(), "target_lock stays open before its duration");
 
-    lock.update(0.39f);
-    check(!lock.locked(), "target_lock still open at 0.79 s");
-    lock.update(0.02f);
-    check(lock.locked(), "target_lock completes at 0.8 s");
+    lock.update(1.9f);
+    check(!lock.locked(), "target_lock stays open just under its duration");
+    lock.update(0.2f);
+    check(lock.locked(), "target_lock completes at its duration");
     check(lock.progress() == 1.0f, "locked target reports full progress");
+
+    target_lock clamped;
+    clamped.set_duration(0.1f);
+    check_near(clamped.duration(), target_lock::kMinAcquireSeconds, 0.01f,
+               "target lock duration clamps to the minimum");
+    clamped.set_duration(99.0f);
+    check_near(clamped.duration(), target_lock::kMaxAcquireSeconds, 0.01f,
+               "target lock duration clamps to the maximum");
 }
 
 void test_navigation(const ship_class_def& cls, null_renderer& renderer) {

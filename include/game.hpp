@@ -22,6 +22,7 @@
 #include "ui/station_panel.hpp"
 #include "ui/menu.hpp"
 #include "ui/debug_window.hpp"
+#include "ui/death_dialog.hpp"
 #include "ui/side_bar.hpp"
 #include "ui/location_tag.hpp"
 #include "ui/modal_stack.hpp"
@@ -43,6 +44,7 @@
 
 class game_scene;
 class ship;
+class wreck;
 class targetable;
 struct asteroid_rock;
 class warp_anchor;
@@ -98,6 +100,7 @@ private:
     cargo_window ship_hold_;
     cargo_window station_storage_window_;
     dock_status dock_status_;
+    death_dialog death_dialog_;
     star_map map_;
     mouse_cursor cursor_;
     input_manager input_;
@@ -138,7 +141,13 @@ private:
     targetable* target_ = nullptr;
     targetable* menu_target_ = nullptr;
     const warp_anchor* active_anchor_ = nullptr;
-    float respawn_delay_ = -1.0f;
+    bool in_pod_ = false;
+    bool player_dead_ = false;
+    float death_elapsed_ = 0.0f;
+    wreck* pending_wreck_ = nullptr;
+    ship_action pending_wreck_action_ = ship_action::none;
+    wreck* salvage_wreck_ = nullptr;
+    float salvage_remaining_ = 0.0f;
     double simulation_accumulator_ = 0.0;
     warp_driver warp_;
     Vector3 star_turn_from_ {};
@@ -198,9 +207,15 @@ private:
     void render();
     void update_target_lock();
     void handle_warp_jump();
+    void handle_player_ship_destroyed();
+    void respawn_at_nearest_station();
+    void ensure_starter_ship();
+    void perform_wreck_action(wreck& target, ship_action action);
+    void update_wreck_actions(float dt);
     ship* raycast_ship(const Ray& ray, const std::vector<ship*>& candidates) const;
     asteroid_rock* raycast_asteroid(
         const Ray& ray, const std::vector<asteroid_rock*>& candidates) const;
+    wreck* raycast_wreck(const Ray& ray, const std::vector<wreck*>& candidates) const;
     ship* selected_ship() const;
     void issue_double_click_order();
     void close_ship_menu();

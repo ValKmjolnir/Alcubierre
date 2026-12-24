@@ -87,8 +87,9 @@ bool ray_hits_bounds(const Vector3& a, const Vector3& b, const BoundingBox& box)
 } // namespace
 
 model_object::model_object(mesh_renderer& renderer, const char* path, float target_length,
-                           const Vector3& position, float yaw_deg)
-    : renderer_(&renderer) {
+                           const Vector3& position, float yaw_deg, Color tint)
+    : renderer_(&renderer)
+    , tint_(tint) {
     model_ = load_cached_model(path);
     if (!model_) {
         return;
@@ -181,9 +182,12 @@ void model_object::draw(const camera_3d& cam, int window_height) const {
             const Material& material = model_->materials[index];
             const Color color = material.maps[MATERIAL_MAP_DIFFUSE].color;
             surface.albedo = Color {
-                static_cast<unsigned char>(color.r * kAlbedoScale),
-                static_cast<unsigned char>(color.g * kAlbedoScale),
-                static_cast<unsigned char>(color.b * kAlbedoScale),
+                static_cast<unsigned char>(
+                    color.r * kAlbedoScale * tint_.r / 255.0f),
+                static_cast<unsigned char>(
+                    color.g * kAlbedoScale * tint_.g / 255.0f),
+                static_cast<unsigned char>(
+                    color.b * kAlbedoScale * tint_.b / 255.0f),
                 255
             };
             surface.texture = material.maps[MATERIAL_MAP_DIFFUSE].texture;

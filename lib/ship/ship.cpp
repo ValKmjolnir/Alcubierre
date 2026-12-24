@@ -340,6 +340,7 @@ const char* ship::target_name() const {
 
 const char* ship::target_type() const {
     switch (class_->size) {
+    case ship_size::capsule: return "CAPSULE";
     case ship_size::frigate: return "FRIGATE";
     case ship_size::destroyer: return "DESTROYER";
     case ship_size::cruiser: return "CRUISER";
@@ -633,7 +634,10 @@ void ship::aim_at(const Vector3& world_point) {
 
 void ship::aim_at(targetable& target) {
     if (lock_index(&target) < 0) {
-        locks_.push_back(outgoing_lock { &target, target_lock {} });
+        target_lock timer;
+        timer.set_duration(target_lock_seconds(
+            class_->scan_resolution, target.lock_signature_radius()));
+        locks_.push_back(outgoing_lock { &target, timer });
     }
 
     target_ = target.aim_point();

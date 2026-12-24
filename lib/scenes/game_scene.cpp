@@ -5,7 +5,10 @@
 #include "light_base.hpp"
 #include "object/black_hole.hpp"
 #include "object/star.hpp"
+#include "object/wreck.hpp"
+#include "rendering/mesh_renderer.hpp"
 #include "ship/ship.hpp"
+#include "ship/ship_class.hpp"
 
 game_scene::game_scene(lighting_system& lights)
     : lights_(&lights)
@@ -38,6 +41,25 @@ bool game_scene::station_capital_berth(Vector3& position,
 void game_scene::add_anchor(const Vector3& position, const char* name,
                             scene_id destination) {
     anchors_.emplace_back(position, name, destination);
+}
+
+wreck& game_scene::add_wreck(const ship_class_def& cls,
+                             const Vector3& position, float yaw_deg,
+                             std::vector<cargo_entry> cargo,
+                             std::vector<cargo_entry> salvage) {
+    auto& added = objects_.add<wreck>(
+        *renderer_, cls, position, yaw_deg, std::move(cargo),
+        std::move(salvage));
+    wrecks_.push_back(&added);
+    return added;
+}
+
+ship& game_scene::spawn_player_pod(const Vector3& position, float yaw_deg) {
+    const ship_class_def* capsule = find_ship_class("capsule");
+    auto& pod = objects_.add<ship>(*renderer_, *capsule, position, yaw_deg);
+    pod.set_relation(ship_relation::friendly);
+    player_ = &pod;
+    return pod;
 }
 
 std::vector<map_marker> game_scene::collect_map_markers() const {

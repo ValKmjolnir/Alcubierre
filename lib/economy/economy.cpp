@@ -67,6 +67,8 @@ const catalog_holder& catalog_holder_instance() {
         h.items.push_back({ "titanium_ore", "Titanium Ore", item_kind::ore, 16, 10 });
         h.items.push_back({ "iron_ingot", "Iron Ingot", item_kind::refined, 24, 15 });
         h.items.push_back({ "titanium_ingot", "Titanium Ingot", item_kind::refined, 52, 34 });
+        h.items.push_back({ "metal_scraps", "Metal Scraps", item_kind::salvage, 12, 8 });
+        h.items.push_back({ "damaged_components", "Damaged Components", item_kind::salvage, 44, 28 });
         const weapon_def* weapons = weapon_catalog();
         const int count = weapon_catalog_size();
         for (int i = 0; i < count; i++) {
@@ -167,6 +169,7 @@ const char* item_kind_label(item_kind kind) {
     case item_kind::refined: return "REFINED";
     case item_kind::weapon: return "WEAPON";
     case item_kind::blueprint: return "BLUEPRINT";
+    case item_kind::salvage: return "SALVAGE";
     }
     return "--";
 }

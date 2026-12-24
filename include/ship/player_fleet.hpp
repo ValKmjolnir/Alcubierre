@@ -47,12 +47,15 @@ public:
     player_fleet();
 
     int size() const { return static_cast<int>(ships_.size()); }
+    bool empty() const { return ships_.empty(); }
     int active_index() const { return active_; }
     const player_ship_state& active() const { return ships_[active_]; }
     player_ship_state& active() { return ships_[active_]; }
     const player_ship_state& at(int index) const { return ships_[index]; }
     player_ship_state& at(int index) { return ships_[index]; }
     bool set_active(int index);
+    bool remove(int index);
+    bool add_ship(const char* class_id);
 
 private:
     std::vector<player_ship_state> ships_;

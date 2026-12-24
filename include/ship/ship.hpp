@@ -127,6 +127,9 @@ public:
     const char* target_name() const override;
     const char* target_type() const override;
     float marker_length() const override { return class_->length; }
+    float lock_signature_radius() const override {
+        return class_->signature_radius;
+    }
 
 private:
     struct outgoing_lock {

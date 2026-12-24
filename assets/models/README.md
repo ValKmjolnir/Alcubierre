@@ -32,3 +32,13 @@
   `tool/gen/station_modules_port.py` (capital ship port). No third-party mesh
   is included; local reference meshes are gitignored under
   `tool/out/station_ref/`.
+- `capsule.glb` — the project-authored EVE-style pilot capsule (pod): a rounded
+  teardrop pressure hull with a wrap-around canopy band, two swept stub fins,
+  three rear thruster bells with orange accent discs, two sensor antennae and
+  panel/hatch/RCS greebles (40 parts / 2,788 tris, 5 meshes, five flat
+  materials: CapsuleHull, CapsulePanel, CapsuleLight, CapsuleAccent,
+  CapsuleGlow; glb bbox 2.00 x 1.80 x 3.00, hull +Y up and nose toward -Z,
+  sized for `model_target_length = 3.0`). Built from
+  `tool/gen/build_capsule.py` with `tool/gen/capsule_modules.py` (run it with
+  Blender); previews and notes are under `tool/out/capsule/`. No third-party
+  mesh is included.

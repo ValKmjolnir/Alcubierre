@@ -2,6 +2,7 @@
 
 #include <raylib.h>
 
+#include "combat/targetable.hpp"
 #include "ui/modal_stack.hpp"
 
 enum class ship_action {
@@ -9,12 +10,15 @@ enum class ship_action {
     approach,
     orbit,
     keep_at_range,
-    align_to
+    align_to,
+    loot,
+    salvage
 };
 
 class ship_menu: public modal_layer {
 public:
-    void open(Vector2 mouse, int width, int height);
+    void open(Vector2 mouse, int width, int height,
+              target_kind kind = target_kind::ship);
     void close();
     bool visible() const override;
     ship_action update();
@@ -27,4 +31,5 @@ private:
     Rectangle bounds_ {};
     bool visible_ = false;
     int pressed_ = -1;
+    target_kind kind_ = target_kind::ship;
 };

@@ -5,7 +5,6 @@
 
 namespace {
 
-constexpr int kOptionCount = 4;
 constexpr float kWidth = 180.0f;
 constexpr float kRowHeight = 30.0f;
 constexpr float kPadding = 4.0f;
@@ -18,17 +17,31 @@ const char* kLabels[] = {
     "ALIGN TO",
 };
 
+const char* kWreckLabels[] = {
+    "APPROACH",
+    "LOOT",
+    "SALVAGE",
+};
+
 const Color kBackground { 8, 12, 18, 240 };
 const Color kBorder { 0, 221, 255, 120 };
 const Color kHover { 20, 30, 42, 240 };
 const Color kText { 200, 210, 220, 255 };
 const Color kShadow { 0, 0, 0, 120 };
 
-int option_at(const Rectangle& bounds, Vector2 point) {
+int option_count(target_kind kind) {
+    return kind == target_kind::wreck ? 3 : 4;
+}
+
+const char* label_for(target_kind kind, int index) {
+    return kind == target_kind::wreck ? kWreckLabels[index] : kLabels[index];
+}
+
+int option_at(const Rectangle& bounds, Vector2 point, int count) {
     if (point.x < bounds.x || point.x > bounds.x + bounds.width) {
         return -1;
     }
-    for (int i = 0; i < kOptionCount; i++) {
+    for (int i = 0; i < count; i++) {
         const float top = bounds.y + kPadding + i * kRowHeight;
         if (point.y >= top && point.y <= top + kRowHeight) {
             return i;
@@ -39,8 +52,10 @@ int option_at(const Rectangle& bounds, Vector2 point) {
 
 }
 
-void ship_menu::open(Vector2 mouse, int width, int height) {
-    const float menu_height = kOptionCount * kRowHeight + 2.0f * kPadding;
+void ship_menu::open(Vector2 mouse, int width, int height, target_kind kind) {
+    kind_ = kind;
+    const float menu_height =
+        option_count(kind_) * kRowHeight + 2.0f * kPadding;
     float x = mouse.x + 12.0f;
     float y = mouse.y + 12.0f;
 
@@ -98,7 +113,7 @@ ship_action ship_menu::update() {
             close();
             return ship_action::none;
         }
-        pressed_ = option_at(bounds_, mouse);
+        pressed_ = option_at(bounds_, mouse, option_count(kind_));
         return ship_action::none;
     }
 
@@ -106,7 +121,7 @@ ship_action ship_menu::update() {
         return ship_action::none;
     }
 
-    const int released = option_at(bounds_, mouse);
+    const int released = option_at(bounds_, mouse, option_count(kind_));
     const int pressed = pressed_;
     pressed_ = -1;
 
@@ -119,6 +134,13 @@ ship_action ship_menu::update() {
         return ship_action::none;
     }
 
+    if (kind_ == target_kind::wreck) {
+        switch (pressed) {
+        case 0: return ship_action::approach;
+        case 1: return ship_action::loot;
+        default: return ship_action::salvage;
+        }
+    }
     switch (pressed) {
     case 0: return ship_action::approach;
     case 1: return ship_action::orbit;
@@ -133,14 +155,14 @@ void ship_menu::draw() const {
     }
 
     const Vector2 mouse = GetMousePosition();
-    const int hovered = option_at(bounds_, mouse);
+    const int hovered = option_at(bounds_, mouse, option_count(kind_));
 
     DrawRectangle(int(bounds_.x) + 2, int(bounds_.y) + 2,
                   int(bounds_.width), int(bounds_.height), kShadow);
     DrawRectangleRec(bounds_, kBackground);
     DrawRectangleLinesEx(bounds_, 1.0f, kBorder);
 
-    for (int i = 0; i < kOptionCount; i++) {
+    for (int i = 0; i < option_count(kind_); i++) {
         const Rectangle row {
             bounds_.x + 1.0f,
             bounds_.y + kPadding + i * kRowHeight,
@@ -151,8 +173,9 @@ void ship_menu::draw() const {
             DrawRectangleRec(row, kHover);
         }
 
-        const int text_width = MeasureText(kLabels[i], kFontSize);
-        DrawText(kLabels[i],
+        const char* label = label_for(kind_, i);
+        const int text_width = MeasureText(label, kFontSize);
+        DrawText(label,
                  int(row.x + (row.width - text_width) * 0.5f),
                  int(row.y + (row.height - kFontSize) * 0.5f),
                  kFontSize,

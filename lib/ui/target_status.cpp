@@ -103,9 +103,13 @@ void target_status::update(float dt, const targetable* target, float distance_km
             update_bar(i, durability_fraction(current_values[i],
                                               maximum_values[i]), dt);
         }
-    } else {
+    } else if (target_->kind() == target_kind::asteroid) {
         const asteroid_rock* rock = static_cast<const asteroid_rock*>(target_);
         update_bar(0, rock->reserve_fraction(), dt);
+        update_bar(1, 0.0f, dt);
+        update_bar(2, 0.0f, dt);
+    } else {
+        update_bar(0, 0.0f, dt);
         update_bar(1, 0.0f, dt);
         update_bar(2, 0.0f, dt);
     }
@@ -216,7 +220,7 @@ void target_status::draw() const {
                 DrawRectangle(bar_x, row_y - 1, fill_width, row_height, color);
             }
         }
-    } else {
+    } else if (target_->kind() == target_kind::asteroid) {
         const asteroid_rock* rock = static_cast<const asteroid_rock*>(target_);
         const Color color = rock->ore == ore_kind::iron
             ? Color { 204, 160, 112, 255 }

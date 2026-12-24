@@ -4,6 +4,7 @@
 #include "ui/ship_brackets.hpp"
 #include "camera.hpp"
 #include "object/asteroid_field.hpp"
+#include "object/wreck.hpp"
 #include "ship/ship.hpp"
 #include "ui/asteroid_glyph.hpp"
 #include "ui/relation_style.hpp"
@@ -82,6 +83,7 @@ void draw_lock_ring(Vector2 center, float progress, bool locked) {
 void ship_brackets::draw(const camera_3d& camera, int width, int height,
                          const std::vector<ship*>& ships,
                          const std::vector<asteroid_rock*>& asteroids,
+                         const std::vector<wreck*>& wrecks,
                          const targetable* target, const ship* player) const {
     for (const ship* candidate : ships) {
         if (!candidate || candidate->destroyed() || candidate == target) {
@@ -138,6 +140,24 @@ void ship_brackets::draw(const camera_3d& camera, int width, int height,
                 draw_lock_ring(screen, 1.0f, true);
             }
         }
+    }
+
+    for (const wreck* candidate : wrecks) {
+        if (!candidate || candidate->destroyed() || candidate == target) {
+            continue;
+        }
+        Vector2 screen;
+        if (!screen_projection::project(
+                camera, width, height, candidate->aim_point(), &screen)) {
+            continue;
+        }
+        const Color ink { 255, 178, 96, 235 };
+        Color frame = ink;
+        frame.a = 165;
+        draw_corners({ screen.x + 1.0f, screen.y + 1.0f }, kShadow);
+        draw_corners(screen, frame);
+        DrawCircleV(screen, 7.5f, kGlyphBackdrop);
+        DrawRectangle(int(screen.x) - 4, int(screen.y) - 3, 8, 6, ink);
     }
 }
 
@@ -200,5 +220,13 @@ asteroid_rock* ship_brackets::pick_asteroid(
     const std::vector<asteroid_rock*>& asteroids,
     const targetable* target, Vector2 point) const {
     return pick_bracket_target(camera, width, height, asteroids,
+                               target, point);
+}
+
+wreck* ship_brackets::pick_wreck(
+    const camera_3d& camera, int width, int height,
+    const std::vector<wreck*>& wrecks,
+    const targetable* target, Vector2 point) const {
+    return pick_bracket_target(camera, width, height, wrecks,
                                target, point);
 }

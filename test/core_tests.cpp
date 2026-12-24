@@ -6,6 +6,7 @@
 #include "test_check.hpp"
 
 #include "camera.hpp"
+#include "combat/loot.hpp"
 #include "combat/weapon_def.hpp"
 #include "economy/economy.hpp"
 #include "scenes/scene_rebase.hpp"
@@ -177,8 +178,18 @@ void test_screen_projection() {
 
 void test_player_fleet() {
     player_fleet fleet;
-    check(fleet.size() == ship_class_catalog_size(),
-          "player fleet starts with one ship per catalog class");
+    int hangar_classes = 0;
+    const ship_class_def* classes = ship_class_catalog();
+    for (int i = 0; i < ship_class_catalog_size(); i++) {
+        if (classes[i].hangar_ship) {
+            hangar_classes++;
+        }
+    }
+    check(fleet.size() == hangar_classes,
+          "player fleet starts with one ship per hangar class");
+    const ship_class_def* capsule = find_ship_class("capsule");
+    check(capsule && !capsule->hangar_ship,
+          "capsule exists outside the hangar catalog");
     check(fleet.active_index() == 0,
           "player fleet starts on the first ship");
     check(fleet.active().class_id == "corvette_glb",
@@ -229,6 +240,37 @@ void test_player_fleet() {
     fleet.at(0).weapons = { "autocannon_s" };
     check(fleet.at(1).weapons.empty() && fleet.at(0).weapons.size() == 1,
           "hangar entries keep independent loadouts");
+
+    const int before = fleet.size();
+    check(fleet.remove(0), "a destroyed ship can be removed from the fleet");
+    check(fleet.size() == before - 1,
+          "removing a ship shrinks the hangar");
+    check(fleet.add_ship("corvette_glb"),
+          "a replacement hangar ship can be added");
+    check(!fleet.add_ship("capsule"),
+          "non-hangar classes cannot enter the fleet");
+}
+
+void test_wreck_loot() {
+    const ship_class_def* corvette = find_ship_class("corvette_glb");
+    check(corvette != nullptr, "loot tests find the corvette class");
+    if (!corvette) {
+        return;
+    }
+    const std::vector<cargo_entry> a = roll_wreck_loot(*corvette, 42);
+    const std::vector<cargo_entry> b = roll_wreck_loot(*corvette, 42);
+    check(!a.empty(), "destroyed ships roll some wreck loot");
+    check(cargo_count(a, "iron_ingot") == cargo_count(b, "iron_ingot")
+              && a.size() == b.size(),
+          "wreck loot is deterministic for a seed");
+    const std::vector<cargo_entry> salvage =
+        roll_wreck_salvage(*corvette, 42);
+    check(cargo_count(salvage, "metal_scraps") > 0,
+          "destroyed ships leave salvageable metal scraps");
+    const ship_class_def* capsule = find_ship_class("capsule");
+    check(capsule && roll_wreck_loot(*capsule, 42).empty()
+              && roll_wreck_salvage(*capsule, 42).empty(),
+          "capsules leave no wreck loot");
 }
 
 void test_player_fleet_fitting() {
@@ -391,8 +433,11 @@ void test_economy() {
           "economy catalog contains refined metal");
     check(laser && laser->kind == item_kind::weapon,
           "economy catalog contains weapon modules");
-    check(item_catalog_size() >= 4 + 2 * weapon_catalog_size(),
-          "economy catalog covers materials, weapons and blueprints");
+    check(item_catalog_size() >= 6 + 2 * weapon_catalog_size(),
+          "economy catalog covers materials, weapons, blueprints and salvage");
+    const item_def* scraps = find_item("metal_scraps");
+    check(scraps && scraps->kind == item_kind::salvage,
+          "economy catalog contains salvage materials");
     const item_def* blueprint = find_item("bp_pulse_laser_s");
     check(blueprint && blueprint->kind == item_kind::blueprint,
           "economy catalog contains weapon blueprints");
@@ -561,6 +606,7 @@ void run_core_tests() {
     test_player_fleet();
     test_player_fleet_fitting();
     test_player_fleet_cargo();
+    test_wreck_loot();
     test_station_storage();
     test_economy();
 }

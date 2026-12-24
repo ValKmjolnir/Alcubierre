@@ -6,10 +6,13 @@
 #include "scenes/map_marker.hpp"
 #include "scenes/scene.hpp"
 #include "scenes/scene_id.hpp"
+#include "ship/player_fleet.hpp"
 #include "ui/warp_anchor.hpp"
 
 class mesh_renderer;
 class ship;
+class wreck;
+struct ship_class_def;
 struct asteroid_rock;
 class star;
 class black_hole;
@@ -55,6 +58,11 @@ public:
     // Every non-player ship, friends and hostiles; brackets and picking use it.
     const std::vector<ship*>& ships() const { return ships_; }
     const std::vector<asteroid_rock*>& asteroids() const { return asteroids_; }
+    const std::vector<wreck*>& wrecks() const { return wrecks_; }
+    wreck& add_wreck(const ship_class_def& cls, const Vector3& position,
+                     float yaw_deg, std::vector<cargo_entry> cargo,
+                     std::vector<cargo_entry> salvage);
+    ship& spawn_player_pod(const Vector3& position, float yaw_deg);
     virtual const std::vector<ship*>& lockables() const { return hostiles_; }
     // True when the world ray starts inside or hits a space station hull.
     virtual bool hits_station(const Ray& ray) const;
@@ -88,6 +96,7 @@ protected:
     }
 
     lighting_system* lights_;
+    mesh_renderer* renderer_ = nullptr;
     std::vector<std::unique_ptr<light>> owned_lights_;
     scene objects_;
     ship* player_ = nullptr;
@@ -97,6 +106,7 @@ protected:
     std::vector<ship*> friendlies_;
     std::vector<ship*> ships_;
     std::vector<asteroid_rock*> asteroids_;
+    std::vector<wreck*> wrecks_;
     std::vector<map_marker> map_static_;
     std::vector<warp_anchor> anchors_;
 };

@@ -19,6 +19,9 @@ player_fleet::player_fleet() {
     const ship_class_def* classes = ship_class_catalog();
     const int count = ship_class_catalog_size();
     for (int i = 0; i < count; i++) {
+        if (!classes[i].hangar_ship) {
+            continue;
+        }
         player_ship_state state;
         state.class_id = classes[i].id;
         if (state.class_id == "corvette_glb") {
@@ -33,6 +36,38 @@ bool player_fleet::set_active(int index) {
         return false;
     }
     active_ = index;
+    return true;
+}
+
+bool player_fleet::remove(int index) {
+    if (index < 0 || index >= static_cast<int>(ships_.size())) {
+        return false;
+    }
+    ships_.erase(ships_.begin() + index);
+    if (ships_.empty()) {
+        active_ = 0;
+    } else {
+        if (active_ > index) {
+            active_--;
+        }
+        if (active_ >= static_cast<int>(ships_.size())) {
+            active_ = static_cast<int>(ships_.size()) - 1;
+        }
+    }
+    return true;
+}
+
+bool player_fleet::add_ship(const char* class_id) {
+    const ship_class_def* cls = find_ship_class(class_id);
+    if (!cls || !cls->hangar_ship) {
+        return false;
+    }
+    player_ship_state state;
+    state.class_id = cls->id;
+    if (state.class_id == "corvette_glb") {
+        state.weapons = corvette_default_loadout();
+    }
+    ships_.push_back(std::move(state));
     return true;
 }
 

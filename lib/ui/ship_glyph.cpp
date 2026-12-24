@@ -18,6 +18,16 @@ void fill_polygon(Vector2 center, const Vector2* points, int count, float scale,
 
 void draw_ship_glyph(Vector2 center, ship_size size, float scale, Color color) {
     switch (size) {
+    case ship_size::capsule: {
+        const Vector2 points[] = {
+            { 0.0f, -3.0f },
+            { -2.0f, 0.0f },
+            { 0.0f, 3.0f },
+            { 2.0f, 0.0f },
+        };
+        fill_polygon(center, points, 4, scale, color);
+        break;
+    }
     case ship_size::frigate: {
         const Vector2 points[] = {
             { 0.0f, -4.5f },

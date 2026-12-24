@@ -13,7 +13,8 @@ class mesh_renderer;
 class model_object: public object {
 public:
     model_object(mesh_renderer& renderer, const char* path, float target_length,
-                 const Vector3& position, float yaw_deg = 0.0f);
+                 const Vector3& position, float yaw_deg = 0.0f,
+                 Color tint = WHITE);
     ~model_object() override;
 
     model_object(const model_object&) = delete;
@@ -48,4 +49,5 @@ private:
     float scale_ = 1.0f;
     float preview_scale_ = 1.0f;
     Vector3 center_ {};
+    Color tint_ { 255, 255, 255, 255 };
 };

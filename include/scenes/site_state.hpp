@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "object/asteroid_field.hpp"
+#include "object/wreck.hpp"
 #include "scenes/scene_id.hpp"
 #include "ship/ship_class.hpp"
 
@@ -10,6 +11,7 @@
 struct site_state {
     std::vector<asteroid_field_state> asteroid_fields;
     std::vector<ship_runtime_state> ships;
+    std::vector<wreck_state> wrecks;
 };
 
 class site_state_store {

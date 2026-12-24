@@ -3,12 +3,16 @@
 #include <raylib.h>
 #include <raymath.h>
 
+#include <algorithm>
+
+#include "combat/loot.hpp"
 #include "object/asteroid_field.hpp"
 #include "object/black_hole.hpp"
 #include "object/gate_object.hpp"
 #include "object/planet.hpp"
 #include "object/star.hpp"
 #include "object/station_object.hpp"
+#include "object/wreck.hpp"
 #include "rendering/mesh_renderer.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
@@ -47,6 +51,7 @@ grid_scene::grid_scene(lighting_system& lights, const grid_def& def,
     , site_states_(site_states) {}
 
 void grid_scene::build(mesh_renderer& renderer) {
+    renderer_ = &renderer;
     for (const grid_object_spec& spec : def_->objects) {
         switch (spec.kind) {
         case grid_object_kind::star: {
@@ -154,6 +159,16 @@ void grid_scene::build(mesh_renderer& renderer) {
 
     const site_state* saved_site =
         site_states_ ? site_states_->find(def_->id) : nullptr;
+    if (saved_site) {
+        for (const wreck_state& ws : saved_site->wrecks) {
+            const ship_class_def* wcls =
+                find_ship_class(ws.class_id.c_str());
+            if (!wcls) {
+                continue;
+            }
+            add_wreck(*wcls, ws.position, ws.yaw_deg, ws.cargo, ws.salvage);
+        }
+    }
     size_t ship_index = 0;
     for (const grid_ship_spec& spec : def_->ships) {
         ship* unit = nullptr;
@@ -170,6 +185,9 @@ void grid_scene::build(mesh_renderer& renderer) {
         install_weapons(*unit, spec.weapons);
         if (saved_site && ship_index < saved_site->ships.size()) {
             unit->restore_runtime_state(saved_site->ships[ship_index]);
+        }
+        if (unit->destroyed()) {
+            wreck_spawned_.push_back(unit);
         }
         if (spec.aim_at_player && spec.relation == ship_relation::hostile
             && !unit->destroyed()) {
@@ -269,6 +287,25 @@ ship* grid_scene::nearest_opponent(const ship& seeker) const {
 void grid_scene::update(float dt) {
     game_scene::update(dt);
 
+    for (ship* unit : site_ships_) {
+        if (!unit || !unit->destroyed()) {
+            continue;
+        }
+        if (std::find(wreck_spawned_.begin(), wreck_spawned_.end(), unit)
+            != wreck_spawned_.end()) {
+            continue;
+        }
+        wreck_spawned_.push_back(unit);
+        const ship_class_def& cls = unit->ship_class();
+        if (TextIsEqual(cls.id, "capsule")) {
+            continue;
+        }
+        const unsigned int seed = wreck_seed_++;
+        add_wreck(cls, unit->position(), unit->yaw_deg(),
+                  roll_wreck_loot(cls, seed),
+                  roll_wreck_salvage(cls, seed));
+    }
+
     for (ship* unit : engaged_) {
         if (!unit || unit->destroyed() || unit->current_target() != nullptr) {
             continue;
@@ -287,6 +324,19 @@ void grid_scene::update(float dt) {
         state.ships.resize(site_ships_.size());
         for (size_t i = 0; i < site_ships_.size(); i++) {
             state.ships[i] = site_ships_[i]->runtime_state();
+        }
+        state.wrecks.clear();
+        for (const wreck* w : wrecks_) {
+            if (!w || w->destroyed()) {
+                continue;
+            }
+            wreck_state saved;
+            saved.class_id = w->class_id();
+            saved.position = w->position();
+            saved.yaw_deg = w->yaw_deg();
+            saved.cargo = w->cargo();
+            saved.salvage = w->salvage_items();
+            state.wrecks.push_back(std::move(saved));
         }
     }
 }

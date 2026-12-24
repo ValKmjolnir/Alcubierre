@@ -7,6 +7,7 @@
 #include "combat/weapon_def.hpp"
 
 enum class ship_size {
+    capsule,
     frigate,
     destroyer,
     cruiser,
@@ -77,6 +78,9 @@ struct ship_class_def {
     float max_speed = 40.0f;
     float acceleration = 40.0f;
     float turn_rate_deg = 45.0f;
+    bool hangar_ship = true;
+    float scan_resolution = 620.0f;
+    float signature_radius = 40.0f;
 };
 
 const ship_class_def* ship_class_catalog();

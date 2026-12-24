@@ -56,6 +56,7 @@ std::string uppercase(const char* text) {
 
 const char* ship_size_label(ship_size size) {
     switch (size) {
+    case ship_size::capsule: return "CAPSULE";
     case ship_size::frigate: return "FRIGATE";
     case ship_size::destroyer: return "DESTROYER";
     case ship_size::cruiser: return "CRUISER";
