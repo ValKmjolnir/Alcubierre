@@ -466,7 +466,7 @@ void game::build_settings_menu() {
     const int label_x = content_left > 0 ? content_left : 0;
     const int control_x = label_x + row_label_width + label_gap;
     const int button_x = (panel_width - button_width) / 2;
-    const int back_y = row_y + row_step * 7;
+    const int back_y = row_y + row_step * 9;
     const int button_gap = ui_scaled(40, s, 26);
     const bool title_style = settings_context_ == settings_context::title;
     const int button_count = title_style ? 1 : 3;
@@ -517,17 +517,31 @@ void game::build_settings_menu() {
 
     menu_.add_new_textbox(label_x, row_y + row_step * 5, row_label_width,
                           row_height, row_font, label_color,
+                          title_style ? "BLOOM" : "Bloom");
+    menu_.add_new_checkbox(control_x, row_y + row_step * 5, checkbox_size,
+        &game_config::get_enable_bloom,
+        &game_config::set_enable_bloom);
+
+    menu_.add_new_textbox(label_x, row_y + row_step * 6, row_label_width,
+                          row_height, row_font, label_color,
+                          "FXAA");
+    menu_.add_new_checkbox(control_x, row_y + row_step * 6, checkbox_size,
+        &game_config::get_enable_fxaa,
+        &game_config::set_enable_fxaa);
+
+    menu_.add_new_textbox(label_x, row_y + row_step * 7, row_label_width,
+                          row_height, row_font, label_color,
                           title_style ? "BLACK HOLE" : "Black hole");
-    menu_.add_new_int_selector(control_x, row_y + row_step * 5,
+    menu_.add_new_int_selector(control_x, row_y + row_step * 7,
         control_width, row_height, black_hole_levels,
         int(sizeof(black_hole_levels) / sizeof(black_hole_levels[0])),
         &game_config::get_black_hole_quality,
         &game_config::set_black_hole_quality);
 
-    menu_.add_new_textbox(label_x, row_y + row_step * 6, row_label_width,
+    menu_.add_new_textbox(label_x, row_y + row_step * 8, row_label_width,
                           row_height, row_font, label_color,
                           title_style ? "INERTIA" : "Inertia");
-    menu_.add_new_slider(control_x, row_y + row_step * 6,
+    menu_.add_new_slider(control_x, row_y + row_step * 8,
                          control_width, row_height, 0, 20,
         &game_config::get_camera_inertia,
         &game_config::set_camera_inertia);
@@ -932,12 +946,6 @@ void game::handle_input() {
         anchor_menu_.close();
         close_ship_menu();
         station_menu_.close();
-    }
-    if (IsKeyPressed(KEY_B)) {
-        config.set_enable_bloom(!config.get_enable_bloom());
-    }
-    if (IsKeyPressed(KEY_F)) {
-        config.set_enable_fxaa(!config.get_enable_fxaa());
     }
     if (IsKeyPressed(KEY_P)) {
         toggle_photo_mode();

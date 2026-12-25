@@ -5,28 +5,18 @@
 #include "window.hpp"
 
 debug_window::debug_window(game_window& window) :
-    panel(window.width() - 400, 40, 380, 360, Color { 8, 12, 18, 215 }),
+    panel(window.width() - 400, 40, 380, 304, Color { 8, 12, 18, 215 }),
     window(window) {
     panel.set_title("Debug");
     panel.set_draggable(true);
     panel.set_border(Color { 0x00, 0xdd, 0xff, 150 });
     panel.set_closable(true);
 
-    panel.add_new_textbox(12, 36, 100, 20, 16, WHITE, "Bloom (B)");
-    panel.add_new_checkbox(120, 36, 18,
-        &game_config::get_enable_bloom,
-        &game_config::set_enable_bloom);
-
-    panel.add_new_textbox(12, 60, 100, 20, 16, WHITE, "FXAA (F)");
-    panel.add_new_checkbox(120, 60, 18,
-        &game_config::get_enable_fxaa,
-        &game_config::set_enable_fxaa);
-
-    fps_ = &panel.add_new_textbox(12, 92, 200, 20, 16, WHITE, "");
-    warp_ = &panel.add_new_textbox(12, 114, 350, 20, 16, WHITE, "");
-    velocity_ = &panel.add_new_textbox(12, 136, 350, 20, 16, WHITE, "");
-    camera_ = &panel.add_new_textbox(12, 158, 350, 20, 16, WHITE, "");
-    timings_ = &panel.add_new_textbox(12, 180, 356, 168, 16, WHITE, "");
+    fps_ = &panel.add_new_textbox(12, 36, 200, 20, 16, WHITE, "");
+    warp_ = &panel.add_new_textbox(12, 58, 350, 20, 16, WHITE, "");
+    velocity_ = &panel.add_new_textbox(12, 80, 350, 20, 16, WHITE, "");
+    camera_ = &panel.add_new_textbox(12, 102, 350, 20, 16, WHITE, "");
+    timings_ = &panel.add_new_textbox(12, 124, 356, 168, 16, WHITE, "");
 }
 
 void debug_window::update(float beta,
