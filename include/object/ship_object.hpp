@@ -54,4 +54,5 @@ private:
     float yaw_deg_;
     float preview_scale_ = 1.0f;
     Matrix model_;
+    Matrix model_inv_ {};
 };

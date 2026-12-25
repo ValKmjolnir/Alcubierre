@@ -118,6 +118,7 @@ void model_object::update_world() {
     world_ = MatrixMultiply(world_, MatrixRotateY(yaw_deg_ * DEG2RAD));
     world_ = MatrixMultiply(
         world_, MatrixTranslate(position_.x, position_.y, position_.z));
+    world_inv_ = MatrixInvert(world_);
 }
 
 void model_object::set_pose(const Vector3& position, float yaw_deg) {
@@ -202,8 +203,8 @@ bool model_object::blocks_line(const Vector3& from, const Vector3& to) const {
         return false;
     }
 
-    const Matrix inv = MatrixInvert(world_);
-    return ray_hits_bounds(Vector3Transform(from, inv), Vector3Transform(to, inv), bounds_);
+    return ray_hits_bounds(Vector3Transform(from, world_inv_),
+                           Vector3Transform(to, world_inv_), bounds_);
 }
 
 bool model_object::hits_mesh(const Vector3& from, const Vector3& to) const {

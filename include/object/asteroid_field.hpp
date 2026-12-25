@@ -81,4 +81,5 @@ private:
     float preview_scale_ = 1.0f;
     std::vector<asteroid_rock> rocks_;
     std::vector<asteroid_rock*> targets_;
+    std::vector<Matrix> base_transforms_;
 };

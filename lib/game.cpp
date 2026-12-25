@@ -2238,9 +2238,11 @@ void game::render() {
         window_.end_scene_pass();
 
         auto& bloom_pass = window_.get_bloom_renderer();
-        bloom_pass.begin_flare_pass();
-        bloom_pass.end_flare_pass();
-        bloom_pass.set_streak_origin(Vector2 { -1.0f, -1.0f });
+        if (bloom_pass.is_enabled()) {
+            bloom_pass.begin_flare_pass();
+            bloom_pass.end_flare_pass();
+            bloom_pass.set_streak_origin(Vector2 { -1.0f, -1.0f });
+        }
 
         window_.apply();
         start_screen_.draw(menu_.get_show_menu());
@@ -2288,11 +2290,13 @@ void game::render() {
     window_.end_scene_pass();
 
     auto& bloom_pass = window_.get_bloom_renderer();
-    bloom_pass.begin_flare_pass();
-    Vector2 flare_origin = active_scene_->draw_flares(
-        camera_, bloom_pass.flare_width(), bloom_pass.flare_height(), window_.height());
-    bloom_pass.end_flare_pass();
-    bloom_pass.set_streak_origin(flare_origin);
+    if (bloom_pass.is_enabled()) {
+        bloom_pass.begin_flare_pass();
+        Vector2 flare_origin = active_scene_->draw_flares(
+            camera_, bloom_pass.flare_width(), bloom_pass.flare_height(), window_.height());
+        bloom_pass.end_flare_pass();
+        bloom_pass.set_streak_origin(flare_origin);
+    }
 
 
     double scene_ms = 0.0;

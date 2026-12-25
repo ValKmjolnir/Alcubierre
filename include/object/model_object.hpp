@@ -43,6 +43,7 @@ private:
     Model* model_ = nullptr;
     bool loaded_ = false;
     Matrix world_ {};
+    Matrix world_inv_ {};
     BoundingBox bounds_ {};
     Vector3 position_ {};
     float yaw_deg_ = 0.0f;

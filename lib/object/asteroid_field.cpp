@@ -340,6 +340,14 @@ asteroid_field::asteroid_field(mesh_renderer& renderer, unsigned int seed,
             targets_.push_back(&r);
         }
     }
+
+    base_transforms_.reserve(rocks_.size());
+    for (const asteroid_rock& r : rocks_) {
+        Matrix base = MatrixScale(r.scale.x, r.scale.y, r.scale.z);
+        base = MatrixMultiply(base, MatrixRotateY(r.yaw_deg * DEG2RAD));
+        base = MatrixMultiply(base, MatrixRotateX(r.pitch_deg * DEG2RAD));
+        base_transforms_.push_back(base);
+    }
 }
 
 asteroid_field_state asteroid_field::export_state() const {
@@ -391,20 +399,27 @@ void asteroid_field::draw(const camera_3d& camera, int window_height) const {
         return;
     }
 
+    const bool preview_scaled = preview_scale_ < 1.0f;
     const frustum_culler culler(camera);
-    for (const asteroid_rock& r : rocks_) {
+    for (size_t i = 0; i < rocks_.size(); i++) {
+        const asteroid_rock& r = rocks_[i];
         if (r.destroyed()) {
             continue;
         }
         if (!culler.sees_sphere(r.position, r.radius() * 1.25f)) {
             continue;
         }
-        Matrix transform = MatrixScale(
-            r.scale.x * preview_scale_,
-            r.scale.y * preview_scale_,
-            r.scale.z * preview_scale_);
-        transform = MatrixMultiply(transform, MatrixRotateY(r.yaw_deg * DEG2RAD));
-        transform = MatrixMultiply(transform, MatrixRotateX(r.pitch_deg * DEG2RAD));
+        Matrix transform;
+        if (preview_scaled) {
+            transform = MatrixScale(
+                r.scale.x * preview_scale_,
+                r.scale.y * preview_scale_,
+                r.scale.z * preview_scale_);
+            transform = MatrixMultiply(transform, MatrixRotateY(r.yaw_deg * DEG2RAD));
+            transform = MatrixMultiply(transform, MatrixRotateX(r.pitch_deg * DEG2RAD));
+        } else {
+            transform = base_transforms_[i];
+        }
         transform = MatrixMultiply(
             transform, MatrixTranslate(r.position.x, r.position.y, r.position.z));
 

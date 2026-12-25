@@ -123,6 +123,7 @@ ship_object::ship_object(mesh_renderer& renderer, hull_class cls, const Vector3&
     model_ = MatrixMultiply(
         MatrixRotateY(yaw_deg * DEG2RAD),
         MatrixTranslate(position.x, position.y, position.z));
+    model_inv_ = MatrixInvert(model_);
 
     build_titan();
 }
@@ -139,6 +140,7 @@ void ship_object::set_pose(const Vector3& position, float yaw_deg) {
     model_ = MatrixMultiply(
         MatrixRotateY(yaw_deg_ * DEG2RAD),
         MatrixTranslate(position_.x, position_.y, position_.z));
+    model_inv_ = MatrixInvert(model_);
 }
 
 void ship_object::translate(const Vector3& delta) {
@@ -157,8 +159,9 @@ void ship_object::draw(const camera_3d& cam, int window_height) const {
         return;
     }
 
+    const bool preview_scaled = preview_scale_ < 1.0f;
     Matrix scale_about = MatrixIdentity();
-    if (preview_scale_ < 1.0f) {
+    if (preview_scaled) {
         scale_about = MatrixMultiply(
             MatrixTranslate(-position_.x, -position_.y, -position_.z),
             MatrixScale(preview_scale_, preview_scale_, preview_scale_));
@@ -172,16 +175,17 @@ void ship_object::draw(const camera_3d& cam, int window_height) const {
         surface.albedo = p.color;
         surface.spec_strength = p.spec_strength;
         surface.shininess = p.shininess;
-        renderer_->draw_lit_mesh(
-            p.mesh, MatrixMultiply(MatrixMultiply(p.transform, model_), scale_about),
-            surface);
+        Matrix transform = MatrixMultiply(p.transform, model_);
+        if (preview_scaled) {
+            transform = MatrixMultiply(transform, scale_about);
+        }
+        renderer_->draw_lit_mesh(p.mesh, transform, surface);
     }
 }
 
 bool ship_object::blocks_line(const Vector3& from, const Vector3& to) const {
-    const Matrix inv = MatrixInvert(model_);
-    const Vector3 a = Vector3Transform(from, inv);
-    const Vector3 b = Vector3Transform(to, inv);
+    const Vector3 a = Vector3Transform(from, model_inv_);
+    const Vector3 b = Vector3Transform(to, model_inv_);
 
     return ray_hits_box(a, b, -80.0f, -57.0f, -500.0f, 80.0f, 57.0f, -140.0f)
         || ray_hits_box(a, b, -108.0f, -57.0f, -140.0f, 108.0f, 57.0f, 140.0f)
