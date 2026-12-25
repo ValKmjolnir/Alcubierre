@@ -72,6 +72,7 @@ public:
     const std::vector<asteroid_rock*>& mineable_rocks() const { return targets_; }
 
     asteroid_field_state export_state() const;
+    void export_state(asteroid_field_state& state) const;
     void restore_state(const asteroid_field_state& state);
 
 private:

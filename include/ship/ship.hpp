@@ -113,6 +113,7 @@ public:
     bool consume_capacitor(float amount);
 
     virtual ship_runtime_state runtime_state() const;
+    virtual void write_runtime_state(ship_runtime_state& state) const;
     virtual void restore_runtime_state(const ship_runtime_state& state);
 
     ship_relation relation() const override { return relation_; }
@@ -134,6 +135,11 @@ public:
         return class_->signature_radius;
     }
 
+protected:
+    void set_position_unsynced(const Vector3& position);
+    bool align_yaw_to_unsynced(float target_yaw_deg,
+                               float max_turn_deg_per_sec, float dt);
+
 private:
     struct outgoing_lock {
         targetable* target = nullptr;
@@ -147,6 +153,7 @@ private:
     };
 
     int lock_index(const targetable* target) const;
+    void apply_yaw_deg(float yaw_deg);
     void sync_mounts();
     void remove_dead_locks();
     void update_navigation(float dt);

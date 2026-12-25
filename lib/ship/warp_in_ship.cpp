@@ -54,10 +54,10 @@ void warp_in_ship::update(float dt) {
             warping_ = false;
         } else {
             elapsed_ += dt;
-            set_position(Vector3Lerp(
+            set_position_unsynced(Vector3Lerp(
                 start_, end_, warp_timing::progress(elapsed_, kArrivalProfile)));
             if (elapsed_ >= kArrivalSeconds) {
-                set_position(end_);
+                set_position_unsynced(end_);
                 warping_ = false;
             }
         }
@@ -66,10 +66,15 @@ void warp_in_ship::update(float dt) {
 }
 
 ship_runtime_state warp_in_ship::runtime_state() const {
-    ship_runtime_state state = ship::runtime_state();
+    ship_runtime_state state;
+    write_runtime_state(state);
+    return state;
+}
+
+void warp_in_ship::write_runtime_state(ship_runtime_state& state) const {
+    ship::write_runtime_state(state);
     state.warp_in_elapsed = elapsed_;
     state.warp_in_active = warping_;
-    return state;
 }
 
 void warp_in_ship::restore_runtime_state(const ship_runtime_state& state) {

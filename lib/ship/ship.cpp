@@ -96,11 +96,15 @@ void ship::sync_mounts() {
     }
 }
 
-void ship::set_position(const Vector3& position) {
+void ship::set_position_unsynced(const Vector3& position) {
     position_ = position;
     if (hull_) {
         hull_->set_pose(position_, yaw_deg_);
     }
+}
+
+void ship::set_position(const Vector3& position) {
+    set_position_unsynced(position);
     sync_mounts();
 }
 
@@ -108,7 +112,7 @@ void ship::translate(const Vector3& delta) {
     set_position(Vector3Add(position_, delta));
 }
 
-void ship::set_yaw_deg(float yaw_deg) {
+void ship::apply_yaw_deg(float yaw_deg) {
     while (yaw_deg > 180.0f) {
         yaw_deg -= 360.0f;
     }
@@ -120,21 +124,33 @@ void ship::set_yaw_deg(float yaw_deg) {
     if (hull_) {
         hull_->set_pose(position_, yaw_deg_);
     }
+}
+
+void ship::set_yaw_deg(float yaw_deg) {
+    apply_yaw_deg(yaw_deg);
     sync_mounts();
 }
 
-bool ship::align_yaw_to(float target_yaw_deg, float max_turn_deg_per_sec, float dt) {
+bool ship::align_yaw_to_unsynced(float target_yaw_deg,
+                                 float max_turn_deg_per_sec, float dt) {
     float delta = target_yaw_deg - yaw_deg_;
     delta = fmodf(delta + 540.0f, 360.0f) - 180.0f;
 
     const float step = max_turn_deg_per_sec * dt;
     if (fabsf(delta) <= step) {
-        set_yaw_deg(target_yaw_deg);
+        apply_yaw_deg(target_yaw_deg);
         return true;
     }
 
-    set_yaw_deg(yaw_deg_ + copysignf(step, delta));
+    apply_yaw_deg(yaw_deg_ + copysignf(step, delta));
     return false;
+}
+
+bool ship::align_yaw_to(float target_yaw_deg, float max_turn_deg_per_sec, float dt) {
+    const bool arrived =
+        align_yaw_to_unsynced(target_yaw_deg, max_turn_deg_per_sec, dt);
+    sync_mounts();
+    return arrived;
 }
 
 void ship::order_fly_to(const Vector3& point) {
@@ -324,10 +340,11 @@ void ship::update_navigation(float dt) {
 
     if (Vector3Length(velocity_) > kNavMinSpeed) {
         const float target_yaw = atan2f(-velocity_.x, -velocity_.z) * RAD2DEG;
-        align_yaw_to(target_yaw, class_->turn_rate_deg, dt);
+        align_yaw_to_unsynced(target_yaw, class_->turn_rate_deg, dt);
     }
 
-    set_position(Vector3Add(position_, Vector3Scale(velocity_, dt)));
+    set_position_unsynced(
+        Vector3Add(position_, Vector3Scale(velocity_, dt)));
 }
 
 Vector3 ship::aim_point() const {
@@ -847,15 +864,23 @@ void ship::repair_armor(float amount) {
 
 ship_runtime_state ship::runtime_state() const {
     ship_runtime_state state;
+    write_runtime_state(state);
+    return state;
+}
+
+void ship::write_runtime_state(ship_runtime_state& state) const {
     state.health = health_;
     state.capacitor = capacitor_;
     state.weapons.resize(mounts_.size());
     for (size_t i = 0; i < mounts_.size(); i++) {
         if (mounts_[i]) {
             state.weapons[i] = mounts_[i]->runtime_state();
+        } else {
+            state.weapons[i] = weapon_runtime_state {};
         }
     }
-    return state;
+    state.warp_in_elapsed = 0.0f;
+    state.warp_in_active = false;
 }
 
 void ship::restore_runtime_state(const ship_runtime_state& state) {

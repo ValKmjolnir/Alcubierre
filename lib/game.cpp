@@ -715,7 +715,7 @@ void game::sync_player_runtime() {
         return;
     }
     player_ship_state& state = fleet_.active();
-    state.runtime = player_ship_->runtime_state();
+    player_ship_->write_runtime_state(state.runtime);
     state.has_runtime = true;
 }
 

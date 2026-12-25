@@ -323,24 +323,27 @@ void grid_scene::update(float dt) {
         site_state& state = site_states_->for_site(def_->id);
         state.asteroid_fields.resize(fields_.size());
         for (size_t i = 0; i < fields_.size(); i++) {
-            state.asteroid_fields[i] = fields_[i]->export_state();
+            fields_[i]->export_state(state.asteroid_fields[i]);
         }
         state.ships.resize(site_ships_.size());
         for (size_t i = 0; i < site_ships_.size(); i++) {
-            state.ships[i] = site_ships_[i]->runtime_state();
+            site_ships_[i]->write_runtime_state(state.ships[i]);
         }
-        state.wrecks.clear();
+        size_t live_wrecks = 0;
         for (const wreck* w : wrecks_) {
             if (!w || w->destroyed()) {
                 continue;
             }
-            wreck_state saved;
+            if (live_wrecks == state.wrecks.size()) {
+                state.wrecks.emplace_back();
+            }
+            wreck_state& saved = state.wrecks[live_wrecks++];
             saved.class_id = w->class_id();
             saved.position = w->position();
             saved.yaw_deg = w->yaw_deg();
             saved.cargo = w->cargo();
             saved.salvage = w->salvage_items();
-            state.wrecks.push_back(std::move(saved));
         }
+        state.wrecks.resize(live_wrecks);
     }
 }

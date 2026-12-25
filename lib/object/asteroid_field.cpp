@@ -344,11 +344,15 @@ asteroid_field::asteroid_field(mesh_renderer& renderer, unsigned int seed,
 
 asteroid_field_state asteroid_field::export_state() const {
     asteroid_field_state state;
-    state.reserves.reserve(rocks_.size());
-    for (const asteroid_rock& rock : rocks_) {
-        state.reserves.push_back(rock.reserve);
-    }
+    export_state(state);
     return state;
+}
+
+void asteroid_field::export_state(asteroid_field_state& state) const {
+    state.reserves.resize(rocks_.size());
+    for (size_t i = 0; i < rocks_.size(); i++) {
+        state.reserves[i] = rocks_[i].reserve;
+    }
 }
 
 void asteroid_field::restore_state(const asteroid_field_state& state) {
