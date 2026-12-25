@@ -57,13 +57,11 @@ texture_handle& frame_graph::execute(const RenderTexture2D& input,
     }
 
     if (tmp) {
-        BeginTextureMode(result.get());
-        draw_texture_to_specific_screen(tmp->get(), width, height);
-        EndTextureMode();
-    } else {
-        BeginTextureMode(result.get());
-        draw_texture_to_specific_screen(input, width, height);
-        EndTextureMode();
+        return *tmp;
     }
+
+    BeginTextureMode(result.get());
+    draw_texture_to_specific_screen(input, width, height);
+    EndTextureMode();
     return result;
 }

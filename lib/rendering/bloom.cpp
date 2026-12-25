@@ -10,7 +10,6 @@ void bloom::create_textures() {
         UnloadRenderTexture(bloom_streak_texture_);
         UnloadRenderTexture(bloom_streak2_texture_);
         UnloadRenderTexture(bloom_flare_texture_);
-        UnloadRenderTexture(bloom_composite_texture_);
     }
 
     // Half resolution bloom textures (blur is expensive, half-res saves ~4x fill rate)
@@ -20,7 +19,6 @@ void bloom::create_textures() {
     bloom_streak_texture_ = LoadRenderTexture(width / 4, height / 4);
     bloom_streak2_texture_ = LoadRenderTexture(width / 4, height / 4);
     bloom_flare_texture_ = LoadRenderTexture(width / 4, height / 4);
-    bloom_composite_texture_ = LoadRenderTexture(width, height);
 
     // Set texture filtering
     SetTextureFilter(bright_texture_.texture, TEXTURE_FILTER_BILINEAR);
@@ -29,7 +27,6 @@ void bloom::create_textures() {
     SetTextureFilter(bloom_streak_texture_.texture, TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(bloom_streak2_texture_.texture, TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(bloom_flare_texture_.texture, TEXTURE_FILTER_BILINEAR);
-    SetTextureFilter(bloom_composite_texture_.texture, TEXTURE_FILTER_BILINEAR);
     SetTextureWrap(bright_texture_.texture, TEXTURE_WRAP_CLAMP);
     SetTextureWrap(bloom_h_texture_.texture, TEXTURE_WRAP_CLAMP);
     SetTextureWrap(bloom_v_texture_.texture, TEXTURE_WRAP_CLAMP);
@@ -121,7 +118,6 @@ void bloom::unload() {
         UnloadRenderTexture(bloom_streak_texture_);
         UnloadRenderTexture(bloom_streak2_texture_);
         UnloadRenderTexture(bloom_flare_texture_);
-        UnloadRenderTexture(bloom_composite_texture_);
         bloom_textures_ready_ = false;
     }
     bloom_shaders_loaded_ = false;
@@ -189,8 +185,8 @@ texture_handle& bloom::apply(const RenderTexture2D& texture, int width, int heig
     streak_pass(bloom_flare_texture_, bloom_streak_texture_, 4.0f, 5.0f, streak_pre_gain, 0.0f);
     streak_pass(bloom_streak_texture_, bloom_streak2_texture_, 24.0f, 8.37f, bloom_streak_intensity_, 1.0f);
 
-    // Step 5: Composite - combine scene with bloom
-    BeginTextureMode(bloom_composite_texture_);
+    // Step 5: Composite - combine scene with bloom directly into output
+    BeginTextureMode(output.get());
     ClearBackground(BLACK);
     // First, draw scene to screen
     draw_texture_to_specific_screen(texture, width, height);
@@ -209,10 +205,6 @@ texture_handle& bloom::apply(const RenderTexture2D& texture, int width, int heig
     draw_texture_to_specific_screen(bloom_streak2_texture_, width, height);
     EndBlendMode();
     EndShaderMode();
-    EndTextureMode();
-
-    BeginTextureMode(output.get());
-    draw_texture_to_specific_screen(bloom_composite_texture_, width, height);
     EndTextureMode();
     return output;
 }

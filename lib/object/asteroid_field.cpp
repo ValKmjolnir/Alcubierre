@@ -153,6 +153,68 @@ const Mesh& cached_rock_mesh() {
     return mesh;
 }
 
+struct frustum_culler {
+    bool valid = false;
+    Vector3 origin {};
+    Vector3 forward {};
+    Vector3 right_plane {};
+    Vector3 left_plane {};
+    Vector3 top_plane {};
+    Vector3 bottom_plane {};
+
+    explicit frustum_culler(const camera_3d& camera) {
+        const int width = GetScreenWidth();
+        const int height = GetScreenHeight();
+        if (width <= 0 || height <= 0 || camera.fovy() <= 0.0f) {
+            return;
+        }
+
+        const Vector3 f = camera.forward();
+        const Vector3 r = Vector3CrossProduct(f, camera.up());
+        if (Vector3Length(f) < 1e-4f || Vector3Length(r) < 1e-4f) {
+            return;
+        }
+
+        forward = Vector3Normalize(f);
+        const Vector3 right = Vector3Normalize(r);
+        const Vector3 up = Vector3Normalize(Vector3CrossProduct(right, forward));
+
+        const float aspect = static_cast<float>(width) / static_cast<float>(height);
+        const float tan_y = tanf(camera.fovy() * 0.5f * DEG2RAD);
+        const float tan_x = tan_y * aspect;
+        const float inv_y = 1.0f / sqrtf(1.0f + tan_y * tan_y);
+        const float inv_x = 1.0f / sqrtf(1.0f + tan_x * tan_x);
+        const float sin_x = tan_x * inv_x;
+        const float cos_x = inv_x;
+        const float sin_y = tan_y * inv_y;
+        const float cos_y = inv_y;
+
+        right_plane = Vector3Subtract(Vector3Scale(right, cos_x),
+                                      Vector3Scale(forward, sin_x));
+        left_plane = Vector3Subtract(Vector3Scale(forward, -sin_x),
+                                     Vector3Scale(right, cos_x));
+        top_plane = Vector3Subtract(Vector3Scale(up, cos_y),
+                                    Vector3Scale(forward, sin_y));
+        bottom_plane = Vector3Subtract(Vector3Scale(forward, -sin_y),
+                                       Vector3Scale(up, cos_y));
+        origin = camera.position();
+        valid = true;
+    }
+
+    bool sees_sphere(const Vector3& center, float radius) const {
+        if (!valid) {
+            return true;
+        }
+        const Vector3 d = Vector3Subtract(center, origin);
+        if (Vector3DotProduct(d, forward) < -radius) return false;
+        if (Vector3DotProduct(d, right_plane) > radius) return false;
+        if (Vector3DotProduct(d, left_plane) > radius) return false;
+        if (Vector3DotProduct(d, top_plane) > radius) return false;
+        if (Vector3DotProduct(d, bottom_plane) > radius) return false;
+        return true;
+    }
+};
+
 }
 
 float asteroid_rock::radius() const {
@@ -319,15 +381,18 @@ bool asteroid_field::blocks_line(const Vector3& from, const Vector3& to) const {
 }
 
 void asteroid_field::draw(const camera_3d& camera, int window_height) const {
-    (void)camera;
     (void)window_height;
 
     if (preview_scale_ <= 0.001f) {
         return;
     }
 
+    const frustum_culler culler(camera);
     for (const asteroid_rock& r : rocks_) {
         if (r.destroyed()) {
+            continue;
+        }
+        if (!culler.sees_sphere(r.position, r.radius() * 1.25f)) {
             continue;
         }
         Matrix transform = MatrixScale(

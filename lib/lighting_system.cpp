@@ -1,5 +1,6 @@
 #include <raylib.h>
 #include <raymath.h>
+#include <rlgl.h>
 #include <algorithm>
 #include <cstdio>
 
@@ -49,6 +50,7 @@ int lighting_system::apply_to_shader(Shader shader) const {
     }
 
     int active_count = 0;
+    rlEnableShader(shader.id);
 
     for (const auto& l : lights_) {
         if (!l || !l->is_active()) {
@@ -93,66 +95,66 @@ int lighting_system::apply_to_shader(Shader shader) const {
         if (loc_pos >= 0) {
             Vector3 pos = l->position();
             float pos_data[3] = { pos.x, pos.y, pos.z };
-            SetShaderValue(shader, loc_pos, pos_data, SHADER_UNIFORM_VEC3);
+            rlSetUniform(loc_pos, pos_data, RL_SHADER_UNIFORM_VEC3, 1);
         }
 
         // Pass color
         if (loc_color >= 0) {
             Vector3 col = l->color();
             float col_data[3] = { col.x, col.y, col.z };
-            SetShaderValue(shader, loc_color, col_data, SHADER_UNIFORM_VEC3);
+            rlSetUniform(loc_color, col_data, RL_SHADER_UNIFORM_VEC3, 1);
         }
 
         // Pass intensity
         if (loc_intensity >= 0) {
             float intensity = l->intensity();
-            SetShaderValue(shader, loc_intensity, &intensity, SHADER_UNIFORM_FLOAT);
+            rlSetUniform(loc_intensity, &intensity, RL_SHADER_UNIFORM_FLOAT, 1);
         }
 
         // Pass type
         if (loc_type >= 0) {
             float type_val = static_cast<float>(l->type());
-            SetShaderValue(shader, loc_type, &type_val, SHADER_UNIFORM_FLOAT);
+            rlSetUniform(loc_type, &type_val, RL_SHADER_UNIFORM_FLOAT, 1);
         }
 
         // Pass direction
         if (loc_direction >= 0) {
             Vector3 dir = l->direction();
             float dir_data[3] = { dir.x, dir.y, dir.z };
-            SetShaderValue(shader, loc_direction, dir_data, SHADER_UNIFORM_VEC3);
+            rlSetUniform(loc_direction, dir_data, RL_SHADER_UNIFORM_VEC3, 1);
         }
 
         // Pass ground color
         if (loc_ground >= 0) {
             Vector3 ground = l->ground_color();
             float ground_data[3] = { ground.x, ground.y, ground.z };
-            SetShaderValue(shader, loc_ground, ground_data, SHADER_UNIFORM_VEC3);
+            rlSetUniform(loc_ground, ground_data, RL_SHADER_UNIFORM_VEC3, 1);
         }
 
         // Pass spot cone angles
         if (loc_cutoff >= 0) {
             float cutoff = l->cutoff();
-            SetShaderValue(shader, loc_cutoff, &cutoff, SHADER_UNIFORM_FLOAT);
+            rlSetUniform(loc_cutoff, &cutoff, RL_SHADER_UNIFORM_FLOAT, 1);
         }
         if (loc_inner_cutoff >= 0) {
             float inner = l->inner_cutoff();
-            SetShaderValue(shader, loc_inner_cutoff, &inner, SHADER_UNIFORM_FLOAT);
+            rlSetUniform(loc_inner_cutoff, &inner, RL_SHADER_UNIFORM_FLOAT, 1);
         }
         if (loc_range >= 0) {
             float range = l->range();
-            SetShaderValue(shader, loc_range, &range, SHADER_UNIFORM_FLOAT);
+            rlSetUniform(loc_range, &range, RL_SHADER_UNIFORM_FLOAT, 1);
         }
 
         active_count++;
     }
 
     if (locs_.count >= 0) {
-        SetShaderValue(shader, locs_.count, &active_count, SHADER_UNIFORM_INT);
+        rlSetUniform(locs_.count, &active_count, RL_SHADER_UNIFORM_INT, 1);
     }
 
     if (locs_.view_pos >= 0) {
         float view_data[3] = { view_position_.x, view_position_.y, view_position_.z };
-        SetShaderValue(shader, locs_.view_pos, view_data, SHADER_UNIFORM_VEC3);
+        rlSetUniform(locs_.view_pos, view_data, RL_SHADER_UNIFORM_VEC3, 1);
     }
 
     return active_count;

@@ -142,12 +142,13 @@ void game_window::begin_scene_pass() {
             bubble_world_center = warp_pass_->get_bubble_world_center();
             bubble_world_radius = warp_pass_->get_bubble_world_radius();
         }
-        SetShaderValue(lit_shader_, loc_lorentz_velocity_, &lorentz_velocity,
-                       SHADER_UNIFORM_VEC3);
-        SetShaderValue(lit_shader_, loc_lorentz_bubble_center_, &bubble_world_center,
-                       SHADER_UNIFORM_VEC3);
-        SetShaderValue(lit_shader_, loc_lorentz_bubble_radius_, &bubble_world_radius,
-                       SHADER_UNIFORM_FLOAT);
+        rlEnableShader(lit_shader_.id);
+        rlSetUniform(loc_lorentz_velocity_, &lorentz_velocity,
+                     RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(loc_lorentz_bubble_center_, &bubble_world_center,
+                     RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(loc_lorentz_bubble_radius_, &bubble_world_radius,
+                     RL_SHADER_UNIFORM_FLOAT, 1);
         lit_lights_uploaded_ = true;
     }
 
@@ -209,9 +210,12 @@ void game_window::draw_lit_mesh(const Mesh& mesh, const Matrix& transform,
         surface.albedo.g / 255.0f,
         surface.albedo.b / 255.0f
     };
-    SetShaderValue(lit_shader_, loc_object_color_, color_vec3, SHADER_UNIFORM_VEC3);
-    SetShaderValue(lit_shader_, loc_spec_strength_, &surface.spec_strength, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(lit_shader_, loc_shininess_, &surface.shininess, SHADER_UNIFORM_FLOAT);
+    // SetShaderValue re-binds the program per call; upload the mesh params
+    // with a single bind instead.
+    rlEnableShader(lit_shader_.id);
+    rlSetUniform(loc_object_color_, color_vec3, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(loc_spec_strength_, &surface.spec_strength, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(loc_shininess_, &surface.shininess, RL_SHADER_UNIFORM_FLOAT, 1);
 
     Texture2D albedo = (surface.texture.id > 0) ? surface.texture : white_texture_;
     lit_material_.maps[MATERIAL_MAP_DIFFUSE].texture = albedo;

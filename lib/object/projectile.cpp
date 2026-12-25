@@ -227,11 +227,9 @@ void projectile::draw(const camera_3d& cam, int window_height) const {
         color_b_ / 255.0f,
         base_alpha / 255.0f
     };
-    SetShaderValue(visual_->shader, visual_->loc_color, color_vec4,
-                   SHADER_UNIFORM_VEC4);
-
-    SetShaderValue(visual_->shader, visual_->loc_intensity, &intensity_,
-                   SHADER_UNIFORM_FLOAT);
+    rlEnableShader(visual_->shader.id);
+    rlSetUniform(visual_->loc_color, color_vec4, RL_SHADER_UNIFORM_VEC4, 1);
+    rlSetUniform(visual_->loc_intensity, &intensity_, RL_SHADER_UNIFORM_FLOAT, 1);
 
     // Stretch the billboard along the travel direction as seen on screen, so a
     // shot crossing the view reads as a tracer and a head-on shot stays a dot.
@@ -265,25 +263,23 @@ void projectile::draw(const camera_3d& cam, int window_height) const {
 
     float streak_vec3[3] = { streak_axis.x, streak_axis.y, streak_axis.z };
     float side_vec3[3] = { side_axis.x, side_axis.y, side_axis.z };
-    SetShaderValue(visual_->shader, visual_->loc_streak_axis, streak_vec3,
-                   SHADER_UNIFORM_VEC3);
-    SetShaderValue(visual_->shader, visual_->loc_side_axis, side_vec3,
-                   SHADER_UNIFORM_VEC3);
-    SetShaderValue(visual_->shader, visual_->loc_half_length, &half_length,
-                   SHADER_UNIFORM_FLOAT);
-    SetShaderValue(visual_->shader, visual_->loc_half_width, &half_width,
-                   SHADER_UNIFORM_FLOAT);
-    SetShaderValue(visual_->shader, visual_->loc_core_frac, &core_frac,
-                   SHADER_UNIFORM_FLOAT);
+    rlSetUniform(visual_->loc_streak_axis, streak_vec3,
+                 RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(visual_->loc_side_axis, side_vec3,
+                 RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(visual_->loc_half_length, &half_length,
+                 RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(visual_->loc_half_width, &half_width,
+                 RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(visual_->loc_core_frac, &core_frac,
+                 RL_SHADER_UNIFORM_FLOAT, 1);
 
     float position_vec3[3] = { position_.x, position_.y, position_.z };
-    SetShaderValue(visual_->shader, visual_->loc_position, position_vec3,
-                   SHADER_UNIFORM_VEC3);
+    rlSetUniform(visual_->loc_position, position_vec3,
+                 RL_SHADER_UNIFORM_VEC3, 1);
 
-    SetShaderValue(visual_->shader, visual_->loc_age, &age_,
-                   SHADER_UNIFORM_FLOAT);
-    SetShaderValue(visual_->shader, visual_->loc_lifetime, &lifetime_,
-                   SHADER_UNIFORM_FLOAT);
+    rlSetUniform(visual_->loc_age, &age_, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(visual_->loc_lifetime, &lifetime_, RL_SHADER_UNIFORM_FLOAT, 1);
 
     DrawMesh(visual_->mesh, visual_->material, MatrixIdentity());
 

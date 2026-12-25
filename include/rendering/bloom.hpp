@@ -19,7 +19,6 @@ private:
     RenderTexture2D bloom_streak_texture_;
     RenderTexture2D bloom_streak2_texture_;
     RenderTexture2D bloom_flare_texture_;
-    RenderTexture2D bloom_composite_texture_;
 
     // Bloom shaders
     Shader bloom_extract_shader_;

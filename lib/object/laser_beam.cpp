@@ -119,12 +119,10 @@ void laser_beam::draw(const camera_3d& /*cam*/, int /*window_height*/) const {
     BeginBlendMode(BLEND_ADDITIVE);
     BeginShaderMode(visual_->shader);
 
-    SetShaderValue(visual_->shader, visual_->loc_color, color_vec4,
-                   SHADER_UNIFORM_VEC4);
-    SetShaderValue(visual_->shader, visual_->loc_intensity, &intensity_,
-                   SHADER_UNIFORM_FLOAT);
-    SetShaderValue(visual_->shader, visual_->loc_pulse, &pulse_scale_,
-                   SHADER_UNIFORM_FLOAT);
+    rlEnableShader(visual_->shader.id);
+    rlSetUniform(visual_->loc_color, color_vec4, RL_SHADER_UNIFORM_VEC4, 1);
+    rlSetUniform(visual_->loc_intensity, &intensity_, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(visual_->loc_pulse, &pulse_scale_, RL_SHADER_UNIFORM_FLOAT, 1);
 
     const float radius = width_ * 0.75f;
     const Color color = {
