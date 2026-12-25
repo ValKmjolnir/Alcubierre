@@ -73,3 +73,15 @@ ctest --test-dir build_cmake_unix -R simulation --output-on-failure
 On headless Linux, run the tests under `xvfb-run -a` with
 `LIBGL_ALWAYS_SOFTWARE=1`. GitHub Actions builds all three platforms and runs
 the test suite on Linux.
+
+## Todo
+
+- Exploration follow-ups: show resolved signals on the star map; probe consumables and anomaly listing
+- Skills: training queue and prerequisite chains
+- Drones: drone bay, launch/recall, auto-attack or mining, drone durability, hooked into combat, mining and skills
+- Player market orders and contracts (replacing fixed-price instant trades)
+- Factions and reputation: relations affecting missions, markets and hostility
+- Clones and implants tied into the capsule death flow
+- Save system and offline progress for skills, manufacturing timers, per-site state and economy
+- NPC navigation and combat AI
+- Planetary development and wormholes
