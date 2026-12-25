@@ -6,6 +6,7 @@
 #include "test_check.hpp"
 
 #include "combat/weapon_def.hpp"
+#include "exploration/scan.hpp"
 #include "scenes/grid_def.hpp"
 #include "scenes/scene_id.hpp"
 #include "scenes/system_layout.hpp"
@@ -18,7 +19,8 @@ const scene_id kKeplerSites[] = {
     scene_id::fleet,
     scene_id::station,
     scene_id::gate,
-    scene_id::belt
+    scene_id::belt,
+    scene_id::kepler_relic
 };
 
 const scene_id kCygnusSites[] = {
@@ -26,7 +28,9 @@ const scene_id kCygnusSites[] = {
     scene_id::cygnus_relay,
     scene_id::cygnus_shoal,
     scene_id::cygnus_periapsis,
-    scene_id::cygnus_picket
+    scene_id::cygnus_picket,
+    scene_id::cygnus_data,
+    scene_id::cygnus_combat
 };
 
 const scene_id kMapSites[] = {
@@ -62,7 +66,7 @@ bool has_anchor(scene_id from, scene_id to) {
 
 void test_site_distances() {
     const scene_id* groups[] = { kKeplerSites, kCygnusSites };
-    const int group_sizes[] = { 4, 5 };
+    const int group_sizes[] = { 5, 7 };
 
     bool self_zero = true;
     bool symmetric = true;
@@ -110,7 +114,7 @@ void test_site_distances() {
 
 void test_site_geometry() {
     const scene_id* groups[] = { kKeplerSites, kCygnusSites };
-    const int group_sizes[] = { 4, 5 };
+    const int group_sizes[] = { 5, 7 };
 
     bool unit_directions = true;
     bool directions_oppose = true;
@@ -290,6 +294,7 @@ void test_grid_definitions() {
                 break;
             case grid_object_kind::station:
             case grid_object_kind::gate:
+            case grid_object_kind::container:
                 objects_valid = objects_valid
                     && object.model != nullptr && object.model[0] != '\0'
                     && object.model_length > 0.0f;
@@ -355,9 +360,83 @@ void test_grid_definitions() {
 
 }
 
+void test_exploration_sites() {
+    const signal_def* defs = signal_definitions();
+    const int count = signal_definition_count();
+    bool defs_ok = true;
+    bool anchors_ok = true;
+    bool containers_ok = true;
+    bool combat_ok = true;
+
+    for (int i = 0; i < count; i++) {
+        const signal_def& signal = defs[i];
+        const grid_def& def = grid_def_for(signal.site);
+        defs_ok = defs_ok
+            && def.id == signal.site
+            && TextIsEqual(def.system, signal.system)
+            && def.markers.empty();
+        anchors_ok = anchors_ok && !def.anchors.empty();
+        for (const grid_anchor_spec& anchor : def.anchors) {
+            anchors_ok = anchors_ok
+                && anchor.destination != def.id
+                && is_map_site(anchor.destination)
+                && anchor.label != nullptr && anchor.label[0] != '\0'
+                && TextIsEqual(
+                    grid_def_for(anchor.destination).system, def.system)
+                && !has_anchor(anchor.destination, def.id);
+        }
+        int container_count = 0;
+        int hostile_count = 0;
+        for (const grid_object_spec& object : def.objects) {
+            if (object.kind != grid_object_kind::container) {
+                continue;
+            }
+            container_count++;
+            containers_ok = containers_ok
+                && object.model != nullptr && object.model[0] != '\0'
+                && object.model_length > 0.0f
+                && object.container_seed != 0
+                && object.data_container
+                    == (signal.kind == signal_kind::data);
+        }
+        for (const grid_ship_spec& unit : def.ships) {
+            if (unit.relation != ship_relation::hostile) {
+                continue;
+            }
+            hostile_count++;
+            const ship_class_def* cls = find_ship_class(unit.ship_class);
+            combat_ok = combat_ok && cls != nullptr && unit.auto_engage;
+            for (size_t w = 0; w < unit.weapons.size(); w++) {
+                const weapon_def* weapon = find_weapon(unit.weapons[w]);
+                combat_ok = combat_ok && weapon != nullptr
+                    && cls != nullptr && w < cls->hardpoints.size()
+                    && weapon_fits(cls->hardpoints[w].size, weapon->size);
+            }
+        }
+        if (signal.kind == signal_kind::relic
+            || signal.kind == signal_kind::data) {
+            containers_ok = containers_ok
+                && container_count > 0 && hostile_count == 0;
+        } else {
+            combat_ok = combat_ok
+                && hostile_count > 0 && container_count == 0;
+        }
+    }
+
+    check(defs_ok,
+          "exploration sites match their signal system and carry no map markers");
+    check(anchors_ok,
+          "exploration sites anchor back to their system's map sites only");
+    check(containers_ok,
+          "relic and data sites place lootable cache containers");
+    check(combat_ok,
+          "combat sites spawn auto-engaging hostile guards");
+}
+
 void run_scene_tests() {
     test_site_distances();
     test_site_geometry();
     test_ship_class_catalog();
     test_grid_definitions();
+    test_exploration_sites();
 }

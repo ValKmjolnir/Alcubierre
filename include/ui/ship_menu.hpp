@@ -12,7 +12,8 @@ enum class ship_action {
     keep_at_range,
     align_to,
     loot,
-    salvage
+    salvage,
+    hack
 };
 
 class ship_menu: public modal_layer {

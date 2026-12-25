@@ -10,7 +10,8 @@ enum class item_kind {
     refined,
     weapon,
     blueprint,
-    salvage
+    salvage,
+    artifact
 };
 
 struct item_def {

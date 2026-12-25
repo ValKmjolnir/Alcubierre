@@ -13,6 +13,7 @@
 class mesh_renderer;
 class ship;
 class wreck;
+class relic_container;
 struct ship_class_def;
 struct asteroid_rock;
 class star;
@@ -63,6 +64,10 @@ public:
     const std::vector<ship*>& ships() const { return ships_; }
     const std::vector<asteroid_rock*>& asteroids() const { return asteroids_; }
     const std::vector<wreck*>& wrecks() const { return wrecks_; }
+    const std::vector<relic_container*>& containers() const {
+        return containers_;
+    }
+    virtual bool site_complete() const { return false; }
     wreck& add_wreck(const ship_class_def& cls, const Vector3& position,
                      float yaw_deg, std::vector<cargo_entry> cargo,
                      std::vector<cargo_entry> salvage);
@@ -111,6 +116,7 @@ protected:
     std::vector<ship*> ships_;
     std::vector<asteroid_rock*> asteroids_;
     std::vector<wreck*> wrecks_;
+    std::vector<relic_container*> containers_;
     std::vector<map_marker> map_static_;
     std::vector<warp_anchor> anchors_;
     std::function<void(ship&)> ship_destroyed_callback_;

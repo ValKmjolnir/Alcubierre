@@ -18,6 +18,7 @@
 #include "ui/hangar_window.hpp"
 #include "ui/market_window.hpp"
 #include "ui/mission_window.hpp"
+#include "ui/scanner_window.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/station_menu.hpp"
 #include "ui/station_panel.hpp"
@@ -37,8 +38,10 @@
 #include "ui/target_list.hpp"
 #include "ui/weapon_rack.hpp"
 #include "ui/warp_status.hpp"
+#include "ui/warp_anchor.hpp"
 #include "utils/input_manager.hpp"
 #include "economy/economy.hpp"
+#include "exploration/scan.hpp"
 #include "missions/mission.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/station_storage.hpp"
@@ -47,6 +50,7 @@
 class game_scene;
 class ship;
 class wreck;
+class relic_container;
 class targetable;
 struct asteroid_rock;
 class warp_anchor;
@@ -100,6 +104,7 @@ private:
     hangar_window hangar_;
     market_window market_;
     mission_window mission_ui_;
+    scanner_window scanner_;
     cargo_window ship_hold_;
     cargo_window station_storage_window_;
     dock_status dock_status_;
@@ -138,6 +143,7 @@ private:
     station_storage station_storage_;
     manufacturing_state manufacturing_;
     mission_state missions_;
+    scan_state scan_;
     int aurels_ = 1000;
     site_state_store site_states_;
     ship* player_ship_ = nullptr;
@@ -146,6 +152,8 @@ private:
     targetable* target_ = nullptr;
     targetable* menu_target_ = nullptr;
     const warp_anchor* active_anchor_ = nullptr;
+    std::vector<std::unique_ptr<warp_anchor>> signal_anchors_;
+    std::vector<int> signal_anchor_indices_;
     bool in_pod_ = false;
     bool player_dead_ = false;
     float death_elapsed_ = 0.0f;
@@ -153,6 +161,9 @@ private:
     ship_action pending_wreck_action_ = ship_action::none;
     wreck* salvage_wreck_ = nullptr;
     float salvage_remaining_ = 0.0f;
+    relic_container* pending_container_ = nullptr;
+    relic_container* hack_container_ = nullptr;
+    float hack_remaining_ = 0.0f;
     double simulation_accumulator_ = 0.0;
     warp_driver warp_;
     Vector3 star_turn_from_ {};
@@ -205,6 +216,7 @@ private:
     void sync_player_runtime();
     void handle_input();
     void toggle_star_map();
+    void refresh_signal_anchors();
     void toggle_photo_mode();
     void update(float dt);
     void simulate(float dt);
@@ -217,6 +229,11 @@ private:
     void ensure_starter_ship();
     void perform_wreck_action(wreck& target, ship_action action);
     void update_wreck_actions(float dt);
+    void perform_container_action(relic_container& target);
+    void update_container_actions(float dt);
+    void warp_to_signal(int index);
+    relic_container* raycast_container(
+        const Ray& ray, const std::vector<relic_container*>& candidates) const;
     ship* raycast_ship(const Ray& ray, const std::vector<ship*>& candidates) const;
     asteroid_rock* raycast_asteroid(
         const Ray& ray, const std::vector<asteroid_rock*>& candidates) const;

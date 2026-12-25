@@ -37,7 +37,9 @@ set(SOURCES
     lib/object/ship_object.cpp
     lib/object/model_object.cpp
     lib/object/wreck.cpp
+    lib/object/relic_container.cpp
     lib/combat/loot.cpp
+    lib/exploration/scan.cpp
     lib/missions/mission.cpp
     lib/object/station_object.cpp
     lib/object/gate_object.cpp
@@ -66,6 +68,7 @@ set(SOURCES
     lib/ui/ui_window.cpp
     lib/ui/close_button.cpp
     lib/ui/mission_window.cpp
+    lib/ui/scanner_window.cpp
     lib/ui/death_dialog.cpp
     lib/ui/ui_theme.cpp
     lib/ui/ui_metrics.cpp

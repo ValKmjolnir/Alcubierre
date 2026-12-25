@@ -10,6 +10,7 @@
 #include "object/black_hole.hpp"
 #include "object/gate_object.hpp"
 #include "object/planet.hpp"
+#include "object/relic_container.hpp"
 #include "object/star.hpp"
 #include "object/station_object.hpp"
 #include "object/wreck.hpp"
@@ -52,6 +53,8 @@ grid_scene::grid_scene(lighting_system& lights, const grid_def& def,
 
 void grid_scene::build(mesh_renderer& renderer) {
     renderer_ = &renderer;
+    const site_state* saved_site =
+        site_states_ ? site_states_->find(def_->id) : nullptr;
     for (const grid_object_spec& spec : def_->objects) {
         switch (spec.kind) {
         case grid_object_kind::star: {
@@ -130,6 +133,33 @@ void grid_scene::build(mesh_renderer& renderer) {
             hole_ = &body;
             break;
         }
+        case grid_object_kind::container: {
+            const bool data = spec.data_container;
+            const char* default_model = data
+                ? "assets/models/kenney_space_kit/craft_cargoB.glb"
+                : "assets/models/kenney_space_kit/craft_cargoA.glb";
+            const char* model_path =
+                (spec.model && spec.model[0] != '\0')
+                ? spec.model
+                : default_model;
+            const float length =
+                spec.model_length > 0.0f ? spec.model_length : 18.0f;
+            const Color tint = data
+                ? Color { 150, 220, 255, 255 }
+                : Color { 255, 210, 150, 255 };
+            const size_t container_index = containers_.size();
+            auto& cache = objects_.add<relic_container>(
+                renderer, model_path, length, spec.position, spec.yaw_deg,
+                data ? "DATA CACHE" : "RELIC CACHE",
+                roll_container_loot(data, spec.container_seed), tint);
+            if (saved_site
+                && container_index < saved_site->containers_looted.size()
+                && saved_site->containers_looted[container_index]) {
+                cache.mark_looted();
+            }
+            containers_.push_back(&cache);
+            break;
+        }
         }
     }
 
@@ -157,8 +187,6 @@ void grid_scene::build(mesh_renderer& renderer) {
         install_weapons(player, def_->player_weapons);
     }
 
-    const site_state* saved_site =
-        site_states_ ? site_states_->find(def_->id) : nullptr;
     if (saved_site) {
         for (const wreck_state& ws : saved_site->wrecks) {
             const ship_class_def* wcls =
@@ -244,6 +272,26 @@ bool grid_scene::station_capital_berth(Vector3& position,
         if (station && station->capital_berth_pose(position, forward)) {
             return true;
         }
+    }
+    return false;
+}
+
+bool grid_scene::site_complete() const {
+    if (!containers_.empty()) {
+        for (const relic_container* cache : containers_) {
+            if (cache && !cache->looted()) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (!hostiles_.empty()) {
+        for (const ship* unit : hostiles_) {
+            if (unit && !unit->destroyed()) {
+                return false;
+            }
+        }
+        return true;
     }
     return false;
 }
@@ -345,5 +393,10 @@ void grid_scene::update(float dt) {
             saved.salvage = w->salvage_items();
         }
         state.wrecks.resize(live_wrecks);
+        state.containers_looted.resize(containers_.size());
+        for (size_t i = 0; i < containers_.size(); i++) {
+            state.containers_looted[i] =
+                containers_[i] && containers_[i]->looted();
+        }
     }
 }

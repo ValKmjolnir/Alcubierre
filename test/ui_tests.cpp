@@ -197,12 +197,14 @@ void test_ui_metrics() {
 }
 
 void test_cargo_window() {
-    check(side_bar::action_for(2) == side_bar_action::targets,
+    check(side_bar::action_for(1) == side_bar_action::scan,
+          "sidebar exposes the probe scanner after the map entry");
+    check(side_bar::action_for(3) == side_bar_action::targets,
           "sidebar keeps targets before the hold entry");
-    check(side_bar::action_for(3) == side_bar_action::hold,
+    check(side_bar::action_for(4) == side_bar_action::hold,
           "sidebar exposes a hold entry after targets");
-    check(side_bar::action_for(4) == side_bar_action::photo
-              && side_bar::action_for(5) == side_bar_action::menu,
+    check(side_bar::action_for(5) == side_bar_action::photo
+              && side_bar::action_for(6) == side_bar_action::menu,
           "sidebar entries after the hold keep their order");
     check(side_bar::width() > 0, "sidebar width stays positive");
 

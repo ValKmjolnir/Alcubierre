@@ -74,6 +74,19 @@ std::vector<cargo_entry> roll_wreck_salvage(const ship_class_def& cls,
     return out;
 }
 
+std::vector<cargo_entry> roll_container_loot(bool data_container,
+                                             unsigned int seed) {
+    std::vector<cargo_entry> out;
+    const char* artifact =
+        data_container ? "data_artifact" : "relic_artifact";
+    cargo_add(out, artifact, roll_range(seed, 21, 1, 2));
+    cargo_add(out, "metal_scraps", roll_range(seed, 22, 1, 3));
+    if (roll01(seed, 23) < (data_container ? 0.5f : 0.25f)) {
+        cargo_add(out, "damaged_components", 1);
+    }
+    return out;
+}
+
 std::vector<cargo_entry> roll_wreck_loot(const ship_class_def& cls,
                                          unsigned int seed) {
     std::vector<cargo_entry> out;

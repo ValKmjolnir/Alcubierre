@@ -18,6 +18,7 @@ struct side_bar_item {
 
 constexpr side_bar_item kItems[] = {
     { "MAP", "STAR MAP  [M]" },
+    { "SCAN", "PROBE SCANNER" },
     { "GRID", "TACTICAL GRID" },
     { "TGT", "TARGET LIST  [F2]" },
     { "HOLD", "SHIP HOLD" },
@@ -53,11 +54,12 @@ int top_offset() {
 side_bar_action side_bar::action_for(int index) {
     switch (index) {
     case 0: return side_bar_action::map;
-    case 1: return side_bar_action::grid;
-    case 2: return side_bar_action::targets;
-    case 3: return side_bar_action::hold;
-    case 4: return side_bar_action::photo;
-    case 5: return side_bar_action::menu;
+    case 1: return side_bar_action::scan;
+    case 2: return side_bar_action::grid;
+    case 3: return side_bar_action::targets;
+    case 4: return side_bar_action::hold;
+    case 5: return side_bar_action::photo;
+    case 6: return side_bar_action::menu;
     default: return side_bar_action::none;
     }
 }
@@ -115,7 +117,8 @@ side_bar_action side_bar::update(bool enabled) {
 
 void side_bar::draw(bool grid_on, bool grid_available, bool targets_on,
                     bool targets_available, bool hold_open,
-                    bool menu_open) const {
+                    bool menu_open, bool scan_open,
+                    bool scan_available) const {
     const ui_metrics& m = ui_metrics_current();
     const int bar_width = width();
     const int screen_height = GetScreenHeight();
@@ -129,17 +132,19 @@ void side_bar::draw(bool grid_on, bool grid_available, bool targets_on,
     bool active[kItemCount];
     bool enabled[kItemCount];
     active[0] = false;
-    active[1] = grid_on && grid_available;
-    active[2] = targets_on && targets_available;
-    active[3] = hold_open;
-    active[4] = false;
-    active[5] = menu_open;
+    active[1] = scan_open;
+    active[2] = grid_on && grid_available;
+    active[3] = targets_on && targets_available;
+    active[4] = hold_open;
+    active[5] = false;
+    active[6] = menu_open;
     enabled[0] = true;
-    enabled[1] = grid_available;
-    enabled[2] = targets_available;
-    enabled[3] = true;
+    enabled[1] = scan_available;
+    enabled[2] = grid_available;
+    enabled[3] = targets_available;
     enabled[4] = true;
     enabled[5] = true;
+    enabled[6] = true;
 
     for (int i = 0; i < kItemCount; i++) {
         const Rectangle rect = button_rect(i);

@@ -108,6 +108,37 @@ void link_cygnus_sites(grid_def& def) {
     }
 }
 
+void link_kepler_anchors(grid_def& def) {
+    const scene_id sites[] = {
+        scene_id::fleet,
+        scene_id::station,
+        scene_id::gate,
+        scene_id::belt,
+    };
+    for (scene_id site : sites) {
+        if (site == def.id) {
+            continue;
+        }
+        def.anchors.push_back(site_anchor(def.id, site, site_label(site)));
+    }
+}
+
+void link_cygnus_anchors(grid_def& def) {
+    const scene_id sites[] = {
+        scene_id::cygnus_gate,
+        scene_id::cygnus_relay,
+        scene_id::cygnus_shoal,
+        scene_id::cygnus_periapsis,
+        scene_id::cygnus_picket,
+    };
+    for (scene_id site : sites) {
+        if (site == def.id) {
+            continue;
+        }
+        def.anchors.push_back(site_anchor(def.id, site, site_label(site)));
+    }
+}
+
 Vector3 heading(float yaw_deg) {
     return Vector3Transform(
         Vector3 { 0.0f, 0.0f, -1.0f }, MatrixRotateY(yaw_deg * DEG2RAD));
@@ -519,6 +550,123 @@ grid_def make_cygnus_picket() {
     return def;
 }
 
+grid_object_spec container_object(const Vector3& position, unsigned int seed,
+                                  bool data, float yaw_deg = 0.0f) {
+    grid_object_spec spec;
+    spec.kind = grid_object_kind::container;
+    spec.position = position;
+    spec.yaw_deg = yaw_deg;
+    spec.model = data
+        ? "assets/models/kenney_space_kit/craft_cargoB.glb"
+        : "assets/models/kenney_space_kit/craft_cargoA.glb";
+    spec.model_length = 18.0f;
+    spec.container_seed = seed;
+    spec.data_container = data;
+    return spec;
+}
+
+grid_def make_kepler_relic() {
+    grid_def def;
+    def.id = scene_id::kepler_relic;
+    def.site = "RELIC";
+    def.spawn = { 0.0f, 0.0f, 0.0f };
+    def.spawn_yaw_deg = 0.0f;
+    def.player_weapons = player_loadout();
+
+    def.objects.push_back(star_object(def.id));
+
+    grid_object_spec field;
+    field.kind = grid_object_kind::asteroid_field;
+    field.seed = 0x0a11ce01u;
+    def.objects.push_back(field);
+
+    def.objects.push_back(container_object(
+        { 120.0f, 6.0f, -160.0f }, 0x11c0ffeeu, false, 20.0f));
+    def.objects.push_back(container_object(
+        { -95.0f, -8.0f, -235.0f }, 0x22c0ffeeu, false, -35.0f));
+    def.objects.push_back(container_object(
+        { 25.0f, 12.0f, -300.0f }, 0x33c0ffeeu, false, 75.0f));
+
+    link_kepler_anchors(def);
+    return def;
+}
+
+grid_def make_cygnus_data() {
+    grid_def def;
+    def.id = scene_id::cygnus_data;
+    def.system = "CYGNUS";
+    def.site = "DATA";
+    def.spawn = { 0.0f, 0.0f, 0.0f };
+    def.spawn_yaw_deg = hole_facing_yaw(def.id);
+    def.player_weapons = player_loadout();
+
+    def.objects.push_back(black_hole_object(def.id));
+
+    const Vector3 forward = heading(def.spawn_yaw_deg);
+    const Vector3 right { -forward.z, 0.0f, forward.x };
+    const struct {
+        float ahead;
+        float side;
+        float up;
+        unsigned int seed;
+    } caches[] = {
+        { 150.0f, -45.0f, 8.0f, 0xd47a0001u },
+        { 230.0f, 55.0f, -10.0f, 0xd47a0002u },
+        { 300.0f, 0.0f, 4.0f, 0xd47a0003u },
+    };
+    for (const auto& cache : caches) {
+        const Vector3 position = Vector3Add(
+            Vector3Add(Vector3Scale(forward, cache.ahead),
+                       Vector3Scale(right, cache.side)),
+            Vector3 { 0.0f, cache.up, 0.0f });
+        def.objects.push_back(container_object(
+            position, cache.seed, true, 45.0f));
+    }
+
+    link_cygnus_anchors(def);
+    return def;
+}
+
+grid_def make_cygnus_combat() {
+    grid_def def;
+    def.id = scene_id::cygnus_combat;
+    def.system = "CYGNUS";
+    def.site = "OUTPOST";
+    def.spawn = { 0.0f, 0.0f, 0.0f };
+    def.spawn_yaw_deg = hole_facing_yaw(def.id);
+    def.player_weapons = player_loadout();
+
+    def.objects.push_back(black_hole_object(def.id));
+
+    const Vector3 forward = heading(def.spawn_yaw_deg);
+    const Vector3 right { -forward.z, 0.0f, forward.x };
+    const struct {
+        float ahead;
+        float side;
+        float up;
+    } guards[] = {
+        { 190.0f, -70.0f, 10.0f },
+        { 240.0f, 35.0f, -12.0f },
+        { 320.0f, 85.0f, 6.0f },
+    };
+    for (const auto& guard : guards) {
+        grid_ship_spec unit;
+        unit.ship_class = "corvette_glb";
+        unit.position = Vector3Add(
+            Vector3Add(Vector3Scale(forward, guard.ahead),
+                       Vector3Scale(right, guard.side)),
+            Vector3 { 0.0f, guard.up, 0.0f });
+        unit.yaw_deg = atan2f(unit.position.x, unit.position.z) * RAD2DEG;
+        unit.relation = ship_relation::hostile;
+        unit.auto_engage = true;
+        unit.weapons = { "pulse_laser_s", "pulse_laser_s", "autocannon_s" };
+        def.ships.push_back(unit);
+    }
+
+    link_cygnus_anchors(def);
+    return def;
+}
+
 const std::vector<grid_def>& defs() {
     static const std::vector<grid_def> table {
         make_fleet(),
@@ -529,7 +677,10 @@ const std::vector<grid_def>& defs() {
         make_cygnus_relay(),
         make_cygnus_shoal(),
         make_cygnus_periapsis(),
-        make_cygnus_picket()
+        make_cygnus_picket(),
+        make_kepler_relic(),
+        make_cygnus_data(),
+        make_cygnus_combat()
     };
     return table;
 }

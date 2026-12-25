@@ -23,6 +23,11 @@ const char* kWreckLabels[] = {
     "SALVAGE",
 };
 
+const char* kContainerLabels[] = {
+    "APPROACH",
+    "HACK",
+};
+
 const Color kBackground { 8, 12, 18, 240 };
 const Color kBorder { 0, 221, 255, 120 };
 const Color kHover { 20, 30, 42, 240 };
@@ -30,11 +35,23 @@ const Color kText { 200, 210, 220, 255 };
 const Color kShadow { 0, 0, 0, 120 };
 
 int option_count(target_kind kind) {
-    return kind == target_kind::wreck ? 3 : 4;
+    if (kind == target_kind::wreck) {
+        return 3;
+    }
+    if (kind == target_kind::container) {
+        return 2;
+    }
+    return 4;
 }
 
 const char* label_for(target_kind kind, int index) {
-    return kind == target_kind::wreck ? kWreckLabels[index] : kLabels[index];
+    if (kind == target_kind::wreck) {
+        return kWreckLabels[index];
+    }
+    if (kind == target_kind::container) {
+        return kContainerLabels[index];
+    }
+    return kLabels[index];
 }
 
 int option_at(const Rectangle& bounds, Vector2 point, int count) {
@@ -140,6 +157,9 @@ ship_action ship_menu::update() {
         case 1: return ship_action::loot;
         default: return ship_action::salvage;
         }
+    }
+    if (kind_ == target_kind::container) {
+        return pressed == 0 ? ship_action::approach : ship_action::hack;
     }
     switch (pressed) {
     case 0: return ship_action::approach;

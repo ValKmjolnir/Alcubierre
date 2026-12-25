@@ -22,6 +22,7 @@ public:
     bool station_dock_exit(Vector3& position, Vector3& forward) const override;
     bool station_capital_berth(Vector3& position, Vector3& forward) const override;
 
+    bool site_complete() const override;
     scene_id id() const override { return def_->id; }
     const char* region_name() const override { return def_->region; }
     const char* system_name() const override { return def_->system; }

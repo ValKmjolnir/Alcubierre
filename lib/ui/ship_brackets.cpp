@@ -4,6 +4,7 @@
 #include "ui/ship_brackets.hpp"
 #include "camera.hpp"
 #include "object/asteroid_field.hpp"
+#include "object/relic_container.hpp"
 #include "object/wreck.hpp"
 #include "ship/ship.hpp"
 #include "ui/asteroid_glyph.hpp"
@@ -84,6 +85,7 @@ void ship_brackets::draw(const camera_3d& camera, int width, int height,
                          const std::vector<ship*>& ships,
                          const std::vector<asteroid_rock*>& asteroids,
                          const std::vector<wreck*>& wrecks,
+                         const std::vector<relic_container*>& containers,
                          const targetable* target, const ship* player) const {
     for (const ship* candidate : ships) {
         if (!candidate || candidate->destroyed() || candidate == target) {
@@ -159,6 +161,27 @@ void ship_brackets::draw(const camera_3d& camera, int width, int height,
         DrawCircleV(screen, 7.5f, kGlyphBackdrop);
         DrawRectangle(int(screen.x) - 4, int(screen.y) - 3, 8, 6, ink);
     }
+
+    for (const relic_container* candidate : containers) {
+        if (!candidate || candidate->destroyed() || candidate == target) {
+            continue;
+        }
+        Vector2 screen;
+        if (!screen_projection::project(
+                camera, width, height, candidate->aim_point(), &screen)) {
+            continue;
+        }
+        const Color ink { 255, 220, 140, 235 };
+        Color frame = ink;
+        frame.a = 165;
+        draw_corners({ screen.x + 1.0f, screen.y + 1.0f }, kShadow);
+        draw_corners(screen, frame);
+        DrawCircleV(screen, 7.5f, kGlyphBackdrop);
+        DrawRectangleLinesEx(
+            { screen.x - 4.0f, screen.y - 4.0f, 8.0f, 8.0f }, 1.5f, ink);
+        DrawLineEx({ screen.x - 4.0f, screen.y }, { screen.x + 4.0f, screen.y },
+                   1.0f, ink);
+    }
 }
 
 namespace {
@@ -228,5 +251,13 @@ wreck* ship_brackets::pick_wreck(
     const std::vector<wreck*>& wrecks,
     const targetable* target, Vector2 point) const {
     return pick_bracket_target(camera, width, height, wrecks,
+                               target, point);
+}
+
+relic_container* ship_brackets::pick_container(
+    const camera_3d& camera, int width, int height,
+    const std::vector<relic_container*>& containers,
+    const targetable* target, Vector2 point) const {
+    return pick_bracket_target(camera, width, height, containers,
                                target, point);
 }

@@ -9,7 +9,9 @@
 #include "combat/loot.hpp"
 #include "combat/weapon_def.hpp"
 #include "economy/economy.hpp"
+#include "exploration/scan.hpp"
 #include "missions/mission.hpp"
+#include "scenes/grid_def.hpp"
 #include "scenes/scene_rebase.hpp"
 #include "scenes/scene_id.hpp"
 #include "ship/player_fleet.hpp"
@@ -746,6 +748,151 @@ void test_missions() {
           "courier claim consumes the delivery at the destination");
 }
 
+void test_exploration() {
+    const signal_def* defs = signal_definitions();
+    const int count = signal_definition_count();
+    check(count >= 3, "exploration defines at least three signals");
+
+    bool kinds_seen[3] = { false, false, false };
+    bool signal_fields = true;
+    bool systems_match = true;
+    bool unique_sites = true;
+    for (int i = 0; i < count; i++) {
+        const signal_def& def = defs[i];
+        signal_fields = signal_fields
+            && def.id && def.id[0] != '\0'
+            && def.name && def.name[0] != '\0'
+            && def.system && def.system[0] != '\0'
+            && def.cycles_required > 0
+            && def.cycle_seconds > 0.0f;
+        systems_match = systems_match
+            && TextIsEqual(grid_def_for(def.site).system, def.system);
+        for (int j = i + 1; j < count; j++) {
+            unique_sites = unique_sites && defs[j].site != def.site;
+        }
+        if (def.kind == signal_kind::relic) kinds_seen[0] = true;
+        if (def.kind == signal_kind::data) kinds_seen[1] = true;
+        if (def.kind == signal_kind::combat) kinds_seen[2] = true;
+        check(scan_signal_for_site(def.site) == i,
+              "each exploration site maps back to its signal");
+    }
+    check(signal_fields, "signals carry ids, names, systems and scan timings");
+    check(systems_match, "signal systems match their site grid definitions");
+    check(unique_sites, "each signal points at a distinct site");
+    check(kinds_seen[0] && kinds_seen[1] && kinds_seen[2],
+          "the signal catalog covers relic, data and combat sites");
+
+    int kepler_index = -1;
+    int cygnus_index = -1;
+    for (int i = 0; i < count; i++) {
+        if (TextIsEqual(defs[i].system, "KEPLER") && kepler_index < 0) {
+            kepler_index = i;
+        }
+        if (TextIsEqual(defs[i].system, "CYGNUS") && cygnus_index < 0) {
+            cygnus_index = i;
+        }
+    }
+    check(kepler_index >= 0 && cygnus_index >= 0,
+          "signals exist in both KEPLER and CYGNUS");
+
+    scan_state state;
+    scan_state_init(state);
+    check(int(state.signals.size()) == count,
+          "scan state starts with one entry per signal");
+    check(scan_signal_state(state, kepler_index) == signal_state::unknown
+              && !scan_can_warp(state, kepler_index),
+          "signals begin unknown and cannot be warped to");
+
+    check(!scan_start_cycle(state, kepler_index, "CYGNUS"),
+          "scan cycles require being in the signal's system");
+    check(!scan_start_cycle(state, -1, "KEPLER")
+              && !scan_start_cycle(state, count, "KEPLER"),
+          "scan cycles reject invalid signal indices");
+    check(scan_start_cycle(state, kepler_index, "KEPLER"),
+          "a scan cycle starts in the matching system");
+    check(scan_active_signal(state) == kepler_index,
+          "the active scan cycle tracks its signal");
+    check(!scan_start_cycle(state, kepler_index, "KEPLER"),
+          "only one scan cycle runs at a time");
+
+    const float cycle_seconds = defs[kepler_index].cycle_seconds;
+    scan_update(state, cycle_seconds * 0.5f, "KEPLER");
+    check_near(scan_signal_progress(state, kepler_index), 0.0f, 1e-5f,
+               "scan progress waits for a full cycle");
+    check_near(scan_cycle_progress(state), 0.5f, 0.01f,
+               "cycle progress reports elapsed scan time");
+    scan_update(state, cycle_seconds * 0.5f + 0.01f, "KEPLER");
+    check_near(scan_signal_progress(state, kepler_index),
+               1.0f / float(defs[kepler_index].cycles_required), 1e-4f,
+               "a finished cycle advances scan strength");
+    check(scan_active_signal(state) == -1,
+          "the scan cycle ends after one full cycle");
+
+    for (int c = 1; c < defs[kepler_index].cycles_required; c++) {
+        check(scan_start_cycle(state, kepler_index, "KEPLER"),
+              "another scan cycle can start on the same signal");
+        scan_update(state, cycle_seconds, "KEPLER");
+    }
+    check(scan_signal_state(state, kepler_index) == signal_state::resolved,
+          "enough cycles resolve the signal");
+    check_near(scan_signal_progress(state, kepler_index), 1.0f, 1e-4f,
+               "a resolved signal sits at full scan strength");
+    check(scan_can_warp(state, kepler_index),
+          "resolved signals can be warped to");
+    check(!scan_start_cycle(state, kepler_index, "KEPLER"),
+          "resolved signals reject further scan cycles");
+
+    scan_complete_signal(state, kepler_index);
+    check(scan_signal_state(state, kepler_index) == signal_state::completed
+              && !scan_can_warp(state, kepler_index),
+          "completing a site removes its signal from warp targets");
+
+    check(scan_start_cycle(state, cygnus_index, "CYGNUS"),
+          "a Cygnus signal can start scanning in Cygnus");
+    scan_update(state, 1.0f, "KEPLER");
+    check(scan_active_signal(state) == -1
+              && scan_signal_progress(state, cygnus_index) == 0.0f,
+          "leaving the system cancels the active scan cycle");
+
+    int system_indices[16];
+    const int kepler_count =
+        scan_signals_in_system("KEPLER", system_indices, 16);
+    check(kepler_count >= 1
+              && scan_signals_in_system("UNKNOWN", system_indices, 16) == 0,
+          "signal listing filters by system");
+
+    const std::vector<cargo_entry> relic_a = roll_container_loot(false, 77u);
+    const std::vector<cargo_entry> relic_b = roll_container_loot(false, 77u);
+    bool has_relic = false;
+    bool deterministic = relic_a.size() == relic_b.size();
+    for (size_t i = 0; i < relic_a.size(); i++) {
+        if (relic_a[i].item_id == "relic_artifact") {
+            has_relic = true;
+        }
+        if (deterministic) {
+            deterministic = relic_a[i].item_id == relic_b[i].item_id
+                && relic_a[i].count == relic_b[i].count;
+        }
+    }
+    check(has_relic, "relic caches drop a relic artifact");
+    check(deterministic, "container loot is deterministic for a seed");
+    const std::vector<cargo_entry> data_loot =
+        roll_container_loot(true, 78u);
+    bool has_data = false;
+    for (const cargo_entry& entry : data_loot) {
+        if (entry.item_id == "data_artifact") {
+            has_data = true;
+        }
+    }
+    check(has_data, "data caches drop a data artifact");
+    const item_def* relic_item = find_item("relic_artifact");
+    const item_def* data_item = find_item("data_artifact");
+    check(relic_item && data_item
+              && relic_item->kind == item_kind::artifact
+              && data_item->kind == item_kind::artifact,
+          "artifact items are listed in the economy catalog");
+}
+
 void run_core_tests() {
     test_game_config();
     test_scene_rebase();
@@ -757,4 +904,5 @@ void run_core_tests() {
     test_station_storage();
     test_economy();
     test_missions();
+    test_exploration();
 }

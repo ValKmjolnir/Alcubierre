@@ -12,6 +12,7 @@ struct site_state {
     std::vector<asteroid_field_state> asteroid_fields;
     std::vector<ship_runtime_state> ships;
     std::vector<wreck_state> wrecks;
+    std::vector<bool> containers_looted;
 };
 
 class site_state_store {

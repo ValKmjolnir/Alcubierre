@@ -7,7 +7,8 @@
 enum class target_kind {
     ship,
     asteroid,
-    wreck
+    wreck,
+    container
 };
 
 class targetable {

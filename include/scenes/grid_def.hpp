@@ -14,7 +14,8 @@ enum class grid_object_kind {
     station,
     gate,
     asteroid_field,
-    black_hole
+    black_hole,
+    container
 };
 
 // One placeable object. Only the fields for its kind are read, so the same
@@ -59,9 +60,13 @@ struct grid_object_spec {
     float field_large_size_min = 180.0f;
     float field_large_size_max = 340.0f;
 
-    // station / gate
+    // station / gate / container
     const char* model = nullptr;
     float model_length = 0.0f;
+
+    // container (exploration cache)
+    unsigned int container_seed = 0;
+    bool data_container = false;
 };
 
 struct grid_anchor_spec {
