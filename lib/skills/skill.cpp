@@ -40,6 +40,45 @@ const skill_def kSkills[] = {
         "+5% shield/armor repair per level",
         0.05f, 30.0f
     },
+    {
+        "drones", "DRONES", "+1 active drone per level",
+        1.0f, 30.0f
+    },
+    {
+        "drone_interfacing", "DRONE INTERFACING",
+        "+10% drone damage per level",
+        0.10f, 30.0f
+    },
+    {
+        "drone_durability", "DRONE DURABILITY",
+        "+5% drone HP per level",
+        0.05f, 30.0f
+    },
+    {
+        "drone_navigation", "DRONE NAVIGATION",
+        "+5% drone speed per level",
+        0.05f, 30.0f
+    },
+    {
+        "drone_avionics", "DRONE AVIONICS",
+        "+5 km drone control range per level",
+        0.25f, 30.0f
+    },
+    {
+        "light_drone_operation", "LIGHT DRONE OPERATION",
+        "+5% light drone damage per level",
+        0.05f, 30.0f
+    },
+    {
+        "medium_drone_operation", "MEDIUM DRONE OPERATION",
+        "+5% medium drone damage per level",
+        0.05f, 30.0f
+    },
+    {
+        "heavy_drone_operation", "HEAVY DRONE OPERATION",
+        "+5% heavy drone damage per level",
+        0.05f, 30.0f
+    },
 };
 
 constexpr int kSkillCount = int(sizeof(kSkills) / sizeof(kSkills[0]));
@@ -205,6 +244,30 @@ skill_bonuses skill_bonuses_for(const skill_state& state) {
             break;
         case skill_repair_systems:
             bonuses.repair_mult = 1.0f + value;
+            break;
+        case skill_drones:
+            bonuses.max_active_drones = level;
+            break;
+        case skill_drone_interfacing:
+            bonuses.drone_damage_mult = 1.0f + value;
+            break;
+        case skill_drone_durability:
+            bonuses.drone_durability_mult = 1.0f + value;
+            break;
+        case skill_drone_navigation:
+            bonuses.drone_speed_mult = 1.0f + value;
+            break;
+        case skill_drone_avionics:
+            bonuses.drone_control_range_mult = 1.0f + value;
+            break;
+        case skill_light_drone_operation:
+            bonuses.light_drone_damage_mult = 1.0f + value;
+            break;
+        case skill_medium_drone_operation:
+            bonuses.medium_drone_damage_mult = 1.0f + value;
+            break;
+        case skill_heavy_drone_operation:
+            bonuses.heavy_drone_damage_mult = 1.0f + value;
             break;
         case skill_count:
             break;

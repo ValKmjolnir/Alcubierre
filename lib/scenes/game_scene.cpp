@@ -4,6 +4,7 @@
 
 #include "light_base.hpp"
 #include "object/black_hole.hpp"
+#include "object/drone.hpp"
 #include "object/star.hpp"
 #include "object/wreck.hpp"
 #include "rendering/mesh_renderer.hpp"
@@ -60,6 +61,18 @@ ship& game_scene::spawn_player_pod(const Vector3& position, float yaw_deg) {
     pod.set_relation(ship_relation::friendly);
     player_ = &pod;
     return pod;
+}
+
+drone& game_scene::spawn_drone(const drone_def& def, ship& owner,
+                               const Vector3& position, float yaw_deg,
+                               const ship_durability& health,
+                               float damage_mult, float speed_mult,
+                               float hp_mult, float orbit_phase) {
+    auto& added = objects_.add<drone>(
+        *renderer_, def, owner, position, yaw_deg, health,
+        damage_mult, speed_mult, hp_mult, orbit_phase);
+    drones_.push_back(&added);
+    return added;
 }
 
 std::vector<map_marker> game_scene::collect_map_markers() const {

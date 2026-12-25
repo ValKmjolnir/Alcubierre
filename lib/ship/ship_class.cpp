@@ -15,7 +15,7 @@ std::vector<ship_class_def> build_catalog() {
             {},
             60.0f, 6.0f,
             70.0f, 70.0f, 110.0f,
-            false, 900.0f, 8.0f,
+            false, 900.0f, 8.0f, 0.0f, 0.0f,
         },
         {
             "corvette_glb", "Corvette", ship_size::frigate, 15.0f,
@@ -34,7 +34,7 @@ std::vector<ship_class_def> build_catalog() {
             },
             400.0f, 12.0f,
             36.0f, 40.0f, 60.0f,
-            true, 620.0f, 40.0f,
+            true, 620.0f, 40.0f, 10.0f, 10.0f,
         },
         {
             "destroyer", "Destroyer", ship_size::destroyer, 30.0f,
@@ -54,7 +54,7 @@ std::vector<ship_class_def> build_catalog() {
             },
             520.0f, 13.0f,
             32.0f, 34.0f, 48.0f,
-            true, 500.0f, 70.0f,
+            true, 500.0f, 70.0f, 25.0f, 25.0f,
         },
         {
             "cruiser", "Cruiser", ship_size::cruiser, 50.0f,
@@ -76,7 +76,7 @@ std::vector<ship_class_def> build_catalog() {
             },
             850.0f, 18.0f,
             27.0f, 27.0f, 38.0f,
-            true, 380.0f, 120.0f,
+            true, 380.0f, 120.0f, 40.0f, 25.0f,
         },
         {
             "battlecruiser", "Battlecruiser", ship_size::battlecruiser, 70.0f,
@@ -98,7 +98,7 @@ std::vector<ship_class_def> build_catalog() {
             },
             1200.0f, 24.0f,
             23.0f, 21.0f, 30.0f,
-            true, 310.0f, 180.0f,
+            true, 310.0f, 180.0f, 50.0f, 25.0f,
         },
         {
             "battleship", "Battleship", ship_size::battleship, 100.0f,
@@ -122,7 +122,7 @@ std::vector<ship_class_def> build_catalog() {
             },
             1800.0f, 32.0f,
             19.0f, 16.0f, 22.0f,
-            true, 240.0f, 300.0f,
+            true, 240.0f, 300.0f, 75.0f, 25.0f,
         },
         {
             "carrier", "Carrier", ship_size::carrier, 200.0f,
@@ -144,7 +144,7 @@ std::vector<ship_class_def> build_catalog() {
             },
             2600.0f, 40.0f,
             16.0f, 12.0f, 15.0f,
-            true, 160.0f, 600.0f,
+            true, 160.0f, 600.0f, 150.0f, 50.0f,
         },
         {
             "dreadnought", "Dreadnought", ship_size::dreadnought, 300.0f,
@@ -166,7 +166,7 @@ std::vector<ship_class_def> build_catalog() {
             },
             3200.0f, 50.0f,
             13.0f, 9.0f, 12.0f,
-            true, 130.0f, 900.0f,
+            true, 130.0f, 900.0f, 100.0f, 50.0f,
         },
         {
             "supercarrier", "Supercarrier", ship_size::supercarrier, 600.0f,
@@ -190,7 +190,7 @@ std::vector<ship_class_def> build_catalog() {
             },
             5000.0f, 68.0f,
             11.0f, 7.0f, 8.0f,
-            true, 100.0f, 1800.0f,
+            true, 100.0f, 1800.0f, 250.0f, 50.0f,
         },
         {
             "titan_blockout", "Titan", ship_size::titan, 1000.0f,
@@ -213,7 +213,7 @@ std::vector<ship_class_def> build_catalog() {
             },
             6500.0f, 85.0f,
             10.0f, 4.0f, 6.0f,
-            true, 80.0f, 3000.0f,
+            true, 80.0f, 3000.0f, 300.0f, 50.0f,
         },
     };
 }

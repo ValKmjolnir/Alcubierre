@@ -8,7 +8,9 @@
 #include "combat/combat_feed.hpp"
 #include "combat/weapon_def.hpp"
 #include "combat/weapon_mount.hpp"
+#include "drone/drone.hpp"
 #include "object/asteroid_field.hpp"
+#include "object/drone.hpp"
 #include "object/model_object.hpp"
 #include "object/wreck.hpp"
 #include "rendering/mesh_renderer.hpp"
@@ -765,6 +767,39 @@ void test_combat_feed(const ship_class_def& cls, null_renderer& renderer) {
     feed.update(0.2f);
     check(feed.lines().empty(), "combat lines expire after their lifetime");
 
+    const drone_def* light = find_drone("light_drone");
+    if (light) {
+        const ship_durability full {
+            light->shield, light->armor, light->structure
+        };
+        drone unit(renderer, *light, player, { 0.0f, 0.0f, 0.0f }, 0.0f,
+                   full, 1.0f, 1.0f, 1.0f, 0.0f);
+        feed.clear();
+        combat_hit drone_hit;
+        drone_hit.attacker_entity = &unit;
+        drone_hit.attacker_label = light->name;
+        drone_hit.attacker_player_owned = true;
+        drone_hit.victim = &npc_a;
+        drone_hit.damage = 6.0f;
+        feed.report(drone_hit);
+        feed.report(drone_hit);
+        check(feed.lines().size() == 1 && feed.lines()[0].count == 2
+                  && feed.lines()[0].attacker_label == light->name,
+              "drone damage lines merge per drone");
+        combat_hit retaliation;
+        retaliation.attacker = &npc_a;
+        retaliation.weapon = laser;
+        retaliation.victim_entity = &unit;
+        retaliation.victim_label = light->name;
+        retaliation.victim_player_owned = true;
+        retaliation.damage = 16.0f;
+        feed.report(retaliation);
+        check(feed.lines().size() == 2
+                  && feed.lines()[1].victim_label == light->name
+                  && feed.lines()[1].victim_player_owned,
+              "hits on player drones are reported as incoming");
+    }
+
     feed.set_player(nullptr);
     feed.clear();
 }
@@ -1017,6 +1052,151 @@ void test_wreck_behavior(const ship_class_def& cls, null_renderer& renderer) {
     }
 }
 
+void test_drone_combat(const ship_class_def& cls, null_renderer& renderer) {
+    const drone_def* light = find_drone("light_drone");
+    check(light != nullptr, "light drone definition is available");
+    if (!light) {
+        return;
+    }
+    const ship_durability full {
+        light->shield, light->armor, light->structure
+    };
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        owner.set_relation(ship_relation::friendly);
+        ship enemy(renderer, cls, { 0.0f, 0.0f, -150.0f }, 0.0f);
+        enemy.set_relation(ship_relation::hostile);
+        drone unit(renderer, *light, owner, { 25.0f, 0.0f, 0.0f }, 0.0f,
+                   full, 1.0f, 1.0f, 1.0f, 0.0f);
+        combat_feed::singleton().clear();
+        combat_feed::singleton().set_player(&owner);
+        check(unit.active_combatant()
+                  && unit.kind() == target_kind::drone,
+              "launched drone is an active targetable entity");
+        unit.order_engage(enemy);
+        const float enemy_shield = enemy.health().shield;
+        for (int i = 0; i < 120; i++) {
+            unit.update(kStep);
+            enemy.update(kStep);
+        }
+        check(enemy.health().shield < enemy_shield,
+              "engaged drone depletes its target's shield");
+        check(Vector3Distance(unit.position(), { 25.0f, 0.0f, 0.0f })
+                  > 0.1f,
+              "drone maneuvers once ordered to engage");
+        bool drone_feed_line = false;
+        for (const combat_line& line : combat_feed::singleton().lines()) {
+            if (line.attacker_label == light->name
+                && line.attacker_player_owned
+                && line.victim == &enemy) {
+                drone_feed_line = true;
+            }
+        }
+        check(drone_feed_line,
+              "drone attacks are reported to the combat feed");
+        combat_feed::singleton().set_player(nullptr);
+        combat_feed::singleton().clear();
+
+        unit.order_recall();
+        for (int i = 0; i < 1200 && !unit.docked(); i++) {
+            unit.update(kStep);
+            owner.update(kStep);
+        }
+        check(unit.docked() && !unit.active_combatant(),
+              "recall brings the drone back to its owner");
+    }
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        owner.set_relation(ship_relation::friendly);
+        drone wounded(renderer, *light, owner, { 10.0f, 0.0f, 0.0f }, 0.0f,
+                      full, 1.0f, 1.0f, 1.0f, 0.0f);
+        const ship_durability maximum = wounded.max_health();
+        wounded.take_damage(
+            maximum.shield + maximum.armor + maximum.structure + 1.0f);
+        check(wounded.destroyed()
+                  && wounded.health().shield == 0.0f
+                  && wounded.health().structure == 0.0f,
+              "drone is destroyed when its hull is depleted");
+    }
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        owner.set_relation(ship_relation::friendly);
+        drone scaled(renderer, *light, owner, { 10.0f, 0.0f, 0.0f }, 0.0f,
+                     full, 1.25f, 1.25f, 1.25f, 0.0f);
+        check_near(scaled.max_health().shield, light->shield * 1.25f, 0.01f,
+                   "drone HP scales with the durability multiplier");
+        check_near(scaled.max_health().structure,
+                   light->structure * 1.25f, 0.01f,
+                   "drone structure scales with the durability multiplier");
+    }
+
+    {
+        auto run_damage = [&](float damage_mult) {
+            SetRandomSeed(2024);
+            ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+            owner.set_relation(ship_relation::friendly);
+            ship victim(renderer, cls, { 0.0f, 0.0f, -150.0f }, 0.0f);
+            victim.set_relation(ship_relation::hostile);
+            drone unit(renderer, *light, owner, { 0.0f, 0.0f, 0.0f }, 0.0f,
+                       full, damage_mult, 1.0f, 1.0f, 0.0f);
+            unit.order_engage(victim);
+            for (int i = 0; i < 120; i++) {
+                unit.update(kStep);
+            }
+            return victim.max_health().shield - victim.health().shield;
+        };
+        const float base_damage = run_damage(1.0f);
+        const float boosted_damage = run_damage(2.0f);
+        check(base_damage > 0.0f
+                  && boosted_damage > base_damage * 1.5f,
+              "drone damage scales with the damage multiplier");
+    }
+
+    {
+        ship gunner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        gunner.set_relation(ship_relation::hostile);
+        ship drone_owner(renderer, cls, { 0.0f, 0.0f, -140.0f }, 0.0f);
+        drone_owner.set_relation(ship_relation::friendly);
+        drone victim(renderer, *light, drone_owner,
+                     { -20.0f, 0.0f, -150.0f }, 0.0f,
+                     full, 1.0f, 1.0f, 1.0f, 0.0f);
+        const weapon_def* laser = find_weapon("pulse_laser_s");
+        check(laser != nullptr && gunner.install_weapon(0, *laser),
+              "hostile ship fits a beam for the drone targeting check");
+        if (laser) {
+            combat_feed::singleton().clear();
+            combat_feed::singleton().set_player(&drone_owner);
+            gunner.aim_at(victim);
+            for (int i = 0; i < 1800 && !victim.destroyed(); i++) {
+                gunner.update(kStep);
+                victim.update(kStep);
+                drone_owner.update(kStep);
+            }
+            check(victim.health().shield < light->shield
+                      || victim.health().armor < light->armor
+                      || victim.health().structure < light->structure
+                      || victim.destroyed(),
+                  "hostile weapons can lock and damage a drone");
+            bool incoming_line = false;
+            for (const combat_line& line :
+                 combat_feed::singleton().lines()) {
+                if (line.victim_label == light->name
+                    && line.victim_player_owned
+                    && line.attacker == &gunner) {
+                    incoming_line = true;
+                }
+            }
+            check(incoming_line,
+                  "hits on player drones reach the combat feed");
+            combat_feed::singleton().set_player(nullptr);
+            combat_feed::singleton().clear();
+        }
+    }
+}
+
 void run_combat_tests() {
     test_weapon_catalog_contracts();
     test_shield_bubble_lifecycle();
@@ -1040,5 +1220,6 @@ void run_combat_tests() {
     test_self_destruction_cleanup(*cls, renderer);
     test_turret_arc_and_online_gating(*cls, renderer);
     test_mining_lasers_and_asteroids(*cls, renderer);
+    test_drone_combat(*cls, renderer);
     test_model_mesh_picking(renderer);
 }

@@ -20,6 +20,7 @@
 #include "ui/mission_window.hpp"
 #include "ui/scanner_window.hpp"
 #include "ui/skills_window.hpp"
+#include "ui/drone_window.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/station_menu.hpp"
 #include "ui/station_panel.hpp"
@@ -53,12 +54,18 @@ class game_scene;
 class ship;
 class wreck;
 class relic_container;
+class drone;
 class targetable;
 struct asteroid_rock;
 class warp_anchor;
 
 class game {
 private:
+    struct deployed_drone {
+        drone* entity = nullptr;
+        player_drone_state source {};
+    };
+
     struct mouse_routing {
         bool camera_orbit = true;
         bool world_pick = true;
@@ -108,6 +115,7 @@ private:
     mission_window mission_ui_;
     scanner_window scanner_;
     skills_window skills_ui_;
+    drone_window drones_ui_;
     cargo_window ship_hold_;
     cargo_window station_storage_window_;
     dock_status dock_status_;
@@ -169,6 +177,9 @@ private:
     relic_container* pending_container_ = nullptr;
     relic_container* hack_container_ = nullptr;
     float hack_remaining_ = 0.0f;
+    std::vector<deployed_drone> deployed_drones_;
+    std::vector<drone*> drone_view_;
+    float drone_orbit_phase_ = 0.0f;
     double simulation_accumulator_ = 0.0;
     warp_driver warp_;
     Vector3 star_turn_from_ {};
@@ -237,6 +248,15 @@ private:
     void update_wreck_actions(float dt);
     void perform_container_action(relic_container& target);
     void update_container_actions(float dt);
+    float drone_control_range() const;
+    player_ship_state* current_ship_state();
+    drone_window_context make_drone_context();
+    void launch_drones();
+    void recall_all_drones();
+    void engage_drones();
+    void update_deployed_drones();
+    void recover_deployed_drones();
+    void lose_deployed_drones();
     void warp_to_signal(int index);
     relic_container* raycast_container(
         const Ray& ray, const std::vector<relic_container*>& candidates) const;

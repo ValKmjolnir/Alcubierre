@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "object/asteroid_field.hpp"
+#include "object/drone.hpp"
 #include "object/laser_beam.hpp"
 #include "object/projectile.hpp"
 #include "ship/ore_def.hpp"
@@ -164,6 +165,13 @@ asteroid_rock* weapon_mount::target_asteroid() const {
     return static_cast<asteroid_rock*>(target_entity_);
 }
 
+drone* weapon_mount::target_drone() const {
+    if (!target_entity_ || target_entity_->kind() != target_kind::drone) {
+        return nullptr;
+    }
+    return static_cast<drone*>(target_entity_);
+}
+
 void weapon_mount::toggle_online() {
     if (burned_out()) {
         return;
@@ -205,11 +213,23 @@ float weapon_mount::effective_repair() const {
 
 void weapon_mount::report_hit(const combat_damage_roll& roll) const {
     ship* hit_ship = target_ship();
-    if (!owner_ || !hit_ship) {
+    drone* hit_drone = target_drone();
+    if (!owner_ || (!hit_ship && !hit_drone)) {
         return;
     }
-    combat_feed::singleton().report(
-        combat_hit { owner_, hit_ship, def_, roll.damage, roll.quality });
+    combat_feed& feed = combat_feed::singleton();
+    combat_hit hit;
+    hit.attacker = owner_;
+    hit.victim = hit_ship;
+    hit.weapon = def_;
+    hit.damage = roll.damage;
+    hit.quality = roll.quality;
+    if (hit_drone) {
+        hit.victim_entity = hit_drone;
+        hit.victim_label = hit_drone->def().name;
+        hit.victim_player_owned = feed.player() == hit_drone->owner();
+    }
+    feed.report(hit);
 }
 
 Vector3 weapon_mount::muzzle_position(int barrel) const {
@@ -335,6 +355,7 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
     const bool mining = def_->category == weapon_category::mining;
     ship* target_ship_ptr = target_ship();
     asteroid_rock* target_asteroid_ptr = target_asteroid();
+    drone* target_drone_ptr = target_drone();
     const bool target_is_asteroid = target_asteroid_ptr != nullptr;
     const bool target_allowed = mining ? target_is_asteroid : !target_is_asteroid;
     const bool lock_ready = target_entity_ == nullptr
@@ -418,6 +439,13 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                     report_hit(roll);
                     beam_damage_timer_ = effective_cooldown();
                     cycled = true;
+                } else if (target_drone_ptr) {
+                    const combat_damage_roll roll =
+                        roll_combat_damage(effective_damage());
+                    target_drone_ptr->take_damage(roll.damage);
+                    report_hit(roll);
+                    beam_damage_timer_ = effective_cooldown();
+                    cycled = true;
                 }
             }
         }
@@ -429,28 +457,58 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             const Vector3 previous = shot->position();
             shot->update(dt);
 
-            if (!shot->is_active() || !target_ship_ptr) {
+            if (!shot->is_active()
+                || (!target_ship_ptr && !target_drone_ptr)) {
                 continue;
             }
 
-            Vector3 shield_point;
-            if (target_ship_ptr->shield_impact(previous, shot->position(), shield_point)) {
-                const combat_damage_roll roll = roll_combat_damage(effective_damage());
-                target_ship_ptr->take_damage(roll.damage, shield_point);
-                report_hit(roll);
-                shot->set_active(false);
-                impact_point_ = shield_point;
-                impact_time_ = 0.0f;
-                continue;
-            }
+            if (target_ship_ptr) {
+                Vector3 shield_point;
+                if (target_ship_ptr->shield_impact(previous, shot->position(), shield_point)) {
+                    const combat_damage_roll roll = roll_combat_damage(effective_damage());
+                    target_ship_ptr->take_damage(roll.damage, shield_point);
+                    report_hit(roll);
+                    shot->set_active(false);
+                    impact_point_ = shield_point;
+                    impact_time_ = 0.0f;
+                    continue;
+                }
 
-            if (target_ship_ptr->blocks_line(previous, shot->position())) {
-                const combat_damage_roll roll = roll_combat_damage(effective_damage());
-                target_ship_ptr->take_damage(roll.damage, previous);
-                report_hit(roll);
-                shot->set_active(false);
-                impact_point_ = previous;
-                impact_time_ = 0.0f;
+                if (target_ship_ptr->blocks_line(previous, shot->position())) {
+                    const combat_damage_roll roll = roll_combat_damage(effective_damage());
+                    target_ship_ptr->take_damage(roll.damage, previous);
+                    report_hit(roll);
+                    shot->set_active(false);
+                    impact_point_ = previous;
+                    impact_time_ = 0.0f;
+                }
+            } else if (target_drone_ptr) {
+                const Vector3 current = shot->position();
+                const Vector3 segment = Vector3Subtract(current, previous);
+                const float length2 = Vector3DotProduct(segment, segment);
+                float t = 0.0f;
+                if (length2 > 1e-8f) {
+                    t = clampf(
+                        Vector3DotProduct(
+                            Vector3Subtract(target_drone_ptr->aim_point(),
+                                            previous),
+                            segment) / length2,
+                        0.0f, 1.0f);
+                }
+                const Vector3 closest =
+                    Vector3Add(previous, Vector3Scale(segment, t));
+                const float radius =
+                    fmaxf(target_drone_ptr->marker_length() * 0.5f, 1.5f);
+                if (Vector3Distance(closest, target_drone_ptr->aim_point())
+                    <= radius) {
+                    const combat_damage_roll roll =
+                        roll_combat_damage(effective_damage());
+                    target_drone_ptr->take_damage(roll.damage);
+                    report_hit(roll);
+                    shot->set_active(false);
+                    impact_point_ = closest;
+                    impact_time_ = 0.0f;
+                }
             }
         }
 

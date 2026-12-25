@@ -81,6 +81,10 @@ struct ship_class_def {
     bool hangar_ship = true;
     float scan_resolution = 620.0f;
     float signature_radius = 40.0f;
+
+    // Drone bay volume (stowed drones) and control bandwidth (launched drones).
+    float drone_bay = 0.0f;
+    float drone_bandwidth = 0.0f;
 };
 
 const ship_class_def* ship_class_catalog();

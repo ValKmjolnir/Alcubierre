@@ -8,6 +8,7 @@ enum class side_bar_action {
     scan,
     grid,
     targets,
+    drones,
     hold,
     photo,
     menu
@@ -24,7 +25,8 @@ public:
     void cancel_input() { pressed_ = -1; }
     void draw(bool grid_on, bool grid_available, bool targets_on,
               bool targets_available, bool hold_open, bool menu_open,
-              bool scan_open, bool scan_available) const;
+              bool scan_open, bool scan_available, bool drone_open,
+              bool drone_available) const;
 
 private:
     static Rectangle button_rect(int index);

@@ -15,6 +15,7 @@ class mesh_renderer;
 class laser_beam;
 class projectile;
 class ship;
+class drone;
 struct asteroid_rock;
 
 // Runtime instance of one fitted weapon: owns its turret meshes, its aim
@@ -64,6 +65,7 @@ private:
     float effective_repair() const;
     ship* target_ship() const;
     asteroid_rock* target_asteroid() const;
+    drone* target_drone() const;
     void report_hit(const combat_damage_roll& roll) const;
 
     const weapon_def* def_;

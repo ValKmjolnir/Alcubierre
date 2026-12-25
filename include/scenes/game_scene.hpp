@@ -14,6 +14,8 @@ class mesh_renderer;
 class ship;
 class wreck;
 class relic_container;
+class drone;
+struct drone_def;
 struct ship_class_def;
 struct asteroid_rock;
 class star;
@@ -67,6 +69,11 @@ public:
     const std::vector<relic_container*>& containers() const {
         return containers_;
     }
+    const std::vector<drone*>& drones() const { return drones_; }
+    drone& spawn_drone(const drone_def& def, ship& owner,
+                       const Vector3& position, float yaw_deg,
+                       const ship_durability& health, float damage_mult,
+                       float speed_mult, float hp_mult, float orbit_phase);
     virtual bool site_complete() const { return false; }
     wreck& add_wreck(const ship_class_def& cls, const Vector3& position,
                      float yaw_deg, std::vector<cargo_entry> cargo,
@@ -117,6 +124,7 @@ protected:
     std::vector<asteroid_rock*> asteroids_;
     std::vector<wreck*> wrecks_;
     std::vector<relic_container*> containers_;
+    std::vector<drone*> drones_;
     std::vector<map_marker> map_static_;
     std::vector<warp_anchor> anchors_;
     std::function<void(ship&)> ship_destroyed_callback_;

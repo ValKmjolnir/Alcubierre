@@ -8,6 +8,7 @@
 #include "camera.hpp"
 #include "combat/loot.hpp"
 #include "combat/weapon_def.hpp"
+#include "drone/drone.hpp"
 #include "economy/economy.hpp"
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
@@ -989,6 +990,27 @@ void test_skills() {
                "astrometrics adds 10% scan speed per level");
     check_near(maxed.repair_mult, 1.25f, 1e-4f,
                "repair systems adds 5% repair amount per level");
+    check(maxed.max_active_drones == kSkillMaxLevel,
+          "drones skill raises the active drone cap one per level");
+    check_near(maxed.drone_damage_mult, 1.50f, 1e-4f,
+               "drone interfacing adds 10% drone damage per level");
+    check_near(maxed.drone_durability_mult, 1.25f, 1e-4f,
+               "drone durability adds 5% drone HP per level");
+    check_near(maxed.drone_speed_mult, 1.25f, 1e-4f,
+               "drone navigation adds 5% drone speed per level");
+    check_near(maxed.drone_control_range_mult, 2.25f, 1e-4f,
+               "drone avionics adds 5 km control range per level");
+    check_near(maxed.light_drone_damage_mult, 1.25f, 1e-4f,
+               "light drone operation adds 5% light drone damage per level");
+    check_near(maxed.medium_drone_damage_mult, 1.25f, 1e-4f,
+               "medium drone operation adds 5% medium drone damage per level");
+    check_near(maxed.heavy_drone_damage_mult, 1.25f, 1e-4f,
+               "heavy drone operation adds 5% heavy drone damage per level");
+    check(skill_index_for_id("drones") == skill_drones
+              && skill_index_for_id("drone_avionics") == skill_drone_avionics
+              && skill_index_for_id("heavy_drone_operation")
+                  == skill_heavy_drone_operation,
+          "drone skills are looked up by id");
 
     scan_state scan;
     scan_state_init(scan);
@@ -999,6 +1021,69 @@ void test_skills() {
     check_near(scan_signal_progress(scan, 0),
                1.0f / float(first.cycles_required), 1e-4f,
                "scan speed multiplier shortens a scan cycle");
+}
+
+void test_drones() {
+    const drone_def* defs = drone_definitions();
+    const int count = drone_definition_count();
+    check(count == 3, "drone catalog defines light, medium and heavy drones");
+    bool fields_valid = true;
+    bool sizes_seen[3] = { false, false, false };
+    for (int i = 0; i < count; i++) {
+        const drone_def& def = defs[i];
+        fields_valid = fields_valid
+            && def.id && def.id[0] != '\0'
+            && def.name && def.name[0] != '\0'
+            && def.volume > 0.0f && def.bandwidth > 0.0f
+            && def.max_speed > 0.0f && def.acceleration > 0.0f
+            && def.orbit_radius > 0.0f && def.weapon_range > 0.0f
+            && def.damage > 0.0f && def.cooldown > 0.0f
+            && def.shield > 0.0f && def.armor > 0.0f
+            && def.structure > 0.0f && def.shield_regen > 0.0f
+            && def.model_path && def.model_path[0] != '\0'
+            && def.model_length > 0.0f;
+        if (def.size == drone_size::light) sizes_seen[0] = true;
+        if (def.size == drone_size::medium) sizes_seen[1] = true;
+        if (def.size == drone_size::heavy) sizes_seen[2] = true;
+    }
+    check(fields_valid, "drone definitions carry complete combat stats");
+    check(sizes_seen[0] && sizes_seen[1] && sizes_seen[2],
+          "drone catalog covers all three sizes");
+    check(find_drone("light_drone") == &defs[0]
+              && find_drone("missing_drone") == nullptr,
+          "drones are looked up by id");
+    check(TextIsEqual(drone_size_label(drone_size::light), "LIGHT")
+              && TextIsEqual(drone_size_label(drone_size::heavy), "HEAVY"),
+          "drone sizes have readable labels");
+
+    const ship_class_def* capsule = find_ship_class("capsule");
+    const ship_class_def* corvette = find_ship_class("corvette_glb");
+    const ship_class_def* cruiser = find_ship_class("cruiser");
+    check(capsule && capsule->drone_bay == 0.0f
+              && capsule->drone_bandwidth == 0.0f,
+          "capsules have no drone bay");
+    check(corvette && corvette->drone_bay > 0.0f
+              && corvette->drone_bandwidth > 0.0f,
+          "corvettes carry a small drone bay");
+    check(cruiser && cruiser->drone_bay > corvette->drone_bay,
+          "larger hulls carry larger drone bays");
+
+    player_fleet fleet;
+    int corvette_index = -1;
+    for (int i = 0; i < fleet.size(); i++) {
+        if (fleet.at(i).class_id == "corvette_glb") {
+            corvette_index = i;
+            break;
+        }
+    }
+    check(corvette_index >= 0, "starter fleet contains the corvette");
+    if (corvette_index >= 0) {
+        const player_ship_state& state = fleet.at(corvette_index);
+        check(player_fleet_drone_count(state, "light_drone") == 2,
+              "corvette starts with two light drones");
+        check_near(player_fleet_drone_bay_used(state), 10.0f, 1e-4f,
+                   "stowed drones fill the corvette drone bay");
+    }
 }
 
 void run_core_tests() {
@@ -1014,4 +1099,5 @@ void run_core_tests() {
     test_missions();
     test_exploration();
     test_skills();
+    test_drones();
 }

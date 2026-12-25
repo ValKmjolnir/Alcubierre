@@ -13,6 +13,14 @@ enum skill_id {
     skill_targeting,
     skill_astrometrics,
     skill_repair_systems,
+    skill_drones,
+    skill_drone_interfacing,
+    skill_drone_durability,
+    skill_drone_navigation,
+    skill_drone_avionics,
+    skill_light_drone_operation,
+    skill_medium_drone_operation,
+    skill_heavy_drone_operation,
     skill_count
 };
 
@@ -58,6 +66,14 @@ struct skill_bonuses {
     float lock_time_mult = 1.0f;
     float scan_speed_mult = 1.0f;
     float repair_mult = 1.0f;
+    int max_active_drones = 0;
+    float drone_damage_mult = 1.0f;
+    float drone_durability_mult = 1.0f;
+    float drone_speed_mult = 1.0f;
+    float drone_control_range_mult = 1.0f;
+    float light_drone_damage_mult = 1.0f;
+    float medium_drone_damage_mult = 1.0f;
+    float heavy_drone_damage_mult = 1.0f;
 };
 
 skill_bonuses skill_bonuses_for(const skill_state& state);

@@ -7,6 +7,7 @@
 #include "ship/player_fleet.hpp"
 #include "skills/skill.hpp"
 #include "ui/cargo_window.hpp"
+#include "ui/drone_window.hpp"
 #include "ui/modal_stack.hpp"
 #include "ui/side_bar.hpp"
 #include "ui/skills_window.hpp"
@@ -203,11 +204,13 @@ void test_cargo_window() {
     check(side_bar::action_for(1) == side_bar_action::scan,
           "sidebar exposes the probe scanner after the map entry");
     check(side_bar::action_for(3) == side_bar_action::targets,
-          "sidebar keeps targets before the hold entry");
-    check(side_bar::action_for(4) == side_bar_action::hold,
-          "sidebar exposes a hold entry after targets");
-    check(side_bar::action_for(5) == side_bar_action::photo
-              && side_bar::action_for(6) == side_bar_action::menu,
+          "sidebar keeps targets before the drone entry");
+    check(side_bar::action_for(4) == side_bar_action::drones,
+          "sidebar exposes the drone bay after targets");
+    check(side_bar::action_for(5) == side_bar_action::hold,
+          "sidebar exposes a hold entry after drones");
+    check(side_bar::action_for(6) == side_bar_action::photo
+              && side_bar::action_for(7) == side_bar_action::menu,
           "sidebar entries after the hold keep their order");
     check(side_bar::width() > 0, "sidebar width stays positive");
 
@@ -260,10 +263,28 @@ void test_skills_window_ui() {
     check(!window.visible(), "closing the skills window hides it");
 }
 
+void test_drone_window_ui() {
+    drone_window window;
+    check(!window.visible(), "drone window starts hidden");
+    window.open();
+    check(window.visible(), "opening the drone window makes it visible");
+    player_ship_state state;
+    state.class_id = "corvette_glb";
+    std::vector<drone*> none;
+    drone_window_context context;
+    context.ship_state = &state;
+    context.deployed = &none;
+    check(window.update(context).action == drone_window_action::none,
+          "drone window idles without clicks");
+    window.close();
+    check(!window.visible(), "closing the drone window hides it");
+}
+
 void run_ui_tests() {
     test_modal_stack();
     test_text_wrap();
     test_ui_metrics();
     test_cargo_window();
     test_skills_window_ui();
+    test_drone_window_ui();
 }

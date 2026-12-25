@@ -48,18 +48,39 @@ void combat_broadcast::draw(int window_width, int,
     int y = top;
     for (size_t i = first; i < lines.size(); i++) {
         const combat_line& line = lines[i];
-        const char* weapon = line.weapon ? line.weapon->name : "Weapon";
-        const bool incoming = line.victim == player;
+        const bool attacker_is_player =
+            line.attacker == player || line.attacker_player_owned;
+        const bool victim_is_player =
+            line.victim == player || line.victim_player_owned;
+        const bool incoming = victim_is_player && !attacker_is_player;
+        const char* attacker_name = line.attacker
+            ? ship_name(line.attacker)
+            : (line.attacker_label ? line.attacker_label : "Unknown");
+        const char* victim_name = line.victim
+            ? ship_name(line.victim)
+            : (line.victim_label ? line.victim_label : "Unknown");
+        const char* subject = line.weapon
+            ? line.weapon->name
+            : (line.attacker_label ? line.attacker_label : "Weapon");
 
         char text[256];
         if (incoming) {
-            snprintf(text, sizeof(text), "%s's %s %s you, doing %.1f damage.",
-                     ship_name(line.attacker), weapon,
-                     hit_quality_verb(line.quality), line.damage);
+            if (line.victim == player) {
+                snprintf(text, sizeof(text),
+                         "%s's %s %s you, doing %.1f damage.",
+                         attacker_name, subject,
+                         hit_quality_verb(line.quality), line.damage);
+            } else {
+                snprintf(text, sizeof(text),
+                         "%s's %s %s your %s, doing %.1f damage.",
+                         attacker_name, subject,
+                         hit_quality_verb(line.quality), victim_name,
+                         line.damage);
+            }
         } else {
             snprintf(text, sizeof(text), "Your %s %s %s, doing %.1f damage.",
-                     weapon, hit_quality_verb(line.quality),
-                     ship_name(line.victim), line.damage);
+                     subject, hit_quality_verb(line.quality),
+                     victim_name, line.damage);
         }
 
         if (line.count > 1) {

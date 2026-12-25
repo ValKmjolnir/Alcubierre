@@ -10,16 +10,28 @@ struct cargo_entry {
     int count = 0;
 };
 
+struct player_drone_state {
+    std::string drone_id;
+    ship_durability health {};
+};
+
 // Persistent state of one ship owned by the player. `weapons` is indexed by
 // hardpoint slot; an empty string leaves that slot unfitted. `cargo` is this
-// ship's own hold.
+// ship's own hold; `drones` are the units stowed in the drone bay.
 struct player_ship_state {
     std::string class_id;
     std::vector<std::string> weapons;
     std::vector<cargo_entry> cargo;
+    std::vector<player_drone_state> drones;
     ship_runtime_state runtime;
     bool has_runtime = false;
 };
+
+void player_fleet_seed_drones(player_ship_state& state,
+                              const ship_class_def& cls);
+int player_fleet_drone_count(const player_ship_state& state,
+                             const char* drone_id);
+float player_fleet_drone_bay_used(const player_ship_state& state);
 
 bool cargo_add(std::vector<cargo_entry>& items, const char* item_id,
                int count);

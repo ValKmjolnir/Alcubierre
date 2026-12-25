@@ -17,6 +17,7 @@
 #include "combat/weapon_def.hpp"
 #include "economy/economy.hpp"
 #include "object/asteroid_field.hpp"
+#include "object/drone.hpp"
 #include "object/relic_container.hpp"
 #include "object/wreck.hpp"
 #include "scenes/warp_path.hpp"
@@ -308,6 +309,7 @@ void game::enter_scene(std::unique_ptr<game_scene> next) {
 }
 
 void game::adopt_scene(std::unique_ptr<game_scene> next) {
+    recover_deployed_drones();
     warp_.reset();
     simulation_accumulator_ = 0.0;
     star_turn_active_ = false;
@@ -355,6 +357,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     mission_ui_.close();
     skills_ui_.close();
     scanner_.close();
+    drones_ui_.close();
     active_scene_->set_ship_destroyed_callback([this](ship& unit) {
         if (unit.relation() == ship_relation::hostile && active_scene_) {
             mission_on_hostile_destroyed(missions_, active_scene_->id());
@@ -599,6 +602,7 @@ void game::open_settings(settings_context context) {
 }
 
 void game::return_to_title() {
+    recover_deployed_drones();
     menu_.set_show_menu(false);
     map_.close();
     photo_mode_ = false;
@@ -611,6 +615,7 @@ void game::return_to_title() {
     mission_ui_.close();
     skills_ui_.close();
     scanner_.close();
+    drones_ui_.close();
     ship_hold_.close();
     station_storage_window_.close();
     death_dialog_.close();
@@ -649,6 +654,7 @@ void game::setup_ui() {
     modals_.add(mission_ui_);
     modals_.add(scanner_);
     modals_.add(skills_ui_);
+    modals_.add(drones_ui_);
     modals_.add(ship_hold_);
     modals_.add(station_storage_window_);
     modals_.add(debug_window_);
@@ -748,6 +754,197 @@ void game::apply_skill_bonuses() {
     }
 }
 
+float game::drone_control_range() const {
+    constexpr float kBaseControlRange = 2000.0f;
+    return kBaseControlRange * skill_bonuses_.drone_control_range_mult;
+}
+
+player_ship_state* game::current_ship_state() {
+    if (player_ship_fleet_index_ >= 0
+        && player_ship_fleet_index_ < fleet_.size()) {
+        return &fleet_.at(player_ship_fleet_index_);
+    }
+    return nullptr;
+}
+
+drone_window_context game::make_drone_context() {
+    drone_window_context ctx;
+    if (player_ship_state* state = current_ship_state()) {
+        ctx.ship_state = state;
+    }
+    drone_view_.clear();
+    for (const deployed_drone& entry : deployed_drones_) {
+        if (entry.entity && entry.entity->active_combatant()) {
+            drone_view_.push_back(entry.entity);
+        }
+    }
+    ctx.deployed = &drone_view_;
+    ctx.max_active = skill_bonuses_.max_active_drones;
+    ctx.control_range = drone_control_range();
+    if (player_ship_ && target_ && target_->kind() == target_kind::ship
+        && target_->relation() == ship_relation::hostile
+        && player_ship_->is_locked(target_)) {
+        ctx.target_valid = true;
+        ctx.target_distance = Vector3Distance(
+            player_ship_->position(), target_->aim_point());
+    }
+    return ctx;
+}
+
+void game::launch_drones() {
+    if (in_pod_ || !player_ship_ || player_ship_->destroyed()
+        || !active_scene_ || station_docked() || warp_.active()
+        || docking_active() || fleet_.empty()) {
+        return;
+    }
+    const ship_class_def& cls = player_ship_->ship_class();
+    if (cls.drone_bay <= 0.0f || cls.drone_bandwidth <= 0.0f) {
+        return;
+    }
+    if (player_ship_fleet_index_ < 0) {
+        return;
+    }
+    const int max_active = skill_bonuses_.max_active_drones;
+    if (max_active <= 0) {
+        return;
+    }
+    update_deployed_drones();
+    int active = 0;
+    float used_bandwidth = 0.0f;
+    for (const deployed_drone& entry : deployed_drones_) {
+        if (entry.entity && entry.entity->active_combatant()) {
+            active++;
+            used_bandwidth += entry.entity->def().bandwidth;
+        }
+    }
+    player_ship_state* state_ptr = current_ship_state();
+    if (!state_ptr) {
+        return;
+    }
+    player_ship_state& state = *state_ptr;
+    size_t index = 0;
+    while (active < max_active && index < state.drones.size()) {
+        const player_drone_state& candidate = state.drones[index];
+        const drone_def* def = find_drone(candidate.drone_id.c_str());
+        if (!def || used_bandwidth + def->bandwidth
+                > cls.drone_bandwidth + 1e-4f) {
+            index++;
+            continue;
+        }
+        const player_drone_state source = candidate;
+        state.drones.erase(
+            state.drones.begin() + static_cast<std::ptrdiff_t>(index));
+        float size_mult = 1.0f;
+        switch (def->size) {
+        case drone_size::light:
+            size_mult = skill_bonuses_.light_drone_damage_mult;
+            break;
+        case drone_size::medium:
+            size_mult = skill_bonuses_.medium_drone_damage_mult;
+            break;
+        case drone_size::heavy:
+            size_mult = skill_bonuses_.heavy_drone_damage_mult;
+            break;
+        }
+        const float radius = cls.length * 0.5f + def->orbit_radius;
+        const float angle =
+            drone_orbit_phase_ + 0.7f * float(deployed_drones_.size());
+        const Vector3 spawn_position = Vector3Add(
+            player_ship_->position(),
+            Vector3 { cosf(angle) * radius,
+                      sinf(angle * 1.3f) * radius * 0.15f,
+                      sinf(angle) * radius });
+        drone& entity = active_scene_->spawn_drone(
+            *def, *player_ship_, spawn_position, player_ship_->yaw_deg(),
+            source.health,
+            skill_bonuses_.drone_damage_mult * size_mult,
+            skill_bonuses_.drone_speed_mult,
+            skill_bonuses_.drone_durability_mult,
+            drone_orbit_phase_);
+        drone_orbit_phase_ += 1.7f;
+        deployed_drones_.push_back(deployed_drone { &entity, source });
+        used_bandwidth += def->bandwidth;
+        active++;
+    }
+}
+
+void game::recall_all_drones() {
+    update_deployed_drones();
+    for (deployed_drone& entry : deployed_drones_) {
+        if (entry.entity && entry.entity->active_combatant()) {
+            entry.entity->order_recall();
+        }
+    }
+}
+
+void game::engage_drones() {
+    if (in_pod_ || !player_ship_ || player_ship_->destroyed()
+        || !active_scene_) {
+        return;
+    }
+    if (!target_ || target_->kind() != target_kind::ship
+        || target_->relation() != ship_relation::hostile
+        || !player_ship_->is_locked(target_)) {
+        return;
+    }
+    if (Vector3Distance(player_ship_->position(), target_->aim_point())
+        > drone_control_range() + 1e-4f) {
+        return;
+    }
+    update_deployed_drones();
+    ship* enemy = static_cast<ship*>(target_);
+    for (deployed_drone& entry : deployed_drones_) {
+        if (entry.entity && entry.entity->active_combatant()) {
+            entry.entity->order_engage(*enemy);
+        }
+    }
+}
+
+void game::update_deployed_drones() {
+    for (size_t i = 0; i < deployed_drones_.size();) {
+        deployed_drone& entry = deployed_drones_[i];
+        if (!entry.entity || entry.entity->destroyed()) {
+            deployed_drones_.erase(
+                deployed_drones_.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        if (entry.entity->docked()) {
+            if (player_ship_state* state = current_ship_state()) {
+                entry.source.health = entry.entity->health();
+                state->drones.push_back(entry.source);
+            }
+            deployed_drones_.erase(
+                deployed_drones_.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        i++;
+    }
+}
+
+void game::recover_deployed_drones() {
+    player_ship_state* state = current_ship_state();
+    for (deployed_drone& entry : deployed_drones_) {
+        if (!entry.entity) {
+            continue;
+        }
+        if (!entry.entity->destroyed() && state) {
+            entry.source.health = entry.entity->health();
+            state->drones.push_back(entry.source);
+        }
+        entry.entity->abandon();
+    }
+    deployed_drones_.clear();
+}
+
+void game::lose_deployed_drones() {
+    for (deployed_drone& entry : deployed_drones_) {
+        if (entry.entity) {
+            entry.entity->abandon();
+        }
+    }
+    deployed_drones_.clear();
+}
+
 void game::toggle_star_map() {
     if (map_.visible()) {
         map_.close();
@@ -773,6 +970,7 @@ void game::toggle_star_map() {
     mission_ui_.close();
     skills_ui_.close();
     scanner_.close();
+    drones_ui_.close();
     pick_armed_ = false;
     side_bar_.cancel_input();
 }
@@ -815,6 +1013,7 @@ void game::handle_player_ship_destroyed() {
     if (!player_ship_ || !active_scene_) {
         return;
     }
+    lose_deployed_drones();
     static unsigned int roll_seed = 1;
     const ship_class_def& cls = player_ship_->ship_class();
     const Vector3 position = player_ship_->position();
@@ -871,6 +1070,7 @@ void game::handle_player_ship_destroyed() {
     mission_ui_.close();
     skills_ui_.close();
     scanner_.close();
+    drones_ui_.close();
     ship_hold_.close();
     station_storage_window_.close();
     side_bar_.cancel_input();
@@ -1181,6 +1381,19 @@ void game::handle_input() {
                 config.set_enable_target_list(!config.get_enable_target_list());
             }
             break;
+        case side_bar_action::drones:
+            if (!docked && !in_pod_) {
+                if (drones_ui_.visible()) {
+                    drones_ui_.close();
+                } else {
+                    drones_ui_.open();
+                    anchor_menu_.close();
+                    close_ship_menu();
+                    station_menu_.close();
+                }
+                pick_armed_ = false;
+            }
+            break;
         case side_bar_action::hold:
             if (!menu_.get_show_menu() && !in_pod_ && !fleet_.empty()) {
                 if (ship_hold_.visible()) {
@@ -1469,6 +1682,19 @@ void game::handle_input() {
                 warp_to_signal(scan_action.index);
             }
         }
+        if (!photo_mode_ && !menu_.get_show_menu()
+            && drones_ui_.visible() && !docking_active() && !warp_.active()
+            && active_scene_) {
+            const drone_window_result drone_action =
+                drones_ui_.update(make_drone_context());
+            if (drone_action.action == drone_window_action::launch) {
+                launch_drones();
+            } else if (drone_action.action == drone_window_action::recall_all) {
+                recall_all_drones();
+            } else if (drone_action.action == drone_window_action::engage) {
+                engage_drones();
+            }
+        }
         const bool can_transfer = !photo_mode_ && !menu_.get_show_menu()
             && station_docked() && !docking_active();
         if (!photo_mode_ && !menu_.get_show_menu() && ship_hold_.visible()
@@ -1644,6 +1870,7 @@ void game::simulate(float dt) {
             mission_ui_.close();
             skills_ui_.close();
             scanner_.close();
+            drones_ui_.close();
             ship_hold_.close();
             station_storage_window_.close();
             pending_wreck_ = nullptr;
@@ -1694,6 +1921,7 @@ void game::simulate(float dt) {
             mission_ui_.close();
             skills_ui_.close();
             scanner_.close();
+            drones_ui_.close();
             break;
         case warp_driver::event::jump:
             handle_warp_jump();
@@ -1731,6 +1959,7 @@ void game::simulate(float dt) {
 
     update_target_lock();
     active_scene_->update(dt);
+    update_deployed_drones();
     update_wreck_actions(dt);
     update_container_actions(dt);
     if (active_scene_) {
@@ -1861,7 +2090,8 @@ void game::update_target_lock() {
     }
     if (player_ship_ && target_
         && target_->kind() != target_kind::wreck
-        && target_->kind() != target_kind::container) {
+        && target_->kind() != target_kind::container
+        && target_->kind() != target_kind::drone) {
         player_ship_->aim_at(*target_);
     }
 }
@@ -1890,6 +2120,7 @@ void game::warp_to_signal(int index) {
     prepare_pending_scene(
         def.site, warp_driver::corridor_end_position(start, anchor));
     scanner_.close();
+    drones_ui_.close();
     anchor_menu_.close();
     close_ship_menu();
     station_menu_.close();
@@ -1999,6 +2230,7 @@ void game::start_docking_request() {
     mission_ui_.close();
     skills_ui_.close();
     scanner_.close();
+    drones_ui_.close();
     undocking_ = false;
     dock_phase_ = dock_phase::requesting;
     dock_timer_ = 0.0f;
@@ -2024,6 +2256,7 @@ void game::start_undocking() {
     mission_ui_.close();
     skills_ui_.close();
     scanner_.close();
+    drones_ui_.close();
     ship_hold_.close();
     station_storage_window_.close();
     player_ship_->halt_navigation();
@@ -2647,7 +2880,8 @@ void game::render() {
                    !docked,
                    game_config::singleton().get_enable_target_list(),
                    !docked, ship_hold_.visible(), menu_.get_show_menu(),
-                   scanner_.visible(), !docked);
+                   scanner_.visible(), !docked, drones_ui_.visible(),
+                   !docked && !in_pod_);
 
     location_tag_.draw(active_scene_->region_name(),
                        active_scene_->system_name(),
@@ -2708,6 +2942,10 @@ void game::render() {
 
             if (scanner_.visible() && !menu_.get_show_menu()) {
                 scanner_.draw(scan_, active_scene_->system_name());
+            }
+
+            if (drones_ui_.visible() && !menu_.get_show_menu()) {
+                drones_ui_.draw(make_drone_context());
             }
 
             if (dock_phase_ == dock_phase::requesting) {

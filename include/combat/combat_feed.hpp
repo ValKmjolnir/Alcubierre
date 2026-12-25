@@ -30,6 +30,13 @@ struct combat_hit {
     const weapon_def* weapon = nullptr;
     float damage = 0.0f;
     hit_quality quality = hit_quality::normal;
+
+    const void* attacker_entity = nullptr;
+    const void* victim_entity = nullptr;
+    const char* attacker_label = nullptr;
+    const char* victim_label = nullptr;
+    bool attacker_player_owned = false;
+    bool victim_player_owned = false;
 };
 
 struct combat_line {
@@ -41,6 +48,13 @@ struct combat_line {
     hit_quality quality = hit_quality::normal;
     float age = 0.0f;
     float idle = 0.0f;
+
+    const void* attacker_entity = nullptr;
+    const void* victim_entity = nullptr;
+    const char* attacker_label = nullptr;
+    const char* victim_label = nullptr;
+    bool attacker_player_owned = false;
+    bool victim_player_owned = false;
 };
 
 // Damage events involving the player, newest last. Repeated hits from the

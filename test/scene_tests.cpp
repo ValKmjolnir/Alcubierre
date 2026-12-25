@@ -189,9 +189,17 @@ void test_ship_class_catalog() {
     bool movement_positive = true;
     bool models_valid = true;
     bool hardpoints_valid = true;
+    bool drone_capacity_valid = true;
+    bool has_drone_hull = false;
 
     for (int i = 0; i < count; i++) {
         const ship_class_def& cls = catalog[i];
+        drone_capacity_valid = drone_capacity_valid
+            && cls.drone_bay >= 0.0f && cls.drone_bandwidth >= 0.0f
+            && ((cls.drone_bay > 0.0f) == (cls.drone_bandwidth > 0.0f));
+        if (cls.drone_bay > 0.0f) {
+            has_drone_hull = true;
+        }
         ids_valid = ids_valid
             && cls.id != nullptr && cls.id[0] != '\0'
             && cls.name != nullptr && cls.name[0] != '\0'
@@ -232,6 +240,8 @@ void test_ship_class_catalog() {
           "glb ship classes carry a model path and target length");
     check(hardpoints_valid,
           "ship class hardpoints declare valid axes, sizes and arcs");
+    check(drone_capacity_valid && has_drone_hull,
+          "ship classes pair drone bay capacity with control bandwidth");
     check(!ship_size_is_capital(ship_size::battleship)
               && ship_size_is_capital(ship_size::carrier)
               && ship_size_is_capital(ship_size::titan),

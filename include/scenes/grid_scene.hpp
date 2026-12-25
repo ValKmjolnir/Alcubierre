@@ -1,5 +1,6 @@
 #pragma once
 
+#include "combat/targetable.hpp"
 #include "scenes/game_scene.hpp"
 #include "scenes/grid_def.hpp"
 #include "scenes/site_state.hpp"
@@ -29,7 +30,7 @@ public:
     const char* site_name() const override { return def_->site; }
 
 private:
-    ship* nearest_opponent(const ship& seeker) const;
+    targetable* nearest_opponent(const ship& seeker) const;
 
     const grid_def* def_;
     bool has_player_state_ = false;

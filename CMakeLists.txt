@@ -38,6 +38,8 @@ set(SOURCES
     lib/object/model_object.cpp
     lib/object/wreck.cpp
     lib/object/relic_container.cpp
+    lib/object/drone.cpp
+    lib/drone/drone.cpp
     lib/combat/loot.cpp
     lib/exploration/scan.cpp
     lib/skills/skill.cpp
@@ -71,6 +73,7 @@ set(SOURCES
     lib/ui/mission_window.cpp
     lib/ui/scanner_window.cpp
     lib/ui/skills_window.cpp
+    lib/ui/drone_window.cpp
     lib/ui/death_dialog.cpp
     lib/ui/ui_theme.cpp
     lib/ui/ui_metrics.cpp

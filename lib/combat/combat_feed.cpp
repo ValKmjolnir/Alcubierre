@@ -21,6 +21,26 @@ int quality_rank(hit_quality quality) {
     return 0;
 }
 
+const void* attacker_key(const combat_hit& hit) {
+    return hit.attacker ? static_cast<const void*>(hit.attacker)
+                        : hit.attacker_entity;
+}
+
+const void* victim_key(const combat_hit& hit) {
+    return hit.victim ? static_cast<const void*>(hit.victim)
+                      : hit.victim_entity;
+}
+
+const void* attacker_key(const combat_line& line) {
+    return line.attacker ? static_cast<const void*>(line.attacker)
+                         : line.attacker_entity;
+}
+
+const void* victim_key(const combat_line& line) {
+    return line.victim ? static_cast<const void*>(line.victim)
+                       : line.victim_entity;
+}
+
 } // namespace
 
 const char* hit_quality_verb(hit_quality quality) {
@@ -67,16 +87,24 @@ void combat_feed::clear() {
 }
 
 void combat_feed::report(const combat_hit& hit) {
-    if (!player_ || !hit.attacker || !hit.victim || hit.damage <= 0.0f) {
+    if (!player_ || hit.damage <= 0.0f) {
         return;
     }
-    if (hit.attacker != player_ && hit.victim != player_) {
+    const bool attacker_is_player =
+        hit.attacker == player_ || hit.attacker_player_owned;
+    const bool victim_is_player =
+        hit.victim == player_ || hit.victim_player_owned;
+    if (!attacker_is_player && !victim_is_player) {
+        return;
+    }
+    if (!attacker_key(hit) || !victim_key(hit)) {
         return;
     }
 
     for (size_t i = 0; i < lines_.size(); i++) {
         combat_line& line = lines_[i];
-        if (line.attacker != hit.attacker || line.victim != hit.victim
+        if (attacker_key(line) != attacker_key(hit)
+            || victim_key(line) != victim_key(hit)
             || line.weapon != hit.weapon) {
             continue;
         }
@@ -106,6 +134,12 @@ void combat_feed::report(const combat_hit& hit) {
     line.damage = hit.damage;
     line.count = 1;
     line.quality = hit.quality;
+    line.attacker_entity = hit.attacker_entity;
+    line.victim_entity = hit.victim_entity;
+    line.attacker_label = hit.attacker_label;
+    line.victim_label = hit.victim_label;
+    line.attacker_player_owned = attacker_is_player;
+    line.victim_player_owned = victim_is_player;
     lines_.push_back(line);
 
     if (static_cast<int>(lines_.size()) > kMaxLines) {

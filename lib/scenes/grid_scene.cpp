@@ -8,6 +8,7 @@
 #include "combat/loot.hpp"
 #include "object/asteroid_field.hpp"
 #include "object/black_hole.hpp"
+#include "object/drone.hpp"
 #include "object/gate_object.hpp"
 #include "object/planet.hpp"
 #include "object/relic_container.hpp"
@@ -240,7 +241,7 @@ void grid_scene::build(mesh_renderer& renderer) {
             || unit->current_target() != nullptr) {
             continue;
         }
-        if (ship* next = nearest_opponent(*unit)) {
+        if (targetable* next = nearest_opponent(*unit)) {
             unit->aim_at(*next);
         }
     }
@@ -296,27 +297,32 @@ bool grid_scene::site_complete() const {
     return false;
 }
 
-ship* grid_scene::nearest_opponent(const ship& seeker) const {
+targetable* grid_scene::nearest_opponent(const ship& seeker) const {
     if (seeker.relation() == ship_relation::neutral) {
         return nullptr;
     }
     const bool seeker_hostile = seeker.relation() == ship_relation::hostile;
-    ship* best = nullptr;
+    targetable* best = nullptr;
     float best_distance = 0.0f;
 
-    auto consider = [&](ship* candidate) {
-        if (!candidate || candidate == &seeker || candidate->destroyed()
-            || candidate->warping()) {
+    auto consider = [&](targetable* candidate) {
+        if (!candidate || candidate == &seeker || candidate->destroyed()) {
+            return;
+        }
+        if (candidate->kind() == target_kind::ship
+            && static_cast<ship*>(candidate)->warping()) {
             return;
         }
         if (candidate->relation() == ship_relation::neutral) {
             return;
         }
-        const bool candidate_hostile = candidate->relation() == ship_relation::hostile;
+        const bool candidate_hostile =
+            candidate->relation() == ship_relation::hostile;
         if (candidate_hostile == seeker_hostile) {
             return;
         }
-        const float distance = Vector3Distance(seeker.position(), candidate->aim_point());
+        const float distance =
+            Vector3Distance(seeker.position(), candidate->aim_point());
         if (best == nullptr || distance < best_distance) {
             best = candidate;
             best_distance = distance;
@@ -329,6 +335,11 @@ ship* grid_scene::nearest_opponent(const ship& seeker) const {
     }
     for (ship* unit : friendlies_) {
         consider(unit);
+    }
+    for (drone* unit : drones_) {
+        if (unit && unit->active_combatant()) {
+            consider(unit);
+        }
     }
     return best;
 }
@@ -358,11 +369,28 @@ void grid_scene::update(float dt) {
                   roll_wreck_salvage(cls, seed));
     }
 
+    for (ship* unit : hostiles_) {
+        if (!unit || unit->destroyed() || unit->current_target() != player_) {
+            continue;
+        }
+        drone* attacker = nullptr;
+        for (drone* candidate : drones_) {
+            if (candidate && candidate->active_combatant()
+                && candidate->engagement_target() == unit) {
+                attacker = candidate;
+                break;
+            }
+        }
+        if (attacker) {
+            unit->aim_at(*attacker);
+        }
+    }
+
     for (ship* unit : engaged_) {
         if (!unit || unit->destroyed() || unit->current_target() != nullptr) {
             continue;
         }
-        if (ship* next = nearest_opponent(*unit)) {
+        if (targetable* next = nearest_opponent(*unit)) {
             unit->aim_at(*next);
         }
     }

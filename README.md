@@ -78,7 +78,7 @@ the test suite on Linux.
 
 - Exploration follow-ups: show resolved signals on the star map; probe consumables and anomaly listing
 - Skills: training queue and prerequisite chains
-- Drones: drone bay, launch/recall, auto-attack or mining, drone durability, hooked into combat, mining and skills
+- Drones follow-ups: mining drones (mining cycle and ore unload); drone items, market trading and station bay loading
 - Player market orders and contracts (replacing fixed-price instant trades)
 - Factions and reputation: relations affecting missions, markets and hostility
 - Clones and implants tied into the capsule death flow
