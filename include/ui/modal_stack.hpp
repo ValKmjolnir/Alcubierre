@@ -27,8 +27,21 @@ public:
 class modal_stack {
 public:
     void add(modal_layer& layer);
+    const std::vector<modal_layer*>& layers() const { return layers_; }
+
+    // Move a layer to sit just below `ceiling` (used to raise floating panels
+    // while keeping popups and full-screen layers above them).
+    void raise_before(modal_layer& layer, const modal_layer& ceiling);
+
+    // Pointer capture for a drag/click gesture; cleared on mouse release.
+    void capture_pointer(modal_layer& layer) { pointer_capture_ = &layer; }
+    void release_pointer() { pointer_capture_ = nullptr; }
+    const modal_layer* pointer_capture() const { return pointer_capture_; }
+    modal_layer* top_pointer_layer() const;
 
     bool pointer_blocked() const;
+    // True when a visible layer above `layer` currently owns the pointer.
+    bool pointer_claimed_above(const modal_layer& layer) const;
     bool settings_input_blocked() const;
 
     bool escape();
@@ -36,4 +49,5 @@ public:
 
 private:
     std::vector<modal_layer*> layers_;
+    const modal_layer* pointer_capture_ = nullptr;
 };

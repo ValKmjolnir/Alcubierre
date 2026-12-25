@@ -111,6 +111,59 @@ void test_modal_stack() {
               "right click falls through to a lower consuming layer");
         check(top.right_click_calls == 2 && bottom.right_click_calls == 1,
               "right click reaches the lower layer when the top declines");
+
+        bottom.capture = false;
+        top.capture = true;
+        top.vis = true;
+        check(stack.pointer_claimed_above(bottom),
+              "an upper layer owning the pointer claims it from lower layers");
+        check(!stack.pointer_claimed_above(top),
+              "the top layer is not blocked by layers above it");
+        top.vis = false;
+        check(!stack.pointer_claimed_above(bottom),
+              "a hidden upper layer does not claim the pointer");
+        top.vis = true;
+        top.capture = false;
+        check(!stack.pointer_claimed_above(bottom),
+              "an upper layer outside the pointer does not claim it");
+    }
+
+    {
+        modal_stack stack;
+        fake_layer lower;
+        fake_layer raised;
+        fake_layer ceiling;
+        lower.vis = false;
+        lower.capture = false;
+        raised.vis = true;
+        raised.capture = true;
+        ceiling.vis = false;
+        ceiling.capture = false;
+        stack.add(lower);
+        stack.add(raised);
+        stack.add(ceiling);
+
+        stack.raise_before(lower, ceiling);
+        check(stack.layers().size() == 3
+                  && stack.layers()[0] == &raised
+                  && stack.layers()[1] == &lower
+                  && stack.layers()[2] == &ceiling,
+              "raising moves a window just below the popup ceiling");
+        check(stack.top_pointer_layer() == &raised,
+              "top pointer layer picks the highest visible capturing window");
+
+        stack.capture_pointer(lower);
+        check(stack.pointer_capture() == &lower,
+              "pointer capture records the dragging layer");
+        check(!stack.pointer_claimed_above(lower),
+              "the captured layer keeps receiving input over upper layers");
+        check(stack.pointer_claimed_above(raised),
+              "other layers defer while a pointer capture is active");
+        check(stack.pointer_blocked(),
+              "an active pointer capture blocks scene input");
+        stack.release_pointer();
+        check(stack.pointer_capture() == nullptr,
+              "releasing clears the pointer capture");
     }
 }
 

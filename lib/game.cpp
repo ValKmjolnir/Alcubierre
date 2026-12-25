@@ -649,6 +649,8 @@ void game::setup_ui() {
     // Bottom-to-top: ESC closes the map first, then the popups, then settings.
     modals_.add(menu_);
     modals_.add(station_panel_);
+    modals_.add(weapon_rack_);
+    modals_.add(target_list_);
     modals_.add(hangar_);
     modals_.add(market_);
     modals_.add(mission_ui_);
@@ -658,8 +660,6 @@ void game::setup_ui() {
     modals_.add(ship_hold_);
     modals_.add(station_storage_window_);
     modals_.add(debug_window_);
-    modals_.add(target_list_);
-    modals_.add(weapon_rack_);
     modals_.add(ship_menu_);
     modals_.add(station_menu_);
     modals_.add(anchor_menu_);
@@ -757,6 +757,13 @@ void game::apply_skill_bonuses() {
 float game::drone_control_range() const {
     constexpr float kBaseControlRange = 2000.0f;
     return kBaseControlRange * skill_bonuses_.drone_control_range_mult;
+}
+
+bool game::is_floating_window(const modal_layer* layer) const {
+    return layer == &target_list_ || layer == &hangar_ || layer == &market_
+        || layer == &mission_ui_ || layer == &scanner_ || layer == &skills_ui_
+        || layer == &drones_ui_ || layer == &ship_hold_
+        || layer == &station_storage_window_;
 }
 
 player_ship_state* game::current_ship_state() {
@@ -1271,6 +1278,11 @@ void game::handle_input() {
         return_to_title();
     }
 
+    if (!IsMouseButtonDown(MOUSE_LEFT_BUTTON)
+        && !IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
+        modals_.release_pointer();
+    }
+
     if (player_dead_ || death_dialog_.visible()) {
         const death_dialog_action action = death_dialog_.update();
         if (action == death_dialog_action::respawn) {
@@ -1354,6 +1366,16 @@ void game::handle_input() {
     } else {
         const mouse_routing routing = route_mouse();
         refresh_signal_anchors();
+        if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)
+            && !modals_.pointer_capture()
+            && !photo_mode_ && !menu_.get_show_menu()
+            && !docking_active() && active_scene_) {
+            modal_layer* top = modals_.top_pointer_layer();
+            if (top && is_floating_window(top)) {
+                modals_.raise_before(*top, debug_window_);
+                modals_.capture_pointer(*top);
+            }
+        }
         switch (side_bar_.update(routing.hud_buttons)) {
         case side_bar_action::map:
             toggle_star_map();
@@ -1575,6 +1597,7 @@ void game::handle_input() {
         }
 
         if (station_panel_.visible() && !docking_active()
+            && !modals_.pointer_claimed_above(station_panel_)
             && !hangar_.visible() && !market_.visible()
             && !mission_ui_.visible() && !skills_ui_.visible()
             && !station_storage_window_.visible()) {
@@ -1603,6 +1626,7 @@ void game::handle_input() {
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(hangar_)
             && hangar_.visible() && !docking_active()) {
             const hangar_window_result hangar_action =
                 hangar_.update(fleet_, station_storage_, dock_origin_scene_,
@@ -1616,6 +1640,7 @@ void game::handle_input() {
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(market_)
             && market_.visible() && !docking_active()) {
             const market_window_result market_action = market_.update(
                 station_storage_, manufacturing_, dock_origin_scene_, aurels_,
@@ -1652,6 +1677,7 @@ void game::handle_input() {
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(mission_ui_)
             && mission_ui_.visible() && !docking_active()) {
             const mission_window_result mission_action = mission_ui_.update(
                 missions_, station_storage_, station_panel_.bounds());
@@ -1663,6 +1689,7 @@ void game::handle_input() {
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(skills_ui_)
             && skills_ui_.visible() && !docking_active()) {
             const skills_window_result skills_action =
                 skills_ui_.update(skills_, station_panel_.bounds());
@@ -1671,6 +1698,7 @@ void game::handle_input() {
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(scanner_)
             && scanner_.visible() && !docking_active() && !warp_.active()
             && active_scene_) {
             const char* system = active_scene_->system_name();
@@ -1683,6 +1711,7 @@ void game::handle_input() {
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(drones_ui_)
             && drones_ui_.visible() && !docking_active() && !warp_.active()
             && active_scene_) {
             const drone_window_result drone_action =
@@ -1697,7 +1726,9 @@ void game::handle_input() {
         }
         const bool can_transfer = !photo_mode_ && !menu_.get_show_menu()
             && station_docked() && !docking_active();
-        if (!photo_mode_ && !menu_.get_show_menu() && ship_hold_.visible()
+        if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(ship_hold_)
+            && ship_hold_.visible()
             && !in_pod_ && !fleet_.empty()) {
             const cargo_window_result hold_action =
                 ship_hold_.update(fleet_.active().cargo, can_transfer);
@@ -1709,6 +1740,7 @@ void game::handle_input() {
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(station_storage_window_)
             && station_storage_window_.visible()) {
             const cargo_window_result storage_action =
                 station_storage_window_.update(
@@ -1984,6 +2016,7 @@ void game::present(float dt) {
     const bool docked = station_docked();
 
     if (target_list_.get_visible() && !warp_.active() && !menu_.get_show_menu()
+        && !modals_.pointer_claimed_above(target_list_)
         && !ship_menu_.visible() && !station_menu_.visible() && !photo_mode_
         && !docked) {
         if (targetable* picked = target_list_.update(
@@ -2000,6 +2033,7 @@ void game::present(float dt) {
 
     if (player_ship_ && !in_pod_ && !warp_.active()
         && !menu_.get_show_menu()
+        && !modals_.pointer_claimed_above(weapon_rack_)
         && !anchor_menu_.visible() && !ship_menu_.visible()
         && !station_menu_.visible() && !photo_mode_
         && !docked) {
@@ -2891,14 +2925,6 @@ void game::render() {
         if (docked) {
             station_panel_.draw(active_scene_->region_name(),
                                 active_scene_->system_name(), aurels_);
-            if (!menu_.get_show_menu()) {
-                hangar_.draw(fleet_, station_storage_, dock_origin_scene_,
-                             station_panel_.bounds());
-                market_.draw(station_storage_, manufacturing_, dock_origin_scene_, aurels_,
-                             station_panel_.bounds());
-                mission_ui_.draw(missions_, station_storage_);
-                skills_ui_.draw(skills_);
-            }
         } else {
             broadcast_.draw(window_.width(), window_.height(),
                             combat_feed::singleton());
@@ -2936,18 +2962,6 @@ void game::render() {
                 target_status_.draw();
             }
 
-            if (target_list_.get_visible() && !menu_.get_show_menu()) {
-                target_list_.draw(target_);
-            }
-
-            if (scanner_.visible() && !menu_.get_show_menu()) {
-                scanner_.draw(scan_, active_scene_->system_name());
-            }
-
-            if (drones_ui_.visible() && !menu_.get_show_menu()) {
-                drones_ui_.draw(make_drone_context());
-            }
-
             if (dock_phase_ == dock_phase::requesting) {
                 const float alpha = Clamp(dock_timer_ / 0.12f, 0.0f, 1.0f)
                     * Clamp((kDockRequestSeconds - dock_timer_) / 0.10f, 0.0f, 1.0f);
@@ -2980,12 +2994,49 @@ void game::render() {
     }
 
     if (!menu_.get_show_menu()) {
-        if (ship_hold_.visible() && !in_pod_ && !fleet_.empty()) {
-            ship_hold_.draw(fleet_.active().cargo);
-        }
-        if (station_storage_window_.visible()) {
-            station_storage_window_.draw(
-                station_storage_.cargo(dock_origin_scene_));
+        for (const modal_layer* layer : modals_.layers()) {
+            if (layer == &target_list_) {
+                if (!docked && !warp_active && target_list_.get_visible()) {
+                    target_list_.draw(target_);
+                }
+            } else if (layer == &hangar_) {
+                if (docked && !warp_active && hangar_.visible()) {
+                    hangar_.draw(fleet_, station_storage_, dock_origin_scene_,
+                                 station_panel_.bounds());
+                }
+            } else if (layer == &market_) {
+                if (docked && !warp_active && market_.visible()) {
+                    market_.draw(station_storage_, manufacturing_,
+                                 dock_origin_scene_, aurels_,
+                                 station_panel_.bounds());
+                }
+            } else if (layer == &mission_ui_) {
+                if (docked && !warp_active && mission_ui_.visible()) {
+                    mission_ui_.draw(missions_, station_storage_);
+                }
+            } else if (layer == &scanner_) {
+                if (!docked && !warp_active && scanner_.visible()
+                    && active_scene_) {
+                    scanner_.draw(scan_, active_scene_->system_name());
+                }
+            } else if (layer == &skills_ui_) {
+                if (docked && !warp_active && skills_ui_.visible()) {
+                    skills_ui_.draw(skills_);
+                }
+            } else if (layer == &drones_ui_) {
+                if (!docked && !warp_active && drones_ui_.visible()) {
+                    drones_ui_.draw(make_drone_context());
+                }
+            } else if (layer == &ship_hold_) {
+                if (ship_hold_.visible() && !in_pod_ && !fleet_.empty()) {
+                    ship_hold_.draw(fleet_.active().cargo);
+                }
+            } else if (layer == &station_storage_window_) {
+                if (station_storage_window_.visible()) {
+                    station_storage_window_.draw(
+                        station_storage_.cargo(dock_origin_scene_));
+                }
+            }
         }
     }
 
@@ -2997,7 +3048,9 @@ void game::render() {
 
         auto timings = window_.pass_timings();
         timings["scene"] = scene_ms;
-        debug_window_.update(beta, camera_.forward(), timings);
+        if (!modals_.pointer_claimed_above(debug_window_)) {
+            debug_window_.update(beta, camera_.forward(), timings);
+        }
         debug_window_.draw();
     }
 

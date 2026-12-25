@@ -249,6 +249,7 @@ private:
     void perform_container_action(relic_container& target);
     void update_container_actions(float dt);
     float drone_control_range() const;
+    bool is_floating_window(const modal_layer* layer) const;
     player_ship_state* current_ship_state();
     drone_window_context make_drone_context();
     void launch_drones();
