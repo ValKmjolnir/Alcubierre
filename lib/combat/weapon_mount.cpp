@@ -83,8 +83,14 @@ weapon_mount::weapon_mount(const weapon_def& def, const hardpoint_def& slot)
 
     for (int i = 0; i < def_->barrel_count; i++) {
         const float x = (static_cast<float>(i) - (def_->barrel_count - 1) * 0.5f) * kBarrelSpacing;
-        barrel_offsets_.push_back(Vector3 {
-            x, kBarrelAxisY, -(kBarrelStartZ + def_->barrel_length * 0.5f) });
+        const Vector3 offset {
+            x, kBarrelAxisY, -(kBarrelStartZ + def_->barrel_length * 0.5f) };
+        barrel_offsets_.push_back(offset);
+
+        Matrix local = MatrixTranslate(0.0f, -def_->barrel_length * 0.5f, 0.0f);
+        local = MatrixMultiply(local, MatrixRotateX(-90.0f * DEG2RAD));
+        local = MatrixMultiply(local, MatrixTranslate(offset.x, offset.y, offset.z));
+        barrel_locals_.push_back(local);
     }
 
     if (def_->barrel_count > 0) {
@@ -552,10 +558,7 @@ void weapon_mount::draw(mesh_renderer& renderer, const camera_3d& cam, int windo
         barrel_surface.spec_strength = 0.9f;
         barrel_surface.shininess = 20.0f;
 
-        for (const auto& offset : barrel_offsets_) {
-            Matrix local = MatrixTranslate(0.0f, -def_->barrel_length * 0.5f, 0.0f);
-            local = MatrixMultiply(local, MatrixRotateX(-90.0f * DEG2RAD));
-            local = MatrixMultiply(local, MatrixTranslate(offset.x, offset.y, offset.z));
+        for (const Matrix& local : barrel_locals_) {
             renderer.draw_lit_mesh(barrel_mesh_, MatrixMultiply(local, gun), barrel_surface);
         }
     }

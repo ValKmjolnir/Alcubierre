@@ -4,8 +4,6 @@
 #include "utils/draw_texture.hpp"
 
 void frame_graph::load() {
-    result.load(target.get_width(), target.get_height());
-    SetTextureFilter(result.get().texture, TEXTURE_FILTER_BILINEAR);
     for (auto& pass: passes) {
         pass->load();
     }
@@ -20,8 +18,10 @@ void frame_graph::unload() {
 
 void frame_graph::resize(int w, int h) {
     target.set(w, h);
-    result.set(w, h);
-    SetTextureFilter(result.get().texture, TEXTURE_FILTER_BILINEAR);
+    if (result.ready()) {
+        result.set(w, h);
+        SetTextureFilter(result.get().texture, TEXTURE_FILTER_BILINEAR);
+    }
     for (auto& pass: passes) {
         pass->resize(w, h);
     }
@@ -60,6 +60,10 @@ texture_handle& frame_graph::execute(const RenderTexture2D& input,
         return *tmp;
     }
 
+    if (!result.ready()) {
+        result.load(width, height);
+        SetTextureFilter(result.get().texture, TEXTURE_FILTER_BILINEAR);
+    }
     BeginTextureMode(result.get());
     draw_texture_to_specific_screen(input, width, height);
     EndTextureMode();

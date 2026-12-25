@@ -96,6 +96,7 @@ private:
     Mesh barrel_mesh_ {};
     bool meshes_ready_ = false;
     std::vector<Vector3> barrel_offsets_;
+    std::vector<Matrix> barrel_locals_;
 
     std::vector<std::unique_ptr<laser_beam>> beams_;
     std::vector<std::unique_ptr<projectile>> shots_;

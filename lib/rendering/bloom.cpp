@@ -86,7 +86,6 @@ void bloom::load() {
 void bloom::streak_pass(const RenderTexture2D& src, RenderTexture2D& dst,
                         float step_px, float sigma_taps, float gain, float warm_mix) {
     BeginTextureMode(dst);
-    ClearBackground(BLACK);
     float texel_size[2] = { 1.0f / (float)width, 0.0f };
     SetShaderValue(bloom_streak_shader_, loc_texel_size_streak_, texel_size, SHADER_UNIFORM_VEC2);
     SetShaderValue(bloom_streak_shader_, loc_step_streak_, &step_px, SHADER_UNIFORM_FLOAT);
@@ -138,7 +137,6 @@ texture_handle& bloom::apply(const RenderTexture2D& texture, int width, int heig
 
     // Step 1: Extract bright areas (downsample to half resolution)
     BeginTextureMode(bright_texture_);
-    ClearBackground(BLACK);
     SetShaderValue(bloom_extract_shader_, loc_brightness_threshold_, &bloom_threshold_, SHADER_UNIFORM_FLOAT);
     BeginShaderMode(bloom_extract_shader_);
     draw_texture_to_specific_screen(
@@ -151,7 +149,6 @@ texture_handle& bloom::apply(const RenderTexture2D& texture, int width, int heig
 
     // Step 2: Horizontal blur
     BeginTextureMode(bloom_h_texture_);
-    ClearBackground(BLACK);
     float texel_size_h[2] = { 1.0f / (float)bright_texture_.texture.width, 0.0f };
     SetShaderValue(bloom_blur_h_shader_, loc_texel_size_h_, texel_size_h, SHADER_UNIFORM_VEC2);
     SetShaderValue(bloom_blur_h_shader_, loc_blur_radius_h_, &bloom_blur_radius_, SHADER_UNIFORM_FLOAT);
@@ -166,7 +163,6 @@ texture_handle& bloom::apply(const RenderTexture2D& texture, int width, int heig
 
     // Step 3: Vertical blur
     BeginTextureMode(bloom_v_texture_);
-    ClearBackground(BLACK);
     float texel_size_v[2] = { 0.0f, 1.0f / (float)bright_texture_.texture.height };
     SetShaderValue(bloom_blur_v_shader_, loc_texel_size_v_, texel_size_v, SHADER_UNIFORM_VEC2);
     SetShaderValue(bloom_blur_v_shader_, loc_blur_radius_v_, &bloom_blur_radius_, SHADER_UNIFORM_FLOAT);
