@@ -310,6 +310,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     }
 
     player_ship_ = active_scene_->player();
+    player_ship_fleet_index_ = fleet_.empty() ? -1 : fleet_.active_index();
     if (player_ship_) {
         player_ship_->set_ore_callback([this](const char* ore_id, int amount) {
             if (!in_pod_ && !fleet_.empty()) {
@@ -714,7 +715,11 @@ void game::sync_player_runtime() {
     if (!player_ship_ || in_pod_ || fleet_.empty()) {
         return;
     }
-    player_ship_state& state = fleet_.active();
+    if (player_ship_fleet_index_ < 0
+        || player_ship_fleet_index_ >= fleet_.size()) {
+        return;
+    }
+    player_ship_state& state = fleet_.at(player_ship_fleet_index_);
     player_ship_->write_runtime_state(state.runtime);
     state.has_runtime = true;
 }

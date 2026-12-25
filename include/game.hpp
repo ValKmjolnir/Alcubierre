@@ -141,6 +141,7 @@ private:
     int aurels_ = 1000;
     site_state_store site_states_;
     ship* player_ship_ = nullptr;
+    int player_ship_fleet_index_ = -1;
     std::vector<ship*> hostiles_;
     targetable* target_ = nullptr;
     targetable* menu_target_ = nullptr;
