@@ -19,6 +19,7 @@
 #include "ui/market_window.hpp"
 #include "ui/mission_window.hpp"
 #include "ui/scanner_window.hpp"
+#include "ui/skills_window.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/station_menu.hpp"
 #include "ui/station_panel.hpp"
@@ -43,6 +44,7 @@
 #include "economy/economy.hpp"
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
+#include "skills/skill.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/station_storage.hpp"
 #include "scenes/site_state.hpp"
@@ -105,6 +107,7 @@ private:
     market_window market_;
     mission_window mission_ui_;
     scanner_window scanner_;
+    skills_window skills_ui_;
     cargo_window ship_hold_;
     cargo_window station_storage_window_;
     dock_status dock_status_;
@@ -144,6 +147,8 @@ private:
     manufacturing_state manufacturing_;
     mission_state missions_;
     scan_state scan_;
+    skill_state skills_;
+    skill_bonuses skill_bonuses_;
     int aurels_ = 1000;
     site_state_store site_states_;
     ship* player_ship_ = nullptr;
@@ -217,6 +222,7 @@ private:
     void handle_input();
     void toggle_star_map();
     void refresh_signal_anchors();
+    void apply_skill_bonuses();
     void toggle_photo_mode();
     void update(float dt);
     void simulate(float dt);

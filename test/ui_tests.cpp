@@ -5,9 +5,12 @@
 #include "test_check.hpp"
 
 #include "ship/player_fleet.hpp"
+#include "skills/skill.hpp"
 #include "ui/cargo_window.hpp"
 #include "ui/modal_stack.hpp"
 #include "ui/side_bar.hpp"
+#include "ui/skills_window.hpp"
+#include "ui/station_panel.hpp"
 #include "ui/text_wrap.hpp"
 #include "ui/ui_metrics.hpp"
 
@@ -235,9 +238,32 @@ void test_cargo_window() {
     check(!hold.visible(), "closing the cargo window hides it");
 }
 
+void test_skills_window_ui() {
+    check(station_panel::action_for(4) == station_panel_action::skill,
+          "station panel exposes the skills button after missions");
+    check(station_panel::action_for(5) == station_panel_action::undock,
+          "undock stays the last station panel action");
+    check(station_panel::action_for(6) == station_panel_action::none,
+          "station panel ignores out-of-range buttons");
+
+    skill_state skills;
+    skill_state_init(skills);
+    skills_window window;
+    check(!window.visible(), "skills window starts hidden");
+    const Rectangle avoid { 320.0f, 20.0f, 300.0f, 160.0f };
+    window.open(avoid);
+    check(window.visible(), "opening the skills window makes it visible");
+    const skills_window_result idle = window.update(skills, avoid);
+    check(idle.action == skills_window_action::none,
+          "skills window idles without clicks");
+    window.close();
+    check(!window.visible(), "closing the skills window hides it");
+}
+
 void run_ui_tests() {
     test_modal_stack();
     test_text_wrap();
     test_ui_metrics();
     test_cargo_window();
+    test_skills_window_ui();
 }

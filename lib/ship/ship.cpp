@@ -213,6 +213,7 @@ void ship::update_navigation(float dt) {
         nav_ = {};
     }
 
+    const float max_speed = class_->max_speed * bonuses_.max_speed_mult;
     Vector3 desired {};
     bool moving = false;
 
@@ -233,7 +234,7 @@ void ship::update_navigation(float dt) {
             distance / (class_->length * kSlowRangeScale), 0.05f, 1.0f);
         desired = Vector3Scale(
             Vector3Scale(to_point, 1.0f / distance),
-            class_->max_speed * slow);
+            max_speed * slow);
         moving = true;
         break;
     }
@@ -259,7 +260,7 @@ void ship::update_navigation(float dt) {
             0.05f, 1.0f);
         desired = Vector3Scale(
             Vector3Scale(to_target, 1.0f / distance),
-            class_->max_speed * slow);
+            max_speed * slow);
         moving = true;
         break;
     }
@@ -290,7 +291,7 @@ void ship::update_navigation(float dt) {
                 tangent, Vector3Scale(outward, correction)));
         }
 
-        desired = Vector3Scale(direction, class_->max_speed);
+        desired = Vector3Scale(direction, max_speed);
         moving = true;
         break;
     }
@@ -318,7 +319,7 @@ void ship::update_navigation(float dt) {
 
         const float slow = Clamp(
             fabsf(error) / (nav_.range * 0.5f), 0.15f, 1.0f);
-        desired = Vector3Scale(direction, class_->max_speed * slow);
+        desired = Vector3Scale(direction, max_speed * slow);
         moving = true;
         break;
     }
@@ -393,8 +394,9 @@ void ship::update(float dt) {
 
     update_navigation(dt);
 
-    capacitor_ = fminf(capacitor_ + class_->capacitor_recharge * dt,
-                       class_->capacitor);
+    capacitor_ = fminf(
+        capacitor_ + class_->capacitor_recharge * bonuses_.capacitor_recharge_mult * dt,
+        capacitor_max());
 
     if (destroyed()) {
         clear_targets();
@@ -408,8 +410,9 @@ void ship::update(float dt) {
         if (target_entity_ && target_entity_->destroyed()) {
             clear_aim();
         }
+        const float lock_dt = dt / fmaxf(bonuses_.lock_time_mult, 0.1f);
         for (auto& lock : locks_) {
-            lock.timer.update(dt);
+            lock.timer.update(lock_dt);
         }
     }
 
@@ -890,7 +893,7 @@ void ship::restore_runtime_state(const ship_runtime_state& state) {
         state.health.armor, 0.0f, class_->durability.armor);
     health_.structure = Clamp(
         state.health.structure, 0.0f, class_->durability.structure);
-    capacitor_ = Clamp(state.capacitor, 0.0f, class_->capacitor);
+    capacitor_ = Clamp(state.capacitor, 0.0f, capacitor_max());
     if (state.weapons.size() == mounts_.size()) {
         for (size_t i = 0; i < mounts_.size(); i++) {
             if (mounts_[i]) {
@@ -905,6 +908,17 @@ void ship::restore_runtime_state(const ship_runtime_state& state) {
     } else {
         death_.started = false;
         death_.time = 0.0f;
+    }
+}
+
+void ship::set_skill_bonuses(const skill_bonuses& bonuses) {
+    const float old_max = capacitor_max();
+    bonuses_ = bonuses;
+    const float new_max = capacitor_max();
+    if (old_max > 1e-4f && new_max > 1e-4f) {
+        capacitor_ = Clamp(capacitor_ * (new_max / old_max), 0.0f, new_max);
+    } else {
+        capacitor_ = fminf(capacitor_, new_max);
     }
 }
 

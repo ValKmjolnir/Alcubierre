@@ -13,6 +13,7 @@
 #include "ship/shield_bubble.hpp"
 #include "ship/ship_class.hpp"
 #include "ship/ship_relation.hpp"
+#include "skills/skill.hpp"
 
 class mesh_renderer;
 class weapon_mount;
@@ -109,8 +110,19 @@ public:
     bool destroyed() const override { return health_.structure <= 0.0f; }
 
     float capacitor() const { return capacitor_; }
-    float capacitor_max() const { return class_->capacitor; }
+    float capacitor_max() const {
+        return class_->capacitor * bonuses_.capacitor_capacity_mult;
+    }
     bool consume_capacitor(float amount);
+
+    void set_skill_bonuses(const skill_bonuses& bonuses);
+    float mining_yield_multiplier() const {
+        return bonuses_.mining_yield_mult;
+    }
+    float weapon_damage_multiplier() const {
+        return bonuses_.weapon_damage_mult;
+    }
+    float repair_multiplier() const { return bonuses_.repair_mult; }
 
     virtual ship_runtime_state runtime_state() const;
     virtual void write_runtime_state(ship_runtime_state& state) const;
@@ -179,6 +191,7 @@ private:
     std::function<void(const char*, int)> ore_callback_;
     float preview_scale_ = 1.0f;
     float capacitor_ = 0.0f;
+    skill_bonuses bonuses_;
     ship_relation relation_ = ship_relation::hostile;
     unsigned int debris_seed_ = 1;
     death_anim death_;

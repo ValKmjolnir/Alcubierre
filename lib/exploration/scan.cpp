@@ -116,7 +116,8 @@ bool scan_start_cycle(scan_state& state, int index, const char* current_system) 
     return true;
 }
 
-void scan_update(scan_state& state, float dt, const char* current_system) {
+void scan_update(scan_state& state, float dt, const char* current_system,
+                 float speed_multiplier) {
     if (state.active_signal < 0) {
         return;
     }
@@ -138,7 +139,8 @@ void scan_update(scan_state& state, float dt, const char* current_system) {
         return;
     }
 
-    state.cycle_elapsed += dt;
+    const float speed = speed_multiplier > 0.0f ? speed_multiplier : 0.0f;
+    state.cycle_elapsed += dt * speed;
     if (state.cycle_elapsed < def->cycle_seconds) {
         return;
     }

@@ -266,6 +266,8 @@ game::game()
     }
     mission_state_init(missions_);
     scan_state_init(scan_);
+    skill_state_init(skills_);
+    skill_bonuses_ = skill_bonuses_for(skills_);
 
     setup_scene();
     setup_ui();
@@ -351,12 +353,14 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     station_storage_window_.close();
     market_.close();
     mission_ui_.close();
+    skills_ui_.close();
     scanner_.close();
     active_scene_->set_ship_destroyed_callback([this](ship& unit) {
         if (unit.relation() == ship_relation::hostile && active_scene_) {
             mission_on_hostile_destroyed(missions_, active_scene_->id());
         }
     });
+    apply_skill_bonuses();
 
     const bool station_interior =
         active_scene_->id() == scene_id::station_interior;
@@ -605,6 +609,7 @@ void game::return_to_title() {
     hangar_.close();
     market_.close();
     mission_ui_.close();
+    skills_ui_.close();
     scanner_.close();
     ship_hold_.close();
     station_storage_window_.close();
@@ -643,6 +648,7 @@ void game::setup_ui() {
     modals_.add(market_);
     modals_.add(mission_ui_);
     modals_.add(scanner_);
+    modals_.add(skills_ui_);
     modals_.add(ship_hold_);
     modals_.add(station_storage_window_);
     modals_.add(debug_window_);
@@ -735,6 +741,13 @@ void game::refresh_signal_anchors() {
     }
 }
 
+void game::apply_skill_bonuses() {
+    skill_bonuses_ = skill_bonuses_for(skills_);
+    if (player_ship_) {
+        player_ship_->set_skill_bonuses(skill_bonuses_);
+    }
+}
+
 void game::toggle_star_map() {
     if (map_.visible()) {
         map_.close();
@@ -758,6 +771,7 @@ void game::toggle_star_map() {
     station_storage_window_.close();
     market_.close();
     mission_ui_.close();
+    skills_ui_.close();
     scanner_.close();
     pick_armed_ = false;
     side_bar_.cancel_input();
@@ -834,6 +848,7 @@ void game::handle_player_ship_destroyed() {
         Vector3Add(position, Vector3{ 0.0f, offset, 0.0f });
     ship& pod = active_scene_->spawn_player_pod(pod_position, yaw);
     player_ship_ = &pod;
+    apply_skill_bonuses();
     in_pod_ = true;
     player_dead_ = false;
     death_elapsed_ = 0.0f;
@@ -854,6 +869,7 @@ void game::handle_player_ship_destroyed() {
     hangar_.close();
     market_.close();
     mission_ui_.close();
+    skills_ui_.close();
     scanner_.close();
     ship_hold_.close();
     station_storage_window_.close();
@@ -1347,7 +1363,7 @@ void game::handle_input() {
 
         if (station_panel_.visible() && !docking_active()
             && !hangar_.visible() && !market_.visible()
-            && !mission_ui_.visible()
+            && !mission_ui_.visible() && !skills_ui_.visible()
             && !station_storage_window_.visible()) {
             const station_panel_action panel_action = station_panel_.update();
             if (panel_action == station_panel_action::storage) {
@@ -1367,6 +1383,8 @@ void game::handle_input() {
                 market_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::mission) {
                 mission_ui_.open(station_panel_.bounds());
+            } else if (panel_action == station_panel_action::skill) {
+                skills_ui_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::undock) {
                 start_undocking();
             }
@@ -1429,6 +1447,14 @@ void game::handle_input() {
             } else if (mission_action.action == mission_window_action::claim) {
                 mission_claim(missions_, mission_action.index, station_storage_,
                               aurels_, dock_origin_scene_);
+            }
+        }
+        if (!photo_mode_ && !menu_.get_show_menu()
+            && skills_ui_.visible() && !docking_active()) {
+            const skills_window_result skills_action =
+                skills_ui_.update(skills_, station_panel_.bounds());
+            if (skills_action.action == skills_window_action::train) {
+                skill_start_training(skills_, skills_action.index);
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
@@ -1585,9 +1611,12 @@ void game::update(float dt) {
 
 void game::simulate(float dt) {
     manufacturing_update(manufacturing_, dt);
+    if (skill_update(skills_, dt)) {
+        apply_skill_bonuses();
+    }
     const bool can_scan = !player_dead_ && !in_pod_ && !station_docked()
         && active_scene_ != nullptr;
-    scan_update(scan_, dt,
+    scan_update(scan_, dt * skill_bonuses_.scan_speed_mult,
                 can_scan ? active_scene_->system_name() : nullptr);
     if (player_dead_) {
         death_elapsed_ += dt;
@@ -1613,6 +1642,7 @@ void game::simulate(float dt) {
             hangar_.close();
             market_.close();
             mission_ui_.close();
+            skills_ui_.close();
             scanner_.close();
             ship_hold_.close();
             station_storage_window_.close();
@@ -1662,6 +1692,7 @@ void game::simulate(float dt) {
             station_storage_window_.close();
             market_.close();
             mission_ui_.close();
+            skills_ui_.close();
             scanner_.close();
             break;
         case warp_driver::event::jump:
@@ -1966,6 +1997,7 @@ void game::start_docking_request() {
     station_storage_window_.close();
     market_.close();
     mission_ui_.close();
+    skills_ui_.close();
     scanner_.close();
     undocking_ = false;
     dock_phase_ = dock_phase::requesting;
@@ -1990,6 +2022,7 @@ void game::start_undocking() {
     hangar_.close();
     market_.close();
     mission_ui_.close();
+    skills_ui_.close();
     scanner_.close();
     ship_hold_.close();
     station_storage_window_.close();
@@ -2630,6 +2663,7 @@ void game::render() {
                 market_.draw(station_storage_, manufacturing_, dock_origin_scene_, aurels_,
                              station_panel_.bounds());
                 mission_ui_.draw(missions_, station_storage_);
+                skills_ui_.draw(skills_);
             }
         } else {
             broadcast_.draw(window_.width(), window_.height(),

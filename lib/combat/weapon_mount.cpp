@@ -187,7 +187,10 @@ void weapon_mount::toggle_overload() {
 }
 
 float weapon_mount::effective_damage() const {
-    return def_->damage * (overloaded_ ? kOverloadDamageScale : 1.0f);
+    const float skill_mult =
+        owner_ ? owner_->weapon_damage_multiplier() : 1.0f;
+    return def_->damage * (overloaded_ ? kOverloadDamageScale : 1.0f)
+        * skill_mult;
 }
 
 float weapon_mount::effective_cooldown() const {
@@ -195,7 +198,9 @@ float weapon_mount::effective_cooldown() const {
 }
 
 float weapon_mount::effective_repair() const {
-    return def_->repair_amount * (overloaded_ ? kOverloadDamageScale : 1.0f);
+    const float skill_mult = owner_ ? owner_->repair_multiplier() : 1.0f;
+    return def_->repair_amount * (overloaded_ ? kOverloadDamageScale : 1.0f)
+        * skill_mult;
 }
 
 void weapon_mount::report_hit(const combat_damage_roll& roll) const {
@@ -385,8 +390,13 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                     beam->trigger_flash();
                 }
                 if (mining && target_asteroid_ptr && owner_) {
+                    int yield_amount = int(float(def_->mining_yield)
+                        * owner_->mining_yield_multiplier() + 0.5f);
+                    if (def_->mining_yield > 0 && yield_amount < 1) {
+                        yield_amount = 1;
+                    }
                     const int extracted =
-                        target_asteroid_ptr->extract_ore(def_->mining_yield);
+                        target_asteroid_ptr->extract_ore(yield_amount);
                     if (extracted > 0) {
                         owner_->deliver_ore(
                             ore_for(target_asteroid_ptr->ore)->id, extracted);

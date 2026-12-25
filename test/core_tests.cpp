@@ -12,6 +12,7 @@
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
 #include "scenes/grid_def.hpp"
+#include "skills/skill.hpp"
 #include "scenes/scene_rebase.hpp"
 #include "scenes/scene_id.hpp"
 #include "ship/player_fleet.hpp"
@@ -893,6 +894,113 @@ void test_exploration() {
           "artifact items are listed in the economy catalog");
 }
 
+void test_skills() {
+    const skill_def* defs = skill_definitions();
+    const int count = skill_definition_count();
+    check(count == skill_count && count > 0,
+          "skill catalog exposes every skill entry");
+
+    bool fields_valid = true;
+    for (int i = 0; i < count; i++) {
+        fields_valid = fields_valid
+            && defs[i].id && defs[i].id[0] != '\0'
+            && defs[i].name && defs[i].name[0] != '\0'
+            && defs[i].description && defs[i].description[0] != '\0'
+            && defs[i].bonus_per_level != 0.0f
+            && defs[i].base_seconds > 0.0f;
+    }
+    check(fields_valid, "skill definitions carry ids, names and timings");
+    check(skill_index_for_id("mining") == skill_mining
+              && skill_index_for_id("gunnery") == skill_gunnery
+              && skill_index_for_id("astrometrics") == skill_astrometrics
+              && skill_index_for_id("missing") == -1,
+          "skills are looked up by id");
+
+    skill_state state;
+    skill_state_init(state);
+    check(int(state.skills.size()) == count,
+          "skill state starts with one entry per skill");
+    check(skill_active(state) == -1
+              && skill_level(state, skill_mining) == 0,
+          "skills start at level zero and inactive");
+
+    const skill_bonuses initial = skill_bonuses_for(state);
+    check_near(initial.mining_yield_mult, 1.0f, 1e-5f,
+               "untrained skills leave mining yield at baseline");
+    check_near(initial.weapon_damage_mult, 1.0f, 1e-5f,
+               "untrained skills leave weapon damage at baseline");
+
+    check(skill_start_training(state, skill_mining),
+          "untrained skill can start training");
+    check(skill_active(state) == skill_mining,
+          "active training slot tracks the selected skill");
+    skill_update(state, 15.0f);
+    check(skill_level(state, skill_mining) == 0,
+          "half the first level does not grant a level");
+    check_near(skill_progress_fraction(state, skill_mining), 0.5f, 0.01f,
+               "skill progress reports the elapsed fraction");
+    check(skill_update(state, 15.0f),
+          "reaching the level duration reports a level up");
+    check(skill_level(state, skill_mining) == 1,
+          "training advances the skill level");
+    check_near(skill_progress_fraction(state, skill_mining), 0.0f, 1e-5f,
+               "a fresh level starts from zero progress");
+
+    check(skill_start_training(state, skill_gunnery),
+          "another skill can take over the training slot");
+    check(skill_active(state) == skill_gunnery,
+          "switching training updates the active slot");
+    skill_update(state, 30.0f);
+    check(skill_level(state, skill_gunnery) == 1,
+          "second level one timing completes the first level");
+
+    check(skill_start_training(state, skill_mining),
+          "can switch back to a partially trained skill");
+    check(skill_level(state, skill_mining) == 1,
+          "switching preserves the previous level");
+    skill_update(state, 60.0f + 90.0f + 120.0f + 150.0f + 1.0f);
+    check(skill_level(state, skill_mining) == kSkillMaxLevel,
+          "training reaches the maximum level");
+    check(skill_active(state) == -1,
+          "training stops when the skill reaches max level");
+    check(!skill_start_training(state, skill_mining),
+          "maxed skills cannot start training again");
+    check(!skill_start_training(state, -1)
+              && !skill_start_training(state, count),
+          "invalid skill indices are rejected");
+
+    for (int i = 0; i < count; i++) {
+        state.skills[static_cast<size_t>(i)].level = kSkillMaxLevel;
+    }
+    const skill_bonuses maxed = skill_bonuses_for(state);
+    check_near(maxed.mining_yield_mult, 1.25f, 1e-4f,
+               "mining skill adds 5% yield per level");
+    check_near(maxed.weapon_damage_mult, 1.20f, 1e-4f,
+               "gunnery skill adds 4% weapon damage per level");
+    check_near(maxed.capacitor_capacity_mult, 1.25f, 1e-4f,
+               "capacitor management adds 5% capacity per level");
+    check_near(maxed.capacitor_recharge_mult, 1.25f, 1e-4f,
+               "capacitor systems operation adds 5% recharge per level");
+    check_near(maxed.max_speed_mult, 1.25f, 1e-4f,
+               "navigation adds 5% max speed per level");
+    check_near(maxed.lock_time_mult, 0.75f, 1e-4f,
+               "targeting cuts lock acquisition time by 5% per level");
+    check_near(maxed.scan_speed_mult, 1.50f, 1e-4f,
+               "astrometrics adds 10% scan speed per level");
+    check_near(maxed.repair_mult, 1.25f, 1e-4f,
+               "repair systems adds 5% repair amount per level");
+
+    scan_state scan;
+    scan_state_init(scan);
+    const signal_def& first = signal_definitions()[0];
+    check(scan_start_cycle(scan, 0, first.system),
+          "scan cycle starts for the astrometrics speed check");
+    scan_update(scan, first.cycle_seconds * 0.5f, first.system, 2.0f);
+    check_near(scan_signal_progress(scan, 0),
+               1.0f / float(first.cycles_required), 1e-4f,
+               "scan speed multiplier shortens a scan cycle");
+}
+
 void run_core_tests() {
     test_game_config();
     test_scene_rebase();
@@ -905,4 +1013,5 @@ void run_core_tests() {
     test_economy();
     test_missions();
     test_exploration();
+    test_skills();
 }

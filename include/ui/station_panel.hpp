@@ -12,6 +12,7 @@ enum class station_panel_action {
     hangar,
     market,
     mission,
+    skill,
     undock
 };
 
@@ -25,6 +26,7 @@ public:
     bool captures_pointer() const override;
 
     Rectangle bounds() const { return panel_bounds(); }
+    static station_panel_action action_for(int index);
     station_panel_action update();
     void draw(const char* region, const char* system, int aurels) const;
 

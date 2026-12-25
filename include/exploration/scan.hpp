@@ -51,7 +51,8 @@ float scan_cycle_progress(const scan_state& state);
 bool scan_can_start_cycle(const scan_state& state, int index,
                           const char* current_system);
 bool scan_start_cycle(scan_state& state, int index, const char* current_system);
-void scan_update(scan_state& state, float dt, const char* current_system);
+void scan_update(scan_state& state, float dt, const char* current_system,
+                 float speed_multiplier = 1.0f);
 void scan_cancel_cycle(scan_state& state);
 bool scan_can_warp(const scan_state& state, int index);
 void scan_complete_signal(scan_state& state, int index);

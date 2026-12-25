@@ -12,6 +12,7 @@
 #include "rendering/mesh_renderer.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
+#include "skills/skill.hpp"
 #include "utils/shader_manager.hpp"
 
 namespace {
@@ -232,6 +233,85 @@ void test_damage_roll() {
     check(saw_wrecking, "damage rolls occasionally produce wrecking blows");
 }
 
+void test_skill_bonuses_on_ship(const ship_class_def& cls,
+                                null_renderer& renderer) {
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        const float base_max = unit.capacitor_max();
+        skill_bonuses bonuses;
+        bonuses.capacitor_capacity_mult = 1.25f;
+        bonuses.capacitor_recharge_mult = 2.0f;
+        unit.set_skill_bonuses(bonuses);
+        check_near(unit.capacitor_max(), base_max * 1.25f, 0.01f,
+                   "capacitor management scales capacitor capacity");
+        check_near(unit.capacitor(), base_max * 1.25f, 0.01f,
+                   "capacity bonus keeps a full capacitor full");
+        unit.consume_capacitor(unit.capacitor_max() * 0.5f);
+        for (int i = 0; i < 60; i++) {
+            unit.update(kStep);
+        }
+        check(unit.capacitor() > base_max * 1.25f * 0.5f,
+              "capacitor systems operation speeds capacitor recharge");
+    }
+
+    {
+        ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        skill_bonuses bonuses;
+        bonuses.max_speed_mult = 1.25f;
+        unit.set_skill_bonuses(bonuses);
+        unit.order_fly_to({ 100000.0f, 0.0f, 0.0f });
+        run_steps(unit, 600);
+        check_near(Vector3Length(unit.velocity()), cls.max_speed * 1.25f,
+                   0.5f, "navigation skill scales sub-warp max speed");
+    }
+
+    {
+        ship base(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship base_target(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+        base.aim_at(base_target);
+        run_steps(base, 90);
+        check(!base.is_locked(&base_target),
+              "base lock is still acquiring after 1.5 s");
+
+        ship skilled(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship skilled_target(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+        skill_bonuses bonuses;
+        bonuses.lock_time_mult = 0.5f;
+        skilled.set_skill_bonuses(bonuses);
+        skilled.aim_at(skilled_target);
+        run_steps(skilled, 90);
+        check(skilled.is_locked(&skilled_target),
+              "targeting skill halves target lock acquisition time");
+    }
+
+    {
+        const weapon_def* laser = find_weapon("pulse_laser_s");
+        check(laser != nullptr, "pulse laser exists for gunnery test");
+        if (laser) {
+            auto run_damage = [&](float damage_mult) {
+                SetRandomSeed(4242);
+                ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+                skill_bonuses bonuses;
+                bonuses.weapon_damage_mult = damage_mult;
+                owner.set_skill_bonuses(bonuses);
+                ship victim(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+                owner.install_weapon(0, *laser);
+                owner.aim_at(victim);
+                for (int i = 0; i < 360; i++) {
+                    owner.update(kStep);
+                    victim.update(kStep);
+                }
+                return cls.durability.shield - victim.health().shield;
+            };
+            const float base_damage = run_damage(1.0f);
+            const float boosted_damage = run_damage(2.0f);
+            check(base_damage > 0.0f
+                      && boosted_damage > base_damage * 1.5f,
+                  "gunnery skill scales weapon damage");
+        }
+    }
+}
+
 }
 
 int main() {
@@ -250,6 +330,7 @@ int main() {
         test_capacitor(*cls, renderer);
         test_weapon_cycle(*cls, renderer);
         test_player_loadout(*cls, renderer);
+        test_skill_bonuses_on_ship(*cls, renderer);
     }
     run_scene_tests();
     run_warp_tests();
