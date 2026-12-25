@@ -1338,7 +1338,9 @@ void game::update(float dt) {
     window_.set_bloom_enabled(config.get_enable_bloom());
     window_.set_fxaa_enabled(config.get_enable_fxaa());
     window_.set_ssaa_factor(config.get_ssaa_scale() / 100.0f);
-    advance_docking(dt);
+    if (!menu_.get_show_menu() && !map_.visible()) {
+        advance_docking(dt);
+    }
 
     if (!started_) {
         if (player_ship_) {
