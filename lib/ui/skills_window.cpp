@@ -247,11 +247,17 @@ skills_window_result skills_window::update(const skill_state& skills,
         return result;
     }
     const int active = skill_active(skills);
-    if (skill_level(skills, selected_) < kSkillMaxLevel
-        && selected_ != active) {
-        result.action = skills_window_action::train;
-        result.index = selected_;
+    if (!skill_can_train(skills, selected_) || selected_ == active) {
+        return result;
     }
+    if (skill_is_queued(skills, selected_)) {
+        result.action = skills_window_action::dequeue;
+    } else if (active < 0) {
+        result.action = skills_window_action::train;
+    } else {
+        result.action = skills_window_action::queue;
+    }
+    result.index = selected_;
     return result;
 }
 
@@ -281,11 +287,19 @@ void skills_window::draw(const skill_state& skills) const {
 
     const int row_count = skill_definition_count();
     const int active = skill_active(skills);
-    char header_status[64];
+    char header_status[96];
     Color status_color = kMuted;
     if (active >= 0 && active < row_count) {
-        snprintf(header_status, sizeof(header_status), "TRAINING  %d%%",
-                 int(skill_progress_fraction(skills, active) * 100.0f));
+        const int queued = skill_queue_size(skills);
+        if (queued > 0) {
+            snprintf(header_status, sizeof(header_status),
+                     "TRAINING  %d%%  |  QUEUE %d",
+                     int(skill_progress_fraction(skills, active) * 100.0f),
+                     queued);
+        } else {
+            snprintf(header_status, sizeof(header_status), "TRAINING  %d%%",
+                     int(skill_progress_fraction(skills, active) * 100.0f));
+        }
         status_color = kReady;
     } else {
         snprintf(header_status, sizeof(header_status), "NO SKILL TRAINING");
@@ -306,6 +320,8 @@ void skills_window::draw(const skill_state& skills) const {
         const int level = skill_level(skills, row);
         const bool is_active = row == active;
         const bool selected = row == selected_;
+        const int queue_pos = skill_queue_position(skills, row);
+        const bool locked = !skill_prerequisites_met(skills, row);
         const bool hovered = row_at(l, mouse, row_count) == row;
         const int row_y = l.rows_top + visible * l.row_height;
         if (selected) {
@@ -319,23 +335,45 @@ void skills_window::draw(const skill_state& skills) const {
 
         const int text_x = x + l.padding + 2;
         DrawText(def.name, text_x, row_y + 6, row_title_font,
-                 selected ? WHITE : kTextBright);
+                 locked ? kMuted : (selected ? WHITE : kTextBright));
         char level_text[32];
         snprintf(level_text, sizeof(level_text), "LV %d / %d",
                  level, kSkillMaxLevel);
         draw_right(level_text, right_x, row_y + 7, small_font,
-                   is_active ? kReady : (level > 0 ? kText : kMuted));
-        DrawText(def.description, text_x, row_y + 24, small_font, kText);
+                   is_active ? kReady
+                             : (queue_pos > 0 ? kAccent
+                                              : (level > 0 ? kText : kMuted)));
+        DrawText(def.description, text_x, row_y + 24, small_font,
+                 locked ? kMuted : kText);
 
         const float fraction = skill_progress_fraction(skills, row);
-        char percent[16];
+        char percent[64];
+        Color percent_color = level >= kSkillMaxLevel ? kReady : kMuted;
         if (level >= kSkillMaxLevel) {
             snprintf(percent, sizeof(percent), "MAX");
+        } else if (locked) {
+            const skill_prerequisite* unmet = nullptr;
+            for (int p = 0; p < def.prereq_count; p++) {
+                if (skill_level(skills, def.prereqs[p].skill)
+                    < def.prereqs[p].level) {
+                    unmet = &def.prereqs[p];
+                    break;
+                }
+            }
+            if (unmet && unmet->skill >= 0 && unmet->skill < row_count) {
+                snprintf(percent, sizeof(percent), "NEEDS %s %d",
+                         defs[unmet->skill].name, unmet->level);
+            } else {
+                snprintf(percent, sizeof(percent), "LOCKED");
+            }
+            percent_color = kMuted;
+        } else if (queue_pos > 0) {
+            snprintf(percent, sizeof(percent), "QUEUE #%d", queue_pos);
+            percent_color = kAccent;
         } else {
             snprintf(percent, sizeof(percent), "%d%%", int(fraction * 100.0f));
         }
-        draw_right(percent, right_x, row_y + 24, small_font,
-                   level >= kSkillMaxLevel ? kReady : kMuted);
+        draw_right(percent, right_x, row_y + 24, small_font, percent_color);
 
         const int bar_x = text_x;
         const int bar_y = row_y + l.row_height - ui_scaled(12, s, 8);
@@ -352,16 +390,39 @@ void skills_window::draw(const skill_state& skills) const {
     }
 
     bool can_act = false;
-    const char* label = "TRAIN";
+    char action_label[96];
+    snprintf(action_label, sizeof(action_label), "TRAIN");
     if (selected_ < 0 || selected_ >= row_count) {
-        label = "SELECT SKILL";
+        snprintf(action_label, sizeof(action_label), "SELECT SKILL");
     } else if (skill_level(skills, selected_) >= kSkillMaxLevel) {
-        label = "MAX LEVEL";
+        snprintf(action_label, sizeof(action_label), "MAX LEVEL");
+    } else if (!skill_prerequisites_met(skills, selected_)) {
+        const skill_def& def = defs[selected_];
+        for (int p = 0; p < def.prereq_count; p++) {
+            const skill_prerequisite& req = def.prereqs[p];
+            if (skill_level(skills, req.skill) < req.level) {
+                if (req.skill >= 0 && req.skill < row_count) {
+                    snprintf(action_label, sizeof(action_label),
+                             "REQUIRES %s LV %d",
+                             defs[req.skill].name, req.level);
+                } else {
+                    snprintf(action_label, sizeof(action_label), "LOCKED");
+                }
+                break;
+            }
+        }
     } else if (selected_ == active) {
-        label = "TRAINING";
+        snprintf(action_label, sizeof(action_label), "TRAINING");
+    } else if (skill_is_queued(skills, selected_)) {
+        snprintf(action_label, sizeof(action_label), "REMOVE FROM QUEUE");
+        can_act = true;
+    } else if (active >= 0) {
+        snprintf(action_label, sizeof(action_label), "ADD TO QUEUE");
+        can_act = true;
     } else {
         can_act = true;
     }
+    const char* label = action_label;
     draw_button(l.action, label, can_act,
                 CheckCollisionPointRec(mouse, l.action),
                 ui_scaled(15, s, 11));

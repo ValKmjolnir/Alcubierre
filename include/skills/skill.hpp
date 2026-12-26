@@ -3,6 +3,7 @@
 #include <vector>
 
 constexpr int kSkillMaxLevel = 5;
+constexpr int kSkillMaxQueue = 5;
 
 enum skill_id {
     skill_mining = 0,
@@ -24,12 +25,19 @@ enum skill_id {
     skill_count
 };
 
+struct skill_prerequisite {
+    int skill = -1;
+    int level = 1;
+};
+
 struct skill_def {
     const char* id;
     const char* name;
     const char* description;
     float bonus_per_level;
     float base_seconds;
+    skill_prerequisite prereqs[2];
+    int prereq_count = 0;
 };
 
 const skill_def* skill_definitions();
@@ -41,11 +49,12 @@ struct skill_progress {
     float elapsed = 0.0f;
 };
 
-// One active training slot; switching skills keeps the partial progress of
-// the previous skill.
+// One active training slot plus a queue of skills that start once the active
+// skill reaches max level. Switching skills keeps partial progress.
 struct skill_state {
     std::vector<skill_progress> skills;
     int active_skill = -1;
+    std::vector<int> queue;
 };
 
 void skill_state_init(skill_state& state);
@@ -53,7 +62,15 @@ int skill_level(const skill_state& state, int index);
 float skill_progress_fraction(const skill_state& state, int index);
 float skill_seconds_to_next(const skill_state& state, int index);
 int skill_active(const skill_state& state);
+bool skill_prerequisites_met(const skill_state& state, int index);
+bool skill_can_train(const skill_state& state, int index);
 bool skill_start_training(skill_state& state, int index);
+bool skill_is_queued(const skill_state& state, int index);
+// Returns the 1-based queue position, or 0 when not queued.
+int skill_queue_position(const skill_state& state, int index);
+int skill_queue_size(const skill_state& state);
+bool skill_queue_add(skill_state& state, int index);
+bool skill_queue_remove(skill_state& state, int index);
 // Returns true when the active skill gained at least one level.
 bool skill_update(skill_state& state, float dt);
 

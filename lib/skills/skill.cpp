@@ -21,7 +21,8 @@ const skill_def kSkills[] = {
     {
         "capacitor_systems_operation", "CAPACITOR SYSTEMS OPERATION",
         "+5% capacitor recharge per level",
-        0.05f, 30.0f
+        0.05f, 30.0f,
+        { { skill_capacitor_management, 1 } }, 1
     },
     {
         "navigation", "NAVIGATION", "+5% max speed per level",
@@ -47,37 +48,44 @@ const skill_def kSkills[] = {
     {
         "drone_interfacing", "DRONE INTERFACING",
         "+10% drone damage per level",
-        0.10f, 30.0f
+        0.10f, 30.0f,
+        { { skill_drones, 1 } }, 1
     },
     {
         "drone_durability", "DRONE DURABILITY",
         "+5% drone HP per level",
-        0.05f, 30.0f
+        0.05f, 30.0f,
+        { { skill_drones, 1 } }, 1
     },
     {
         "drone_navigation", "DRONE NAVIGATION",
         "+5% drone speed per level",
-        0.05f, 30.0f
+        0.05f, 30.0f,
+        { { skill_drones, 1 } }, 1
     },
     {
         "drone_avionics", "DRONE AVIONICS",
         "+5 km drone control range per level",
-        0.25f, 30.0f
+        0.25f, 30.0f,
+        { { skill_drones, 1 } }, 1
     },
     {
         "light_drone_operation", "LIGHT DRONE OPERATION",
         "+5% light drone damage per level",
-        0.05f, 30.0f
+        0.05f, 30.0f,
+        { { skill_drones, 1 } }, 1
     },
     {
         "medium_drone_operation", "MEDIUM DRONE OPERATION",
         "+5% medium drone damage per level",
-        0.05f, 30.0f
+        0.05f, 30.0f,
+        { { skill_drones, 2 }, { skill_light_drone_operation, 1 } }, 2
     },
     {
         "heavy_drone_operation", "HEAVY DRONE OPERATION",
         "+5% heavy drone damage per level",
-        0.05f, 30.0f
+        0.05f, 30.0f,
+        { { skill_drones, 3 }, { skill_medium_drone_operation, 1 } }, 2
     },
 };
 
@@ -108,6 +116,7 @@ int skill_index_for_id(const char* id) {
 void skill_state_init(skill_state& state) {
     state.skills.assign(static_cast<size_t>(kSkillCount), skill_progress {});
     state.active_skill = -1;
+    state.queue.clear();
 }
 
 int skill_level(const skill_state& state, int index) {
@@ -154,40 +163,139 @@ int skill_active(const skill_state& state) {
     return state.active_skill;
 }
 
-bool skill_start_training(skill_state& state, int index) {
-    if (index < 0 || index >= int(state.skills.size())) {
+bool skill_prerequisites_met(const skill_state& state, int index) {
+    if (index < 0 || index >= kSkillCount) {
+        return false;
+    }
+    const skill_def& def = kSkills[index];
+    for (int i = 0; i < def.prereq_count; i++) {
+        const skill_prerequisite& req = def.prereqs[i];
+        if (skill_level(state, req.skill) < req.level) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool skill_can_train(const skill_state& state, int index) {
+    if (index < 0 || index >= int(state.skills.size())
+        || index >= kSkillCount) {
         return false;
     }
     if (state.skills[static_cast<size_t>(index)].level >= kSkillMaxLevel) {
         return false;
     }
+    return skill_prerequisites_met(state, index);
+}
+
+bool skill_start_training(skill_state& state, int index) {
+    if (!skill_can_train(state, index)) {
+        return false;
+    }
+    for (auto it = state.queue.begin(); it != state.queue.end(); it++) {
+        if (*it == index) {
+            state.queue.erase(it);
+            break;
+        }
+    }
     state.active_skill = index;
     return true;
+}
+
+bool skill_is_queued(const skill_state& state, int index) {
+    return skill_queue_position(state, index) > 0;
+}
+
+int skill_queue_position(const skill_state& state, int index) {
+    for (size_t i = 0; i < state.queue.size(); i++) {
+        if (state.queue[i] == index) {
+            return int(i) + 1;
+        }
+    }
+    return 0;
+}
+
+int skill_queue_size(const skill_state& state) {
+    return int(state.queue.size());
+}
+
+bool skill_queue_add(skill_state& state, int index) {
+    if (!skill_can_train(state, index)) {
+        return false;
+    }
+    if (state.active_skill < 0) {
+        return skill_start_training(state, index);
+    }
+    if (index == state.active_skill || skill_is_queued(state, index)) {
+        return false;
+    }
+    if (int(state.queue.size()) >= kSkillMaxQueue) {
+        return false;
+    }
+    state.queue.push_back(index);
+    return true;
+}
+
+bool skill_queue_remove(skill_state& state, int index) {
+    for (auto it = state.queue.begin(); it != state.queue.end(); it++) {
+        if (*it == index) {
+            state.queue.erase(it);
+            return true;
+        }
+    }
+    return false;
 }
 
 bool skill_update(skill_state& state, float dt) {
     if (dt <= 0.0f) {
         return false;
     }
-    const int index = state.active_skill;
-    if (index < 0 || index >= int(state.skills.size()) || index >= kSkillCount) {
-        return false;
-    }
-    const skill_def& def = kSkills[index];
-    if (def.base_seconds <= 0.0f) {
-        return false;
-    }
-
-    skill_progress& progress = state.skills[static_cast<size_t>(index)];
-    if (progress.level >= kSkillMaxLevel) {
+    auto promote_next = [&state]() {
+        while (!state.queue.empty()) {
+            const int next = state.queue.front();
+            state.queue.erase(state.queue.begin());
+            if (next >= 0 && next < int(state.skills.size())
+                && next < kSkillCount
+                && state.skills[static_cast<size_t>(next)].level < kSkillMaxLevel
+                && skill_prerequisites_met(state, next)) {
+                state.active_skill = next;
+                return true;
+            }
+        }
         state.active_skill = -1;
-        progress.elapsed = 0.0f;
         return false;
+    };
+
+    if (state.active_skill < 0 || state.active_skill >= int(state.skills.size())
+        || state.active_skill >= kSkillCount) {
+        if (!promote_next()) {
+            state.active_skill = -1;
+            return false;
+        }
     }
 
     bool leveled = false;
     float remaining = dt;
-    while (remaining > 0.0f) {
+    int guard = 0;
+    while (remaining > 0.0f && guard++ < 4096) {
+        const int index = state.active_skill;
+        if (index < 0 || index >= int(state.skills.size())
+            || index >= kSkillCount) {
+            break;
+        }
+        const skill_def& def = kSkills[index];
+        if (def.base_seconds <= 0.0f) {
+            break;
+        }
+        skill_progress& progress = state.skills[static_cast<size_t>(index)];
+        if (progress.level >= kSkillMaxLevel) {
+            progress.level = kSkillMaxLevel;
+            progress.elapsed = 0.0f;
+            if (!promote_next()) {
+                break;
+            }
+            continue;
+        }
         const float needed = def.base_seconds * float(progress.level + 1);
         const float total = progress.elapsed + remaining;
         if (total < needed - 1e-5f) {
@@ -201,10 +309,13 @@ bool skill_update(skill_state& state, float dt) {
         if (progress.level >= kSkillMaxLevel) {
             progress.level = kSkillMaxLevel;
             progress.elapsed = 0.0f;
-            state.active_skill = -1;
-            break;
-        }
-        if (remaining <= 1e-5f) {
+            if (!promote_next()) {
+                break;
+            }
+            if (remaining <= 1e-5f) {
+                break;
+            }
+        } else if (remaining <= 1e-5f) {
             remaining = 0.0f;
             break;
         }

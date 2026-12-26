@@ -8,7 +8,9 @@ struct skill_state;
 
 enum class skills_window_action {
     none,
-    train
+    train,
+    queue,
+    dequeue
 };
 
 struct skills_window_result {

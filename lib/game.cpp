@@ -2288,10 +2288,16 @@ void game::handle_input() {
             && skills_ui_.visible() && !docking_active()) {
             const skills_window_result skills_action =
                 skills_ui_.update(skills_, station_panel_.bounds());
+            bool skills_changed = false;
             if (skills_action.action == skills_window_action::train) {
-                if (skill_start_training(skills_, skills_action.index)) {
-                    request_save();
-                }
+                skills_changed = skill_start_training(skills_, skills_action.index);
+            } else if (skills_action.action == skills_window_action::queue) {
+                skills_changed = skill_queue_add(skills_, skills_action.index);
+            } else if (skills_action.action == skills_window_action::dequeue) {
+                skills_changed = skill_queue_remove(skills_, skills_action.index);
+            }
+            if (skills_changed) {
+                request_save();
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()

@@ -1076,6 +1076,70 @@ void test_skills() {
               && !skill_start_training(state, count),
           "invalid skill indices are rejected");
 
+    skill_state limited;
+    skill_state_init(limited);
+    check(!skill_prerequisites_met(limited, skill_drone_interfacing)
+              && !skill_can_train(limited, skill_drone_interfacing)
+              && !skill_start_training(limited, skill_drone_interfacing),
+          "drone skills stay locked until the base drones skill is trained");
+    check(skill_start_training(limited, skill_drones),
+          "the prerequisite-free base skill can start training");
+    skill_update(limited, 30.0f);
+    check(skill_level(limited, skill_drones) == 1
+              && skill_prerequisites_met(limited, skill_drone_interfacing)
+              && skill_can_train(limited, skill_drone_interfacing),
+          "training the prerequisite unlocks the next skill");
+    check(!skill_can_train(limited, skill_medium_drone_operation),
+          "medium drone operation requires both drones and light drones");
+    limited.skills[skill_drones].level = 2;
+    check(!skill_can_train(limited, skill_medium_drone_operation),
+          "medium drone operation still requires light drone operation");
+    limited.skills[skill_light_drone_operation].level = 1;
+    check(skill_can_train(limited, skill_medium_drone_operation)
+              && !skill_can_train(limited, skill_heavy_drone_operation),
+          "medium drone operation unlocks before heavy drone operation");
+
+    skill_state queue_state;
+    skill_state_init(queue_state);
+    check(skill_queue_add(queue_state, skill_gunnery)
+              && skill_active(queue_state) == skill_gunnery
+              && skill_queue_size(queue_state) == 0,
+          "queuing an idle slot starts training immediately");
+    check(skill_queue_add(queue_state, skill_mining)
+              && skill_queue_add(queue_state, skill_navigation),
+          "skills can be appended to the training queue");
+    check(!skill_queue_add(queue_state, skill_mining)
+              && skill_queue_size(queue_state) == 2,
+          "duplicate queue entries are rejected");
+    check(skill_queue_position(queue_state, skill_mining) == 1
+              && skill_queue_position(queue_state, skill_navigation) == 2
+              && skill_is_queued(queue_state, skill_navigation),
+          "queue positions follow insertion order");
+    check(skill_queue_remove(queue_state, skill_mining)
+              && skill_queue_size(queue_state) == 1
+              && skill_queue_position(queue_state, skill_navigation) == 1,
+          "queued skills can be removed");
+    skill_update(queue_state, 450.0f);
+    check(skill_level(queue_state, skill_gunnery) == kSkillMaxLevel
+              && skill_active(queue_state) == skill_navigation
+              && skill_queue_size(queue_state) == 0,
+          "finishing a skill promotes the next queued skill");
+
+    skill_state full_queue;
+    skill_state_init(full_queue);
+    skill_start_training(full_queue, skill_gunnery);
+    const int queue_fillers[] = {
+        skill_mining, skill_capacitor_management, skill_navigation,
+        skill_targeting, skill_astrometrics
+    };
+    bool filled = true;
+    for (int i = 0; i < kSkillMaxQueue; i++) {
+        filled = filled && skill_queue_add(full_queue, queue_fillers[i]);
+    }
+    check(filled && skill_queue_size(full_queue) == kSkillMaxQueue
+              && !skill_queue_add(full_queue, skill_repair_systems),
+          "the training queue enforces its entry cap");
+
     for (int i = 0; i < count; i++) {
         state.skills[static_cast<size_t>(i)].level = kSkillMaxLevel;
     }
@@ -1358,12 +1422,18 @@ void test_save_system() {
     skill_state_init(skills);
     skill_start_training(skills, skill_mining);
     skill_update(skills, 15.0f);
+    skill_queue_add(skills, skill_gunnery);
+    skill_queue_add(skills, skill_navigation);
     skill_state loaded_skills;
     skill_state_init(loaded_skills);
     check(save_decode_skills(save_encode_skills(skills), loaded_skills)
               && skill_active(loaded_skills) == skill_mining
               && skill_level(loaded_skills, skill_mining) == 0,
           "skills round-trip the active training slot");
+    check(skill_queue_size(loaded_skills) == 2
+              && skill_queue_position(loaded_skills, skill_gunnery) == 1
+              && skill_queue_position(loaded_skills, skill_navigation) == 2,
+          "skills round-trip the training queue order");
     check_near(skill_progress_fraction(loaded_skills, skill_mining), 0.5f,
                0.01f, "skill progress survives a save round-trip");
 
@@ -1467,6 +1537,7 @@ void test_save_system() {
     skill_state off_skills;
     skill_state_init(off_skills);
     skill_start_training(off_skills, skill_mining);
+    skill_queue_add(off_skills, skill_gunnery);
     manufacturing_state off_mfg;
     off_mfg.job.active = true;
     off_mfg.job.station = scene_id::station;
@@ -1479,6 +1550,10 @@ void test_save_system() {
     save_apply_offline(off_skills, off_mfg, 30);
     check(skill_level(off_skills, skill_mining) == 1,
           "offline progress finishes skill levels");
+    save_apply_offline(off_skills, off_mfg, 420);
+    check(skill_level(off_skills, skill_mining) == kSkillMaxLevel
+              && skill_active(off_skills) == skill_gunnery,
+          "offline progress promotes the next queued skill");
     check(manufacturing_ready(off_mfg, scene_id::station),
           "offline progress advances manufacturing to ready");
 

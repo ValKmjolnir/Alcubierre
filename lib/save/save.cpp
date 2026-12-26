@@ -705,6 +705,10 @@ save_chunk save_encode_skills(const skill_state& skills) {
         w.f32(progress.elapsed);
     }
     w.i32(skills.active_skill);
+    w.u32(static_cast<uint32_t>(skills.queue.size()));
+    for (int index : skills.queue) {
+        w.i32(index);
+    }
     return finish_chunk(save_chunk_id::skills, w);
 }
 
@@ -738,6 +742,27 @@ bool save_decode_skills(const save_chunk& chunk, skill_state& skills) {
     if (active >= 0 && active < int(skills.skills.size())
         && skills.skills[static_cast<size_t>(active)].level < kSkillMaxLevel) {
         skills.active_skill = active;
+    }
+    if (r.remaining() >= 4) {
+        const uint32_t queue_count = r.u32();
+        if (!r.ok() || queue_count > 256) {
+            return false;
+        }
+        for (uint32_t i = 0; i < queue_count; i++) {
+            const int32_t index = r.i32();
+            if (!r.ok() || index < 0
+                || index >= int(skills.skills.size())) {
+                return false;
+            }
+            if (int(skills.queue.size()) >= kSkillMaxQueue
+                || index == skills.active_skill
+                || skills.skills[static_cast<size_t>(index)].level
+                    >= kSkillMaxLevel
+                || skill_is_queued(skills, index)) {
+                continue;
+            }
+            skills.queue.push_back(index);
+        }
     }
     return true;
 }
