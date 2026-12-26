@@ -152,10 +152,10 @@ grid_def make_fleet() {
     def.spawn_yaw_deg = 0.0f;
     def.player_weapons = player_loadout();
 
-    const Vector3 planet_position { 10400.0f, -2500.0f, -6000.0f };
+    const Vector3 planet_position { 30160.0f, -7250.0f, -17400.0f };
     def.objects.push_back(star_object(def.id));
     def.objects.push_back(planet_object(
-        def.id, planet_position, 3200.0f, "assets/planets/kepler.png"));
+        def.id, planet_position, 20880.0f, "assets/planets/kepler.png"));
 
     def.anchors.push_back(site_anchor(scene_id::fleet, scene_id::station, "STATION"));
     def.anchors.push_back(site_anchor(scene_id::fleet, scene_id::gate, "GATE"));
@@ -281,16 +281,14 @@ grid_def make_station() {
     const Vector3 station_side {
         -kWarpDirection.z, 0.0f, kWarpDirection.x
     };
-    const Vector3 planet_offset = Vector3Add(
-        Vector3Scale(kWarpDirection, 8000.0f),
-        Vector3Scale(station_side, 4500.0f));
     const Vector3 planet_position = Vector3Add(
-        Vector3Add(station_position, Vector3 { 0.0f, -2500.0f, 0.0f }),
-        planet_offset);
+        Vector3Add(Vector3Scale(kWarpDirection, 28000.0f),
+                   Vector3Scale(station_side, 22000.0f)),
+        Vector3 { 0.0f, -11000.0f, 0.0f });
 
     def.objects.push_back(star_object(def.id));
     def.objects.push_back(planet_object(
-        def.id, planet_position, 2600.0f, "assets/planets/gas_giant.png"));
+        def.id, planet_position, 21800.0f, "assets/planets/gas_giant.png"));
 
     grid_object_spec station;
     station.kind = grid_object_kind::station;
@@ -325,9 +323,9 @@ grid_def make_gate() {
 
     def.objects.push_back(star_object(def.id));
 
-    const Vector3 planet_position { -8898.0f, -4933.0f, -14803.0f };
+    const Vector3 planet_position { -17796.0f, -9866.0f, -29606.0f };
     def.objects.push_back(planet_object(
-        def.id, planet_position, 3200.0f, "assets/planets/desert.png"));
+        def.id, planet_position, 20800.0f, "assets/planets/desert.png"));
 
     grid_object_spec gate;
     gate.kind = grid_object_kind::gate;
@@ -452,11 +450,11 @@ grid_def make_cygnus_relay() {
     def.objects.push_back(station);
 
     const Vector3 planet_position = Vector3Add(
-        Vector3Add(station_position, Vector3Scale(forward, 7200.0f)),
-        Vector3Add(Vector3Scale(right, -4000.0f),
-                   Vector3 { 0.0f, -1960.0f, 0.0f }));
+        Vector3Add(Vector3Scale(forward, 20000.0f),
+                   Vector3Scale(right, -21600.0f)),
+        Vector3 { 0.0f, -8000.0f, 0.0f });
     grid_object_spec planet = planet_object(
-        def.id, planet_position, 2400.0f, "assets/planets/saturn.png");
+        def.id, planet_position, 11700.0f, "assets/planets/saturn.png");
     planet.atmosphere = Color { 208, 190, 162, 255 };
     planet.sun_color = Color { 255, 224, 190, 255 };
     planet.axial_tilt_degrees = 26.7f;

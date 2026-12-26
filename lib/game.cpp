@@ -308,7 +308,7 @@ game::~game() {
 // ============================================================================
 
 void game::setup_scene() {
-    window_.set_clip_planes(0.25f, 30000.0f);
+    window_.set_clip_planes(0.25f, 80000.0f);
 
     ambient_.set_sky_color({ 0.40f, 0.44f, 0.52f });
     ambient_.set_ground_color({ 0.10f, 0.11f, 0.13f });
