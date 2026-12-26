@@ -87,6 +87,12 @@ const skill_def kSkills[] = {
         0.05f, 30.0f,
         { { skill_drones, 3 }, { skill_medium_drone_operation, 1 } }, 2
     },
+    {
+        "mining_drone_operation", "MINING DRONE OPERATION",
+        "+5% mining drone yield per level",
+        0.05f, 30.0f,
+        { { skill_drones, 1 } }, 1
+    },
 };
 
 constexpr int kSkillCount = int(sizeof(kSkills) / sizeof(kSkills[0]));
@@ -192,10 +198,11 @@ bool skill_start_training(skill_state& state, int index) {
     if (!skill_can_train(state, index)) {
         return false;
     }
-    for (auto it = state.queue.begin(); it != state.queue.end(); it++) {
+    for (auto it = state.queue.begin(); it != state.queue.end();) {
         if (*it == index) {
-            state.queue.erase(it);
-            break;
+            it = state.queue.erase(it);
+        } else {
+            ++it;
         }
     }
     state.active_skill = index;
@@ -204,6 +211,16 @@ bool skill_start_training(skill_state& state, int index) {
 
 bool skill_is_queued(const skill_state& state, int index) {
     return skill_queue_position(state, index) > 0;
+}
+
+int skill_queued_levels(const skill_state& state, int index) {
+    int count = 0;
+    for (int queued : state.queue) {
+        if (queued == index) {
+            count++;
+        }
+    }
+    return count;
 }
 
 int skill_queue_position(const skill_state& state, int index) {
@@ -219,15 +236,35 @@ int skill_queue_size(const skill_state& state) {
     return int(state.queue.size());
 }
 
+bool skill_can_queue_more(const skill_state& state, int index) {
+    if (index < 0 || index >= int(state.skills.size())
+        || index >= kSkillCount) {
+        return false;
+    }
+    if (!skill_prerequisites_met(state, index)) {
+        return false;
+    }
+    const int pending = skill_level(state, index)
+        + (state.active_skill == index ? 1 : 0)
+        + skill_queued_levels(state, index);
+    return pending < kSkillMaxLevel;
+}
+
+int skill_next_queued_level(const skill_state& state, int index) {
+    if (!skill_can_queue_more(state, index)) {
+        return 0;
+    }
+    return skill_level(state, index)
+        + (state.active_skill == index ? 1 : 0)
+        + skill_queued_levels(state, index) + 1;
+}
+
 bool skill_queue_add(skill_state& state, int index) {
-    if (!skill_can_train(state, index)) {
+    if (!skill_can_queue_more(state, index)) {
         return false;
     }
     if (state.active_skill < 0) {
         return skill_start_training(state, index);
-    }
-    if (index == state.active_skill || skill_is_queued(state, index)) {
-        return false;
     }
     if (int(state.queue.size()) >= kSkillMaxQueue) {
         return false;
@@ -237,9 +274,10 @@ bool skill_queue_add(skill_state& state, int index) {
 }
 
 bool skill_queue_remove(skill_state& state, int index) {
-    for (auto it = state.queue.begin(); it != state.queue.end(); it++) {
-        if (*it == index) {
-            state.queue.erase(it);
+    for (size_t i = state.queue.size(); i > 0; --i) {
+        if (state.queue[i - 1] == index) {
+            state.queue.erase(
+                state.queue.begin() + static_cast<std::ptrdiff_t>(i - 1));
             return true;
         }
     }
@@ -306,17 +344,11 @@ bool skill_update(skill_state& state, float dt) {
         progress.elapsed = 0.0f;
         progress.level++;
         leveled = true;
-        if (progress.level >= kSkillMaxLevel) {
-            progress.level = kSkillMaxLevel;
-            progress.elapsed = 0.0f;
-            if (!promote_next()) {
-                break;
-            }
-            if (remaining <= 1e-5f) {
-                break;
-            }
-        } else if (remaining <= 1e-5f) {
-            remaining = 0.0f;
+        state.active_skill = -1;
+        if (!promote_next()) {
+            break;
+        }
+        if (remaining <= 1e-5f) {
             break;
         }
     }
@@ -361,6 +393,7 @@ skill_bonuses skill_bonuses_for(const skill_state& state) {
             break;
         case skill_drone_interfacing:
             bonuses.drone_damage_mult = 1.0f + value;
+            bonuses.mining_drone_yield_mult *= 1.0f + value;
             break;
         case skill_drone_durability:
             bonuses.drone_durability_mult = 1.0f + value;
@@ -379,6 +412,9 @@ skill_bonuses skill_bonuses_for(const skill_state& state) {
             break;
         case skill_heavy_drone_operation:
             bonuses.heavy_drone_damage_mult = 1.0f + value;
+            break;
+        case skill_mining_drone_operation:
+            bonuses.mining_drone_yield_mult *= 1.0f + value;
             break;
         case skill_count:
             break;

@@ -5,47 +5,6 @@
 #include "economy/economy.hpp"
 #include "ship/ship_class.hpp"
 
-namespace {
-
-const drone_def* default_drone_for(const ship_class_def& cls) {
-    drone_size preferred = drone_size::light;
-    if (cls.size == ship_size::cruiser
-        || cls.size == ship_size::battlecruiser) {
-        preferred = drone_size::medium;
-    } else if (cls.size >= ship_size::battleship) {
-        preferred = drone_size::heavy;
-    }
-    const drone_def* defs = drone_definitions();
-    const int count = drone_definition_count();
-    for (int i = 0; i < count; i++) {
-        if (defs[i].size == preferred) {
-            return &defs[i];
-        }
-    }
-    return nullptr;
-}
-
-} // namespace
-
-void player_fleet_seed_drones(player_ship_state& state,
-                              const ship_class_def& cls) {
-    state.drones.clear();
-    if (cls.drone_bay <= 0.0f) {
-        return;
-    }
-    const drone_def* def = default_drone_for(cls);
-    if (!def || def->volume <= 0.0f) {
-        return;
-    }
-    const int count = int(cls.drone_bay / def->volume);
-    for (int i = 0; i < count; i++) {
-        player_drone_state entry;
-        entry.drone_id = def->id;
-        entry.health = { def->shield, def->armor, def->structure };
-        state.drones.push_back(entry);
-    }
-}
-
 int player_fleet_drone_count(const player_ship_state& state,
                              const char* drone_id) {
     if (!drone_id) {
@@ -71,6 +30,52 @@ float player_fleet_drone_bay_used(const player_ship_state& state) {
     return used;
 }
 
+float player_fleet_drone_bay_capacity(const player_ship_state& state) {
+    const ship_class_def* cls =
+        find_ship_class(state.class_id.c_str());
+    return cls ? cls->drone_bay : 0.0f;
+}
+
+bool player_fleet_can_add_drone(const player_ship_state& state,
+                                const char* drone_id) {
+    const drone_def* def = find_drone(drone_id);
+    if (!def || def->volume <= 0.0f) {
+        return false;
+    }
+    const float capacity = player_fleet_drone_bay_capacity(state);
+    if (capacity <= 0.0f) {
+        return false;
+    }
+    return player_fleet_drone_bay_used(state) + def->volume
+        <= capacity + 1e-4f;
+}
+
+bool player_fleet_add_drone(player_ship_state& state, const char* drone_id) {
+    if (!player_fleet_can_add_drone(state, drone_id)) {
+        return false;
+    }
+    const drone_def* def = find_drone(drone_id);
+    player_drone_state entry;
+    entry.drone_id = def->id;
+    entry.health = { def->shield, def->armor, def->structure };
+    state.drones.push_back(std::move(entry));
+    return true;
+}
+
+bool player_fleet_remove_drone(player_ship_state& state,
+                               const char* drone_id) {
+    if (!drone_id) {
+        return false;
+    }
+    for (auto it = state.drones.begin(); it != state.drones.end(); ++it) {
+        if (it->drone_id == drone_id) {
+            state.drones.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+
 namespace {
 
 const std::vector<std::string>& corvette_default_loadout() {
@@ -94,7 +99,6 @@ player_fleet::player_fleet() {
         if (state.class_id == "corvette_glb") {
             state.weapons = corvette_default_loadout();
         }
-        player_fleet_seed_drones(state, classes[i]);
         ships_.push_back(std::move(state));
     }
 }
@@ -149,7 +153,6 @@ bool player_fleet::add_ship(const char* class_id) {
     if (state.class_id == "corvette_glb") {
         state.weapons = corvette_default_loadout();
     }
-    player_fleet_seed_drones(state, *cls);
     ships_.push_back(std::move(state));
     return true;
 }

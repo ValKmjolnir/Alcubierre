@@ -1197,6 +1197,87 @@ void test_drone_combat(const ship_class_def& cls, null_renderer& renderer) {
     }
 }
 
+void test_mining_drones(const ship_class_def& cls, null_renderer& renderer) {
+    const drone_def* mining = find_drone("mining_drone");
+    check(mining && mining->role == drone_role::mining,
+          "mining drone definition is available");
+    if (!mining) {
+        return;
+    }
+
+    ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    owner.set_relation(ship_relation::friendly);
+    int delivered = 0;
+    const char* delivered_id = nullptr;
+    owner.set_ore_callback([&](const char* ore_id, int amount) {
+        delivered_id = ore_id;
+        delivered += amount;
+    });
+    asteroid_rock rock;
+    rock.position = { 0.0f, 0.0f, 40.0f };
+    rock.scale = { 8.0f, 8.0f, 8.0f };
+    rock.reserve = 1000;
+    rock.max_reserve = 1000;
+    rock.ore = ore_kind::iron;
+
+    const ship_durability full {
+        mining->shield, mining->armor, mining->structure
+    };
+    drone unit(renderer, *mining, owner, { 0.0f, 0.0f, 40.0f }, 0.0f,
+               full, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    unit.order_mine(rock);
+    check(unit.task() == drone_task::mining,
+          "mining drone starts a mining task on an asteroid");
+    for (int i = 0; i < 59; i++) {
+        unit.update(1.0f);
+    }
+    check(rock.reserve == 1000,
+          "mining drone waits for the full cycle before extracting");
+    unit.update(1.0f);
+    check(rock.reserve == 760 && unit.task() == drone_task::hauling,
+          "mining drone extracts its cycle yield after 60 seconds");
+    for (int i = 0; i < 20 && delivered == 0; i++) {
+        unit.update(0.2f);
+    }
+    check(delivered == 240 && delivered_id
+              && TextIsEqual(delivered_id, "iron_ore"),
+          "mining drone unloads ore into the owner hold");
+    check(unit.task() == drone_task::mining,
+          "mining drone resumes mining after unloading");
+
+    for (int i = 0; i < 30; i++) {
+        unit.update(1.0f);
+    }
+    unit.order_recall();
+    check(unit.task() == drone_task::returning,
+          "recall interrupts the mining cycle");
+    for (int i = 0; i < 60 && !unit.docked(); i++) {
+        unit.update(0.2f);
+    }
+    check(unit.docked() && delivered > 240 && delivered < 480,
+          "recall returns partial-cycle ore before docking");
+
+    ship owner2(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    int boosted = 0;
+    owner2.set_ore_callback([&](const char*, int amount) {
+        boosted += amount;
+    });
+    asteroid_rock rock2 = rock;
+    rock2.reserve = 1000;
+    drone boosted_unit(renderer, *mining, owner2,
+                       { 0.0f, 0.0f, 40.0f }, 0.0f,
+                       full, 1.0f, 1.0f, 1.0f, 0.0f, 1.875f);
+    boosted_unit.order_mine(rock2);
+    for (int i = 0; i < 60; i++) {
+        boosted_unit.update(1.0f);
+    }
+    for (int i = 0; i < 20 && boosted == 0; i++) {
+        boosted_unit.update(0.2f);
+    }
+    check(boosted == 450 && rock2.reserve == 550,
+          "mining yield scales with skill multipliers");
+}
+
 void run_combat_tests() {
     test_weapon_catalog_contracts();
     test_shield_bubble_lifecycle();
@@ -1221,5 +1302,6 @@ void run_combat_tests() {
     test_turret_arc_and_online_gating(*cls, renderer);
     test_mining_lasers_and_asteroids(*cls, renderer);
     test_drone_combat(*cls, renderer);
+    test_mining_drones(*cls, renderer);
     test_model_mesh_picking(renderer);
 }

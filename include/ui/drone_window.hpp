@@ -13,6 +13,7 @@ enum class drone_window_action {
     none,
     launch,
     recall_all,
+    mine,
     engage
 };
 
@@ -25,6 +26,9 @@ struct drone_window_context {
     const std::vector<drone*>* deployed = nullptr;
     bool target_valid = false;
     float target_distance = 0.0f;
+    bool mine_target_valid = false;
+    float mine_target_distance = 0.0f;
+    bool mining_skill = false;
     int max_active = 0;
     float control_range = 0.0f;
 };
@@ -49,6 +53,7 @@ private:
         Rectangle close {};
         Rectangle launch {};
         Rectangle recall {};
+        Rectangle mine {};
         Rectangle engage {};
         int padding = 0;
         int header_height = 0;
@@ -61,6 +66,7 @@ private:
         close,
         launch,
         recall,
+        mine,
         engage
     };
 

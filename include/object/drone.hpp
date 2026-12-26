@@ -13,11 +13,14 @@
 class mesh_renderer;
 class model_object;
 class ship;
+struct asteroid_rock;
 
 enum class drone_task {
     escort,
     engage,
-    returning
+    returning,
+    mining,
+    hauling
 };
 
 // One launched combat drone owned by a ship. Escorts its owner until ordered
@@ -27,7 +30,7 @@ public:
     drone(mesh_renderer& renderer, const drone_def& def, ship& owner,
           const Vector3& position, float yaw_deg,
           const ship_durability& health, float damage_mult, float speed_mult,
-          float hp_mult, float orbit_phase);
+          float hp_mult, float orbit_phase, float mining_yield_mult = 1.0f);
     ~drone() override;
 
     drone(const drone&) = delete;
@@ -52,6 +55,7 @@ public:
 
     void take_damage(float amount);
     void order_engage(ship& target);
+    void order_mine(asteroid_rock& target);
     void order_recall();
     void abandon();
 
@@ -59,6 +63,10 @@ public:
     bool active_combatant() const {
         return !destroyed() && !docked_;
     }
+    bool mining_drone() const {
+        return def_ && def_->role == drone_role::mining;
+    }
+    float mine_progress_fraction() const;
     ship_durability health() const { return health_; }
     ship_durability max_health() const { return max_health_; }
     const drone_def& def() const { return *def_; }
@@ -75,18 +83,23 @@ private:
     ship* owner_;
     std::unique_ptr<model_object> model_;
     Vector3 position_;
-    Vector3 velocity_;
+    Vector3 velocity_ {};
     float yaw_deg_;
     float length_;
     ship_durability health_;
     ship_durability max_health_;
     float damage_mult_;
     float speed_mult_;
+    float mining_yield_mult_;
     float orbit_phase_;
     float orbit_clock_ = 0.0f;
     float cooldown_ = 0.0f;
+    float mine_cycle_ = 0.0f;
+    int carried_ore_ = 0;
+    const char* ore_id_ = nullptr;
     drone_task task_ = drone_task::escort;
     ship* target_ = nullptr;
+    asteroid_rock* mine_target_ = nullptr;
     bool docked_ = false;
     laser_beam beam_;
 };

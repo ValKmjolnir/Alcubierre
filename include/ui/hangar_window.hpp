@@ -12,7 +12,9 @@ enum class hangar_window_action {
     none,
     select_ship,
     fit_weapon,
-    clear_slot
+    clear_slot,
+    load_drone,
+    unload_drone
 };
 
 struct hangar_window_result {
@@ -20,6 +22,7 @@ struct hangar_window_result {
     int ship_index = -1;
     int slot_index = -1;
     const char* weapon_id = nullptr;
+    const char* drone_id = nullptr;
 };
 
 // Station-only fitting browser. The first page lists every ship in the
@@ -48,15 +51,19 @@ private:
         none,
         close,
         button,
+        button2,
         ship_row,
         slot_row,
-        weapon_row
+        weapon_row,
+        drone_bay_row,
+        drone_station_row
     };
 
     struct layout {
         Rectangle panel {};
         Rectangle close {};
         Rectangle button {};
+        Rectangle button2 {};
         Rectangle slots_area {};
         Rectangle weapons_area {};
         int header_height = 0;
@@ -73,6 +80,7 @@ private:
 
     bool visible_ = false;
     bool fitting_ = false;
+    bool drone_page_ = false;
     bool dragging_ = false;
     Vector2 drag_offset_ {};
     int selected_ = 0;

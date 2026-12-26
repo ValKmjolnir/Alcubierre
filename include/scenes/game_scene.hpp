@@ -74,7 +74,8 @@ public:
     drone& spawn_drone(const drone_def& def, ship& owner,
                        const Vector3& position, float yaw_deg,
                        const ship_durability& health, float damage_mult,
-                       float speed_mult, float hp_mult, float orbit_phase);
+                       float speed_mult, float hp_mult, float orbit_phase,
+                       float mining_yield_mult = 1.0f);
     virtual bool site_complete() const { return false; }
     wreck& add_wreck(const ship_class_def& cls, const Vector3& position,
                      float yaw_deg, std::vector<cargo_entry> cargo,

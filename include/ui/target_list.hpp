@@ -33,7 +33,8 @@ public:
     targetable* update(const std::vector<ship*>& ships,
                        const std::vector<asteroid_rock*>& asteroids,
                        const targetable* target,
-                       const Vector3& player_position, const ship* player);
+                       const Vector3& player_position, const ship* player,
+                       bool allow_asteroids = false);
     void draw(const targetable* target);
 
     static bool is_lockable(const targetable& target, const ship* player);

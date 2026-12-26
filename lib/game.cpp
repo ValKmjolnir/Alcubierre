@@ -365,6 +365,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     active_anchor_ = nullptr;
     pending_wreck_ = nullptr;
     pending_wreck_action_ = ship_action::none;
+    pending_mine_target_ = nullptr;
     salvage_wreck_ = nullptr;
     salvage_remaining_ = 0.0f;
     pending_container_ = nullptr;
@@ -918,6 +919,26 @@ float game::drone_control_range() const {
     return kBaseControlRange * skill_bonuses_.drone_control_range_mult;
 }
 
+bool game::can_target_asteroid() const {
+    if (player_ship_ && player_ship_->has_mining_weapon()) {
+        return true;
+    }
+    if (player_ship_fleet_index_ >= 0
+        && player_ship_fleet_index_ < fleet_.size()) {
+        const player_ship_state& state = fleet_.at(player_ship_fleet_index_);
+        if (player_fleet_drone_count(state, "mining_drone") > 0) {
+            return true;
+        }
+    }
+    for (const deployed_drone& entry : deployed_drones_) {
+        if (entry.entity && entry.entity->active_combatant()
+            && entry.entity->mining_drone()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool game::is_floating_window(const modal_layer* layer) const {
     return layer == &target_list_ || layer == &hangar_ || layer == &market_
         || layer == &mission_ui_ || layer == &scanner_ || layer == &skills_ui_
@@ -947,11 +968,18 @@ drone_window_context game::make_drone_context() {
     ctx.deployed = &drone_view_;
     ctx.max_active = skill_bonuses_.max_active_drones;
     ctx.control_range = drone_control_range();
+    ctx.mining_skill =
+        skill_level(skills_, skill_mining_drone_operation) >= 1;
     if (player_ship_ && target_ && target_->kind() == target_kind::ship
         && target_->relation() == ship_relation::hostile
         && player_ship_->is_locked(target_)) {
         ctx.target_valid = true;
         ctx.target_distance = Vector3Distance(
+            player_ship_->position(), target_->aim_point());
+    }
+    if (player_ship_ && target_ && target_->kind() == target_kind::asteroid) {
+        ctx.mine_target_valid = true;
+        ctx.mine_target_distance = Vector3Distance(
             player_ship_->position(), target_->aim_point());
     }
     return ctx;
@@ -974,6 +1002,8 @@ void game::launch_drones() {
     if (max_active <= 0) {
         return;
     }
+    const bool mining_unlocked =
+        skill_level(skills_, skill_mining_drone_operation) >= 1;
     update_deployed_drones();
     int active = 0;
     float used_bandwidth = 0.0f;
@@ -992,7 +1022,9 @@ void game::launch_drones() {
     while (active < max_active && index < state.drones.size()) {
         const player_drone_state& candidate = state.drones[index];
         const drone_def* def = find_drone(candidate.drone_id.c_str());
-        if (!def || used_bandwidth + def->bandwidth
+        if (!def
+            || (def->role == drone_role::mining && !mining_unlocked)
+            || used_bandwidth + def->bandwidth
                 > cls.drone_bandwidth + 1e-4f) {
             index++;
             continue;
@@ -1026,7 +1058,8 @@ void game::launch_drones() {
             skill_bonuses_.drone_damage_mult * size_mult,
             skill_bonuses_.drone_speed_mult,
             skill_bonuses_.drone_durability_mult,
-            drone_orbit_phase_);
+            drone_orbit_phase_,
+            skill_bonuses_.mining_drone_yield_mult);
         drone_orbit_phase_ += 1.7f;
         deployed_drones_.push_back(deployed_drone { &entity, source });
         used_bandwidth += def->bandwidth;
@@ -1040,6 +1073,57 @@ void game::recall_all_drones() {
         if (entry.entity && entry.entity->active_combatant()) {
             entry.entity->order_recall();
         }
+    }
+}
+
+void game::mine_drones() {
+    if (in_pod_ || !player_ship_ || player_ship_->destroyed()
+        || !active_scene_ || !target_
+        || target_->kind() != target_kind::asteroid
+        || skill_level(skills_, skill_mining_drone_operation) < 1) {
+        return;
+    }
+    asteroid_rock* rock = static_cast<asteroid_rock*>(target_);
+    if (Vector3Distance(player_ship_->position(), rock->aim_point())
+        > drone_control_range() + 1e-4f) {
+        pending_mine_target_ = rock;
+        player_ship_->order_approach(*rock);
+        return;
+    }
+    issue_mine_orders(*rock);
+}
+
+void game::issue_mine_orders(asteroid_rock& rock) {
+    update_deployed_drones();
+    for (deployed_drone& entry : deployed_drones_) {
+        if (entry.entity && entry.entity->active_combatant()
+            && entry.entity->mining_drone()) {
+            entry.entity->order_mine(rock);
+        }
+    }
+    pending_mine_target_ = nullptr;
+}
+
+void game::update_pending_mine() {
+    if (!pending_mine_target_) {
+        return;
+    }
+    if (!started_ || in_pod_ || player_dead_ || !player_ship_
+        || player_ship_->destroyed() || !active_scene_ || station_docked()
+        || warp_.active() || docking_active()
+        || target_ != pending_mine_target_
+        || pending_mine_target_->destroyed()) {
+        pending_mine_target_ = nullptr;
+        return;
+    }
+    if (Vector3Distance(player_ship_->position(),
+                        pending_mine_target_->aim_point())
+        <= drone_control_range() + 1e-4f) {
+        issue_mine_orders(*pending_mine_target_);
+        return;
+    }
+    if (player_ship_->navigation_mode() == nav_mode::idle) {
+        pending_mine_target_ = nullptr;
     }
 }
 
@@ -1198,6 +1282,8 @@ void game::init_fresh_progress() {
             station_storage_.add_cargo(scene_id::station, items[i].id, 1);
         }
     }
+    station_storage_.add_cargo(scene_id::station, "light_drone", 4);
+    station_storage_.add_cargo(scene_id::station, "mining_drone", 4);
     aurels_ = 1000;
     manufacturing_ = {};
     mission_state_init(missions_);
@@ -2224,6 +2310,20 @@ void game::handle_input() {
                 fit_weapon(hangar_action.slot_index, hangar_action.weapon_id);
             } else if (hangar_action.action == hangar_window_action::clear_slot) {
                 clear_slot(hangar_action.slot_index);
+            } else if (hangar_action.action == hangar_window_action::load_drone
+                       && hangar_action.drone_id) {
+                if (station_storage_.transfer_drones_to_bay(
+                        dock_origin_scene_, fleet_,
+                        hangar_action.drone_id, 1)) {
+                    request_save();
+                }
+            } else if (hangar_action.action == hangar_window_action::unload_drone
+                       && hangar_action.drone_id) {
+                if (station_storage_.transfer_drones_from_bay(
+                        dock_origin_scene_, fleet_,
+                        hangar_action.drone_id, 1)) {
+                    request_save();
+                }
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
@@ -2349,6 +2449,8 @@ void game::handle_input() {
                 launch_drones();
             } else if (drone_action.action == drone_window_action::recall_all) {
                 recall_all_drones();
+            } else if (drone_action.action == drone_window_action::mine) {
+                mine_drones();
             } else if (drone_action.action == drone_window_action::engage) {
                 engage_drones();
             }
@@ -2636,6 +2738,7 @@ void game::simulate(float dt) {
     update_target_lock();
     active_scene_->update(dt);
     update_deployed_drones();
+    update_pending_mine();
     update_wreck_actions(dt);
     update_container_actions(dt);
     if (active_scene_) {
@@ -2675,7 +2778,7 @@ void game::present(float dt) {
         if (targetable* picked = target_list_.update(
                 active_scene_->ships(), active_scene_->asteroids(), target_,
                 player_ship_ ? player_ship_->position() : Vector3 { 0.0f, 0.0f, 0.0f },
-                player_ship_)) {
+                player_ship_, can_target_asteroid())) {
             set_target(picked);
         }
         if (target_list_.take_close_request()) {
@@ -2771,7 +2874,7 @@ void game::update_target_lock() {
         return;
     }
     if (target_ && target_->kind() == target_kind::asteroid
-        && (!player_ship_ || !player_ship_->has_mining_weapon())) {
+        && !can_target_asteroid()) {
         clear_target();
         return;
     }
@@ -2928,7 +3031,7 @@ ship* game::selected_ship() const {
 
 void game::set_target(targetable* target) {
     if (target && target->kind() == target_kind::asteroid
-        && (!player_ship_ || !player_ship_->has_mining_weapon())) {
+        && !can_target_asteroid()) {
         return;
     }
     if (target == target_) {
@@ -3441,9 +3544,7 @@ void game::issue_double_click_order() {
     }
 
     if (asteroid_rock* hit = raycast_asteroid(ray, active_scene_->asteroids())) {
-        if (player_ship_->has_mining_weapon()) {
-            set_target(hit);
-        }
+        set_target(hit);
         player_ship_->order_approach(*hit);
         return;
     }
@@ -3483,7 +3584,7 @@ void game::select_target_at_mouse() {
         }
     }
 
-    if (player_ship_ && player_ship_->has_mining_weapon() && active_scene_) {
+    if (can_target_asteroid() && active_scene_) {
         if (asteroid_rock* hit =
                 raycast_asteroid(ray, active_scene_->asteroids())) {
             set_target(hit);
@@ -3513,7 +3614,7 @@ void game::select_target_at_mouse() {
         }
     }
 
-    if (player_ship_ && player_ship_->has_mining_weapon() && active_scene_) {
+    if (can_target_asteroid() && active_scene_) {
         if (asteroid_rock* hit = brackets_.pick_asteroid(
                 camera_, window_.width(), window_.height(),
                 active_scene_->asteroids(), target_, mouse)) {

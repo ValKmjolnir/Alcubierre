@@ -114,10 +114,24 @@ skills_window::layout skills_window::layout_for(
     l.rows_top = int(panel.y) + l.header_height + l.padding;
     const int action_top = int(panel.y + panel.height) - l.padding
         - ui_scaled(int(kActionHeight), s, 22);
+    const int gap = ui_scaled(8, s, 4);
+    const float content_width = panel.width - 2.0f * float(l.padding);
+    float dequeue_width = std::max(
+        float(ui_scaled(140, s, 76)), content_width * 0.26f);
+    if (content_width - dequeue_width - float(gap) < 80.0f) {
+        dequeue_width = std::max(
+            content_width - float(gap) - 80.0f, 0.0f);
+    }
     l.action = {
-        panel.x + l.padding,
+        panel.x + float(l.padding),
         float(action_top),
-        panel.width - 2.0f * l.padding,
+        content_width - dequeue_width - float(gap),
+        float(ui_scaled(int(kActionHeight), s, 22))
+    };
+    l.dequeue = {
+        l.action.x + l.action.width + float(gap),
+        float(action_top),
+        dequeue_width,
         float(ui_scaled(int(kActionHeight), s, 22))
     };
     l.row_height = ui_scaled(int(kRowHeight), s, 40);
@@ -184,6 +198,8 @@ skills_window_result skills_window::update(const skill_state& skills,
             drag_offset_ = { mouse.x - rect_.x, mouse.y - rect_.y };
         } else if (CheckCollisionPointRec(mouse, l.action)) {
             pressed_kind_ = press_kind::action;
+        } else if (CheckCollisionPointRec(mouse, l.dequeue)) {
+            pressed_kind_ = press_kind::dequeue;
         } else {
             const int row = row_at(l, mouse, row_count);
             if (row >= 0) {
@@ -239,25 +255,35 @@ skills_window_result skills_window::update(const skill_state& skills,
         }
         return result;
     }
+    if (selected_ < 0 || selected_ >= row_count) {
+        return result;
+    }
+    if (kind == press_kind::dequeue) {
+        if (CheckCollisionPointRec(mouse, l.dequeue)
+            && skill_queued_levels(skills, selected_) > 0) {
+            result.action = skills_window_action::dequeue;
+            result.index = selected_;
+        }
+        return result;
+    }
     if (kind != press_kind::action
         || !CheckCollisionPointRec(mouse, l.action)) {
         return result;
     }
-    if (selected_ < 0 || selected_ >= row_count) {
-        return result;
-    }
     const int active = skill_active(skills);
-    if (!skill_can_train(skills, selected_) || selected_ == active) {
+    if (skill_level(skills, selected_) >= kSkillMaxLevel
+        || !skill_prerequisites_met(skills, selected_)) {
         return result;
     }
-    if (skill_is_queued(skills, selected_)) {
-        result.action = skills_window_action::dequeue;
-    } else if (active < 0) {
-        result.action = skills_window_action::train;
-    } else {
+    if (active < 0) {
+        if (skill_can_train(skills, selected_)) {
+            result.action = skills_window_action::train;
+            result.index = selected_;
+        }
+    } else if (skill_can_queue_more(skills, selected_)) {
         result.action = skills_window_action::queue;
+        result.index = selected_;
     }
-    result.index = selected_;
     return result;
 }
 
@@ -321,6 +347,7 @@ void skills_window::draw(const skill_state& skills) const {
         const bool is_active = row == active;
         const bool selected = row == selected_;
         const int queue_pos = skill_queue_position(skills, row);
+        const int queue_levels = skill_queued_levels(skills, row);
         const bool locked = !skill_prerequisites_met(skills, row);
         const bool hovered = row_at(l, mouse, row_count) == row;
         const int row_y = l.rows_top + visible * l.row_height;
@@ -367,8 +394,13 @@ void skills_window::draw(const skill_state& skills) const {
                 snprintf(percent, sizeof(percent), "LOCKED");
             }
             percent_color = kMuted;
-        } else if (queue_pos > 0) {
-            snprintf(percent, sizeof(percent), "QUEUE #%d", queue_pos);
+        } else if (queue_levels > 0) {
+            if (queue_levels > 1) {
+                snprintf(percent, sizeof(percent), "QUEUE #%d x%d",
+                         queue_pos, queue_levels);
+            } else {
+                snprintf(percent, sizeof(percent), "QUEUE #%d", queue_pos);
+            }
             percent_color = kAccent;
         } else {
             snprintf(percent, sizeof(percent), "%d%%", int(fraction * 100.0f));
@@ -392,6 +424,10 @@ void skills_window::draw(const skill_state& skills) const {
     bool can_act = false;
     char action_label[96];
     snprintf(action_label, sizeof(action_label), "TRAIN");
+    int selected_queue_levels = 0;
+    if (selected_ >= 0 && selected_ < row_count) {
+        selected_queue_levels = skill_queued_levels(skills, selected_);
+    }
     if (selected_ < 0 || selected_ >= row_count) {
         snprintf(action_label, sizeof(action_label), "SELECT SKILL");
     } else if (skill_level(skills, selected_) >= kSkillMaxLevel) {
@@ -411,19 +447,35 @@ void skills_window::draw(const skill_state& skills) const {
                 break;
             }
         }
+    } else if (active < 0) {
+        if (skill_can_train(skills, selected_)) {
+            snprintf(action_label, sizeof(action_label), "TRAIN LV %d",
+                     skill_level(skills, selected_) + 1);
+            can_act = true;
+        }
+    } else if (skill_can_queue_more(skills, selected_)) {
+        snprintf(action_label, sizeof(action_label), "QUEUE LV %d",
+                 skill_next_queued_level(skills, selected_));
+        can_act = true;
     } else if (selected_ == active) {
         snprintf(action_label, sizeof(action_label), "TRAINING");
-    } else if (skill_is_queued(skills, selected_)) {
-        snprintf(action_label, sizeof(action_label), "REMOVE FROM QUEUE");
-        can_act = true;
-    } else if (active >= 0) {
-        snprintf(action_label, sizeof(action_label), "ADD TO QUEUE");
-        can_act = true;
     } else {
-        can_act = true;
+        snprintf(action_label, sizeof(action_label), "MAX QUEUED");
     }
-    const char* label = action_label;
-    draw_button(l.action, label, can_act,
-                CheckCollisionPointRec(mouse, l.action),
-                ui_scaled(15, s, 11));
+    const int button_font = ui_scaled(15, s, 11);
+    draw_button(l.action, action_label, can_act,
+                CheckCollisionPointRec(mouse, l.action), button_font);
+
+    char dequeue_label[48];
+    if (selected_queue_levels > 0 && selected_ >= 0 && selected_ < row_count) {
+        const int last_level = skill_level(skills, selected_)
+            + (selected_ == active ? 1 : 0) + selected_queue_levels;
+        snprintf(dequeue_label, sizeof(dequeue_label), "REMOVE LV %d",
+                 last_level);
+    } else {
+        snprintf(dequeue_label, sizeof(dequeue_label), "NO QUEUE");
+    }
+    draw_button(l.dequeue, dequeue_label, selected_queue_levels > 0,
+                CheckCollisionPointRec(mouse, l.dequeue),
+                ui_scaled(13, s, 10));
 }

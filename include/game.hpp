@@ -203,6 +203,7 @@ private:
     float hack_remaining_ = 0.0f;
     std::vector<deployed_drone> deployed_drones_;
     std::vector<drone*> drone_view_;
+    asteroid_rock* pending_mine_target_ = nullptr;
     float drone_orbit_phase_ = 0.0f;
     double simulation_accumulator_ = 0.0;
     warp_driver warp_;
@@ -286,11 +287,15 @@ private:
     void perform_container_action(relic_container& target);
     void update_container_actions(float dt);
     float drone_control_range() const;
+    bool can_target_asteroid() const;
     bool is_floating_window(const modal_layer* layer) const;
     player_ship_state* current_ship_state();
     drone_window_context make_drone_context();
     void launch_drones();
     void recall_all_drones();
+    void mine_drones();
+    void issue_mine_orders(asteroid_rock& rock);
+    void update_pending_mine();
     void engage_drones();
     void update_deployed_drones();
     void recover_deployed_drones();

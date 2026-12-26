@@ -754,11 +754,14 @@ bool save_decode_skills(const save_chunk& chunk, skill_state& skills) {
                 || index >= int(skills.skills.size())) {
                 return false;
             }
-            if (int(skills.queue.size()) >= kSkillMaxQueue
-                || index == skills.active_skill
-                || skills.skills[static_cast<size_t>(index)].level
-                    >= kSkillMaxLevel
-                || skill_is_queued(skills, index)) {
+            if (int(skills.queue.size()) >= kSkillMaxQueue) {
+                continue;
+            }
+            const int pending =
+                skills.skills[static_cast<size_t>(index)].level
+                + (skills.active_skill == index ? 1 : 0)
+                + skill_queued_levels(skills, index);
+            if (pending >= kSkillMaxLevel) {
                 continue;
             }
             skills.queue.push_back(index);

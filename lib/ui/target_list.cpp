@@ -105,7 +105,8 @@ targetable* target_list::update(const std::vector<ship*>& ships,
                                 const std::vector<asteroid_rock*>& asteroids,
                                 const targetable* target,
                                 const Vector3& player_position,
-                                const ship* player) {
+                                const ship* player,
+                                bool allow_asteroids) {
     (void)target;
 
     if (!panel.get_visible()) {
@@ -140,7 +141,8 @@ targetable* target_list::update(const std::vector<ship*>& ships,
             units_to_km(Vector3Distance(player_position, candidate->aim_point())),
             locking,
             locked,
-            is_lockable(*candidate, player),
+            is_lockable(*candidate, player)
+                || (allow_asteroids && !candidate->destroyed()),
             player ? player->lock_progress(candidate) : 0.0f
         });
     }

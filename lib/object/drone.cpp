@@ -6,8 +6,10 @@
 #include <cmath>
 
 #include "combat/combat_feed.hpp"
+#include "object/asteroid_field.hpp"
 #include "object/model_object.hpp"
 #include "rendering/mesh_renderer.hpp"
+#include "ship/ore_def.hpp"
 #include "ship/ship.hpp"
 
 namespace {
@@ -22,7 +24,8 @@ constexpr float kMinSpeed = 0.05f;
 drone::drone(mesh_renderer& renderer, const drone_def& def, ship& owner,
              const Vector3& position, float yaw_deg,
              const ship_durability& health, float damage_mult,
-             float speed_mult, float hp_mult, float orbit_phase)
+             float speed_mult, float hp_mult, float orbit_phase,
+             float mining_yield_mult)
     : def_(&def)
     , owner_(&owner)
     , position_(position)
@@ -30,6 +33,7 @@ drone::drone(mesh_renderer& renderer, const drone_def& def, ship& owner,
     , length_(def.model_length)
     , damage_mult_(damage_mult)
     , speed_mult_(speed_mult)
+    , mining_yield_mult_(mining_yield_mult)
     , orbit_phase_(orbit_phase) {
     max_health_.shield = def.shield * hp_mult;
     max_health_.armor = def.armor * hp_mult;
@@ -44,11 +48,19 @@ drone::drone(mesh_renderer& renderer, const drone_def& def, ship& owner,
     }
     beam_.set_active(true);
     beam_.set_firing(false);
-    beam_.set_color(160, 225, 255, 235);
-    beam_.set_width(0.035f);
+    if (def.role == drone_role::mining) {
+        beam_.set_color(110, 255, 205, 235);
+        beam_.set_width(0.05f);
+        beam_.set_pulse_speed(4.0f);
+    } else {
+        beam_.set_color(160, 225, 255, 235);
+        beam_.set_width(0.035f);
+    }
     beam_.set_intensity(1.0f);
     beam_.set_pulse_enabled(true);
-    beam_.set_pulse_speed(14.0f);
+    if (def.role != drone_role::mining) {
+        beam_.set_pulse_speed(14.0f);
+    }
 }
 
 drone::~drone() = default;
@@ -117,6 +129,9 @@ void drone::update(float dt) {
     if (!owner_ || owner_->destroyed()) {
         task_ = drone_task::escort;
         target_ = nullptr;
+        mine_target_ = nullptr;
+        carried_ore_ = 0;
+        ore_id_ = nullptr;
         beam_.set_firing(false);
         return;
     }
@@ -136,10 +151,85 @@ void drone::update(float dt) {
         const float closing_overshoot = Vector3Length(velocity_) * dt * 2.0f;
         if (Vector3Distance(position_, center)
             <= dock_radius + closing_overshoot) {
+            if (carried_ore_ > 0 && ore_id_) {
+                owner_->deliver_ore(ore_id_, carried_ore_);
+            }
+            carried_ore_ = 0;
+            ore_id_ = nullptr;
+            mine_target_ = nullptr;
             docked_ = true;
             velocity_ = {};
             if (model_) {
                 model_->set_pose(position_, yaw_deg_);
+            }
+            return;
+        }
+        steer_toward(center, dt);
+        return;
+    }
+
+    if (task_ == drone_task::mining) {
+        if (!def_ || def_->role != drone_role::mining
+            || !mine_target_ || mine_target_->destroyed()) {
+            mine_target_ = nullptr;
+            mine_cycle_ = 0.0f;
+            task_ = drone_task::escort;
+            beam_.set_firing(false);
+            return;
+        }
+        const Vector3 center = mine_target_->aim_point();
+        const float rock_radius = mine_target_->marker_length() * 0.5f;
+        const float radius = rock_radius + def_->orbit_radius * 0.5f;
+        const float distance = Vector3Distance(position_, center);
+        if (distance <= def_->weapon_range + rock_radius) {
+            steer_toward(orbit_point(center, radius), dt);
+            beam_.set_positions(aim_point(), center);
+            beam_.set_firing(true);
+            mine_cycle_ += dt;
+            if (mine_cycle_ >= def_->mining_cycle_seconds) {
+                int yield = int(lroundf(
+                    def_->mining_yield * mining_yield_mult_));
+                if (def_->mining_yield > 0.0f && yield < 1) {
+                    yield = 1;
+                }
+                const int extracted = mine_target_->extract_ore(yield);
+                mine_cycle_ = 0.0f;
+                beam_.set_firing(false);
+                if (extracted > 0) {
+                    carried_ore_ = extracted;
+                    ore_id_ = ore_for(mine_target_->ore)->id;
+                    task_ = drone_task::hauling;
+                } else {
+                    mine_target_ = nullptr;
+                    task_ = drone_task::escort;
+                }
+            }
+        } else {
+            beam_.set_firing(false);
+            steer_toward(orbit_point(center, radius), dt);
+        }
+        return;
+    }
+
+    if (task_ == drone_task::hauling) {
+        beam_.set_firing(false);
+        const Vector3 center = owner_->position();
+        const float dock_radius = fmaxf(
+            owner_->ship_class().length * kDockScale, kDockMinRadius);
+        const float closing_overshoot = Vector3Length(velocity_) * dt * 2.0f;
+        if (Vector3Distance(position_, center)
+            <= dock_radius + closing_overshoot) {
+            if (carried_ore_ > 0 && ore_id_) {
+                owner_->deliver_ore(ore_id_, carried_ore_);
+            }
+            carried_ore_ = 0;
+            ore_id_ = nullptr;
+            if (mine_target_ && !mine_target_->destroyed()) {
+                task_ = drone_task::mining;
+                mine_cycle_ = 0.0f;
+            } else {
+                mine_target_ = nullptr;
+                task_ = drone_task::escort;
             }
             return;
         }
@@ -238,7 +328,8 @@ void drone::take_damage(float amount) {
 }
 
 void drone::order_engage(ship& target) {
-    if (docked_ || destroyed() || target.destroyed()) {
+    if (docked_ || destroyed() || target.destroyed()
+        || !def_ || def_->role != drone_role::combat) {
         return;
     }
     target_ = &target;
@@ -246,17 +337,64 @@ void drone::order_engage(ship& target) {
     cooldown_ = 0.0f;
 }
 
+void drone::order_mine(asteroid_rock& target) {
+    if (docked_ || destroyed() || target.destroyed()
+        || !def_ || def_->role != drone_role::mining) {
+        return;
+    }
+    target_ = nullptr;
+    mine_target_ = &target;
+    if (task_ != drone_task::hauling) {
+        task_ = drone_task::mining;
+        mine_cycle_ = 0.0f;
+    }
+    beam_.set_firing(false);
+}
+
+float drone::mine_progress_fraction() const {
+    if (!def_ || def_->mining_cycle_seconds <= 0.0f) {
+        return 0.0f;
+    }
+    if (task_ == drone_task::hauling) {
+        return 1.0f;
+    }
+    if (task_ != drone_task::mining) {
+        return 0.0f;
+    }
+    return Clamp(mine_cycle_ / def_->mining_cycle_seconds, 0.0f, 1.0f);
+}
+
 void drone::order_recall() {
     if (docked_ || destroyed()) {
         return;
     }
+    if (task_ == drone_task::mining && mine_target_
+        && !mine_target_->destroyed() && def_
+        && def_->mining_cycle_seconds > 0.0f && mine_cycle_ > 0.0f) {
+        const float fraction = Clamp(
+            mine_cycle_ / def_->mining_cycle_seconds, 0.0f, 1.0f);
+        const int yield = int(lroundf(
+            def_->mining_yield * mining_yield_mult_ * fraction));
+        if (yield > 0) {
+            const int extracted = mine_target_->extract_ore(yield);
+            if (extracted > 0) {
+                carried_ore_ += extracted;
+                ore_id_ = ore_for(mine_target_->ore)->id;
+            }
+        }
+    }
     target_ = nullptr;
+    mine_target_ = nullptr;
+    mine_cycle_ = 0.0f;
     task_ = drone_task::returning;
     beam_.set_firing(false);
 }
 
 void drone::abandon() {
     target_ = nullptr;
+    mine_target_ = nullptr;
+    carried_ore_ = 0;
+    ore_id_ = nullptr;
     docked_ = true;
     beam_.set_firing(false);
 }

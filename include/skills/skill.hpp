@@ -22,6 +22,7 @@ enum skill_id {
     skill_light_drone_operation,
     skill_medium_drone_operation,
     skill_heavy_drone_operation,
+    skill_mining_drone_operation,
     skill_count
 };
 
@@ -66,9 +67,15 @@ bool skill_prerequisites_met(const skill_state& state, int index);
 bool skill_can_train(const skill_state& state, int index);
 bool skill_start_training(skill_state& state, int index);
 bool skill_is_queued(const skill_state& state, int index);
+// Number of queued levels for one skill; each entry trains one level.
+int skill_queued_levels(const skill_state& state, int index);
 // Returns the 1-based queue position, or 0 when not queued.
 int skill_queue_position(const skill_state& state, int index);
 int skill_queue_size(const skill_state& state);
+// True when another level of this skill fits in the training queue.
+bool skill_can_queue_more(const skill_state& state, int index);
+// Level that a new queue entry for this skill would train, or 0 when full.
+int skill_next_queued_level(const skill_state& state, int index);
 bool skill_queue_add(skill_state& state, int index);
 bool skill_queue_remove(skill_state& state, int index);
 // Returns true when the active skill gained at least one level.
@@ -91,6 +98,7 @@ struct skill_bonuses {
     float light_drone_damage_mult = 1.0f;
     float medium_drone_damage_mult = 1.0f;
     float heavy_drone_damage_mult = 1.0f;
+    float mining_drone_yield_mult = 1.0f;
 };
 
 skill_bonuses skill_bonuses_for(const skill_state& state);

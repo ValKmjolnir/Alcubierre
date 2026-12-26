@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "combat/weapon_def.hpp"
+#include "drone/drone.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/ship_class.hpp"
 #include "ship/station_storage.hpp"
@@ -79,6 +80,18 @@ int ship_blueprint_price(const ship_class_def& cls) {
     return (cost.iron * 24 + cost.titanium * 52 + cost.components * 44) * 2;
 }
 
+int drone_buy_price(const drone_def& drone) {
+    if (drone.role == drone_role::mining) {
+        return 180;
+    }
+    switch (drone.size) {
+    case drone_size::light: return 120;
+    case drone_size::medium: return 260;
+    case drone_size::heavy: return 560;
+    }
+    return 120;
+}
+
 struct catalog_holder {
     std::deque<std::string> text;
     std::vector<item_def> items;
@@ -96,6 +109,15 @@ const catalog_holder& catalog_holder_instance() {
         h.items.push_back({ "relic_artifact", "Relic Artifact", item_kind::artifact, 120, 72 });
         h.items.push_back({ "data_artifact", "Data Artifact", item_kind::artifact, 90, 54 });
         h.items.push_back({ "probe_core", "Scanner Probe", item_kind::probe, 40, 24 });
+        const drone_def* drones = drone_definitions();
+        const int drone_count = drone_definition_count();
+        for (int i = 0; i < drone_count; i++) {
+            const int buy = drone_buy_price(drones[i]);
+            h.items.push_back({
+                drones[i].id, drones[i].name, item_kind::drone,
+                buy, buy * 60 / 100
+            });
+        }
         const weapon_def* weapons = weapon_catalog();
         const int count = weapon_catalog_size();
         for (int i = 0; i < count; i++) {
@@ -227,6 +249,7 @@ const char* item_kind_label(item_kind kind) {
     case item_kind::salvage: return "SALVAGE";
     case item_kind::artifact: return "ARTIFACT";
     case item_kind::probe: return "PROBE";
+    case item_kind::drone: return "DRONE";
     }
     return "--";
 }

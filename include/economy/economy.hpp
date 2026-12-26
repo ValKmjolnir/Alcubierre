@@ -12,7 +12,8 @@ enum class item_kind {
     blueprint,
     salvage,
     artifact,
-    probe
+    probe,
+    drone
 };
 
 struct item_def {

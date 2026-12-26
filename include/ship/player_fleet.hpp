@@ -27,11 +27,15 @@ struct player_ship_state {
     bool has_runtime = false;
 };
 
-void player_fleet_seed_drones(player_ship_state& state,
-                              const ship_class_def& cls);
 int player_fleet_drone_count(const player_ship_state& state,
                              const char* drone_id);
 float player_fleet_drone_bay_used(const player_ship_state& state);
+float player_fleet_drone_bay_capacity(const player_ship_state& state);
+bool player_fleet_can_add_drone(const player_ship_state& state,
+                                const char* drone_id);
+bool player_fleet_add_drone(player_ship_state& state, const char* drone_id);
+bool player_fleet_remove_drone(player_ship_state& state,
+                               const char* drone_id);
 
 bool cargo_add(std::vector<cargo_entry>& items, const char* item_id,
                int count);

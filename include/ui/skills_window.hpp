@@ -38,6 +38,7 @@ private:
         Rectangle panel {};
         Rectangle close {};
         Rectangle action {};
+        Rectangle dequeue {};
         int padding = 0;
         int header_height = 0;
         int rows_top = 0;
@@ -50,7 +51,8 @@ private:
         none,
         close,
         row,
-        action
+        action,
+        dequeue
     };
 
     layout compute_layout(const Rectangle& avoid) const;

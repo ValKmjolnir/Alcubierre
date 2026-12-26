@@ -461,6 +461,14 @@ void test_economy() {
           "economy catalog contains weapon blueprints");
     check(find_item("bp_corvette_glb") != nullptr,
           "economy catalog contains ship blueprints");
+    const item_def* light_drone = find_item("light_drone");
+    const item_def* mining_drone = find_item("mining_drone");
+    check(light_drone && light_drone->kind == item_kind::drone
+              && light_drone->buy_price > 0
+              && light_drone->sell_price > 0
+              && mining_drone && mining_drone->kind == item_kind::drone
+              && mining_drone->buy_price > light_drone->buy_price,
+          "economy catalog trades combat and mining drone items");
     check(blueprint_recipe_count()
               == weapon_catalog_size() + hangar_classes,
           "every weapon and hangar ship has one blueprint recipe");
@@ -1020,6 +1028,8 @@ void test_skills() {
     check(skill_index_for_id("mining") == skill_mining
               && skill_index_for_id("gunnery") == skill_gunnery
               && skill_index_for_id("astrometrics") == skill_astrometrics
+              && skill_index_for_id("mining_drone_operation")
+                  == skill_mining_drone_operation
               && skill_index_for_id("missing") == -1,
           "skills are looked up by id");
 
@@ -1050,26 +1060,38 @@ void test_skills() {
           "reaching the level duration reports a level up");
     check(skill_level(state, skill_mining) == 1,
           "training advances the skill level");
+    check(skill_active(state) == -1,
+          "training stops after one level when the queue is empty");
     check_near(skill_progress_fraction(state, skill_mining), 0.0f, 1e-5f,
                "a fresh level starts from zero progress");
 
     check(skill_start_training(state, skill_gunnery),
-          "another skill can take over the training slot");
+          "another skill can start its next level");
     check(skill_active(state) == skill_gunnery,
-          "switching training updates the active slot");
+          "starting training updates the active slot");
     skill_update(state, 30.0f);
-    check(skill_level(state, skill_gunnery) == 1,
+    check(skill_level(state, skill_gunnery) == 1
+              && skill_active(state) == -1,
           "second level one timing completes the first level");
 
     check(skill_start_training(state, skill_mining),
-          "can switch back to a partially trained skill");
+          "can start the next level of a trained skill");
     check(skill_level(state, skill_mining) == 1,
-          "switching preserves the previous level");
-    skill_update(state, 60.0f + 90.0f + 120.0f + 150.0f + 1.0f);
+          "starting again preserves the previous level");
+    skill_update(state, 60.0f);
+    check(skill_level(state, skill_mining) == 2
+              && skill_active(state) == -1,
+          "training level two uses its own duration");
+    for (int level = 2; level < kSkillMaxLevel; level++) {
+        check(skill_start_training(state, skill_mining),
+              "each further level can be started individually");
+        const float needed = skill_seconds_to_next(state, skill_mining);
+        skill_update(state, needed);
+        check(skill_active(state) == -1,
+              "finishing a level never rolls into the next one automatically");
+    }
     check(skill_level(state, skill_mining) == kSkillMaxLevel,
-          "training reaches the maximum level");
-    check(skill_active(state) == -1,
-          "training stops when the skill reaches max level");
+          "training reaches the maximum level one level at a time");
     check(!skill_start_training(state, skill_mining),
           "maxed skills cannot start training again");
     check(!skill_start_training(state, -1)
@@ -1080,7 +1102,8 @@ void test_skills() {
     skill_state_init(limited);
     check(!skill_prerequisites_met(limited, skill_drone_interfacing)
               && !skill_can_train(limited, skill_drone_interfacing)
-              && !skill_start_training(limited, skill_drone_interfacing),
+              && !skill_start_training(limited, skill_drone_interfacing)
+              && !skill_can_train(limited, skill_mining_drone_operation),
           "drone skills stay locked until the base drones skill is trained");
     check(skill_start_training(limited, skill_drones),
           "the prerequisite-free base skill can start training");
@@ -1098,6 +1121,8 @@ void test_skills() {
     check(skill_can_train(limited, skill_medium_drone_operation)
               && !skill_can_train(limited, skill_heavy_drone_operation),
           "medium drone operation unlocks before heavy drone operation");
+    check(skill_can_train(limited, skill_mining_drone_operation),
+          "mining drone operation is trainable after unlocking drones");
 
     skill_state queue_state;
     skill_state_init(queue_state);
@@ -1105,25 +1130,52 @@ void test_skills() {
               && skill_active(queue_state) == skill_gunnery
               && skill_queue_size(queue_state) == 0,
           "queuing an idle slot starts training immediately");
+    check(skill_next_queued_level(queue_state, skill_gunnery) == 2
+              && skill_queue_add(queue_state, skill_gunnery),
+          "the active skill can queue its next level");
     check(skill_queue_add(queue_state, skill_mining)
-              && skill_queue_add(queue_state, skill_navigation),
-          "skills can be appended to the training queue");
-    check(!skill_queue_add(queue_state, skill_mining)
-              && skill_queue_size(queue_state) == 2,
-          "duplicate queue entries are rejected");
-    check(skill_queue_position(queue_state, skill_mining) == 1
-              && skill_queue_position(queue_state, skill_navigation) == 2
+              && skill_queue_add(queue_state, skill_navigation)
+              && skill_queue_size(queue_state) == 3,
+          "more skills can be appended to the training queue");
+    check(skill_queued_levels(queue_state, skill_gunnery) == 1
+              && skill_queue_position(queue_state, skill_gunnery) == 1
+              && skill_queue_position(queue_state, skill_mining) == 2
+              && skill_queue_position(queue_state, skill_navigation) == 3
               && skill_is_queued(queue_state, skill_navigation),
           "queue positions follow insertion order");
-    check(skill_queue_remove(queue_state, skill_mining)
-              && skill_queue_size(queue_state) == 1
+
+    skill_update(queue_state, 30.0f);
+    check(skill_level(queue_state, skill_gunnery) == 1
+              && skill_active(queue_state) == skill_gunnery
+              && skill_queue_size(queue_state) == 2,
+          "finishing a level promotes the next queued skill level");
+    skill_update(queue_state, 60.0f);
+    check(skill_level(queue_state, skill_gunnery) == 2
+              && skill_active(queue_state) == skill_mining
               && skill_queue_position(queue_state, skill_navigation) == 1,
-          "queued skills can be removed");
-    skill_update(queue_state, 450.0f);
-    check(skill_level(queue_state, skill_gunnery) == kSkillMaxLevel
-              && skill_active(queue_state) == skill_navigation
+          "queued levels advance one level at a time");
+    check(skill_queue_remove(queue_state, skill_navigation)
               && skill_queue_size(queue_state) == 0,
-          "finishing a skill promotes the next queued skill");
+          "queued skills can be removed");
+    skill_update(queue_state, 30.0f);
+    check(skill_level(queue_state, skill_mining) == 1
+              && skill_active(queue_state) == -1,
+          "training stops once the queue is exhausted");
+
+    skill_state multi_queue;
+    skill_state_init(multi_queue);
+    skill_start_training(multi_queue, skill_gunnery);
+    bool queued_to_max = true;
+    for (int level = 2; level <= kSkillMaxLevel; level++) {
+        queued_to_max = queued_to_max
+            && skill_queue_add(multi_queue, skill_gunnery);
+    }
+    check(queued_to_max
+              && skill_queued_levels(multi_queue, skill_gunnery)
+                  == kSkillMaxLevel - 1
+              && skill_next_queued_level(multi_queue, skill_gunnery) == 0
+              && !skill_queue_add(multi_queue, skill_gunnery),
+          "queued levels cannot exceed the skill level cap");
 
     skill_state full_queue;
     skill_state_init(full_queue);
@@ -1176,6 +1228,8 @@ void test_skills() {
                "medium drone operation adds 5% medium drone damage per level");
     check_near(maxed.heavy_drone_damage_mult, 1.25f, 1e-4f,
                "heavy drone operation adds 5% heavy drone damage per level");
+    check_near(maxed.mining_drone_yield_mult, 1.875f, 1e-4f,
+               "drone interfacing and mining drone operation scale mining yield");
     check(skill_index_for_id("drones") == skill_drones
               && skill_index_for_id("drone_avionics") == skill_drone_avionics
               && skill_index_for_id("heavy_drone_operation")
@@ -1196,18 +1250,24 @@ void test_skills() {
 void test_drones() {
     const drone_def* defs = drone_definitions();
     const int count = drone_definition_count();
-    check(count == 3, "drone catalog defines light, medium and heavy drones");
+    check(count == 4,
+          "drone catalog defines three combat roles and a mining drone");
     bool fields_valid = true;
     bool sizes_seen[3] = { false, false, false };
     for (int i = 0; i < count; i++) {
         const drone_def& def = defs[i];
+        const bool combat_valid = def.role == drone_role::combat
+            && def.damage > 0.0f && def.cooldown > 0.0f;
+        const bool mining_valid = def.role == drone_role::mining
+            && def.mining_yield > 0.0f
+            && def.mining_cycle_seconds > 0.0f;
         fields_valid = fields_valid
             && def.id && def.id[0] != '\0'
             && def.name && def.name[0] != '\0'
             && def.volume > 0.0f && def.bandwidth > 0.0f
             && def.max_speed > 0.0f && def.acceleration > 0.0f
             && def.orbit_radius > 0.0f && def.weapon_range > 0.0f
-            && def.damage > 0.0f && def.cooldown > 0.0f
+            && (combat_valid || mining_valid)
             && def.shield > 0.0f && def.armor > 0.0f
             && def.structure > 0.0f && def.shield_regen > 0.0f
             && def.model_path && def.model_path[0] != '\0'
@@ -1216,12 +1276,17 @@ void test_drones() {
         if (def.size == drone_size::medium) sizes_seen[1] = true;
         if (def.size == drone_size::heavy) sizes_seen[2] = true;
     }
-    check(fields_valid, "drone definitions carry complete combat stats");
+    check(fields_valid, "drone definitions carry complete combat or mining stats");
     check(sizes_seen[0] && sizes_seen[1] && sizes_seen[2],
           "drone catalog covers all three sizes");
+    const drone_def* mining = find_drone("mining_drone");
     check(find_drone("light_drone") == &defs[0]
-              && find_drone("missing_drone") == nullptr,
-          "drones are looked up by id");
+              && find_drone("missing_drone") == nullptr
+              && mining && mining->role == drone_role::mining
+              && mining->volume == 5.0f && mining->bandwidth == 5.0f
+              && mining->mining_yield == 240.0f
+              && mining->mining_cycle_seconds == 60.0f,
+          "mining drone is looked up by id with laser-equivalent yield");
     check(TextIsEqual(drone_size_label(drone_size::light), "LIGHT")
               && TextIsEqual(drone_size_label(drone_size::heavy), "HEAVY"),
           "drone sizes have readable labels");
@@ -1248,11 +1313,41 @@ void test_drones() {
     }
     check(corvette_index >= 0, "starter fleet contains the corvette");
     if (corvette_index >= 0) {
+        fleet.set_active(corvette_index);
         const player_ship_state& state = fleet.at(corvette_index);
-        check(player_fleet_drone_count(state, "light_drone") == 2,
-              "corvette starts with two light drones");
-        check_near(player_fleet_drone_bay_used(state), 10.0f, 1e-4f,
-                   "stowed drones fill the corvette drone bay");
+        check(player_fleet_drone_count(state, "light_drone") == 0
+                  && player_fleet_drone_bay_used(state) == 0.0f,
+              "ships no longer start with preloaded drones");
+        check_near(player_fleet_drone_bay_capacity(state),
+                   corvette->drone_bay, 1e-4f,
+                   "drone bay capacity comes from the ship class");
+
+        station_storage storage;
+        storage.add_cargo(scene_id::station, "light_drone", 3);
+        storage.add_cargo(scene_id::station, "mining_drone", 2);
+        check(storage.transfer_drones_to_bay(
+                  scene_id::station, fleet, "light_drone", 2),
+              "station drones load into the ship bay");
+        check(player_fleet_drone_count(state, "light_drone") == 2
+                  && storage.cargo_count(scene_id::station, "light_drone") == 1
+                  && player_fleet_drone_bay_used(state) == 10.0f,
+              "loading consumes station stock and fills bay volume");
+        check(!storage.transfer_drones_to_bay(
+                   scene_id::station, fleet, "light_drone", 1),
+              "loading rejects drones that exceed bay volume");
+        check(storage.transfer_drones_from_bay(
+                  scene_id::station, fleet, "light_drone", 1)
+                  && player_fleet_drone_count(state, "light_drone") == 1
+                  && storage.cargo_count(scene_id::station, "light_drone") == 2,
+              "unloading one drone returns it to station storage");
+        check(storage.transfer_drones_to_bay(
+                  scene_id::station, fleet, "mining_drone", 1)
+                  && player_fleet_drone_count(state, "mining_drone") == 1
+                  && player_fleet_drone_bay_used(state) == 10.0f,
+              "combat and mining drones share the same bay capacity");
+        check(!storage.transfer_drones_from_bay(
+                   scene_id::station, fleet, "mining_drone", 2),
+              "unloading more drones than the bay holds is rejected");
     }
 }
 
@@ -1537,6 +1632,9 @@ void test_save_system() {
     skill_state off_skills;
     skill_state_init(off_skills);
     skill_start_training(off_skills, skill_mining);
+    for (int level = 2; level <= kSkillMaxLevel; level++) {
+        skill_queue_add(off_skills, skill_mining);
+    }
     skill_queue_add(off_skills, skill_gunnery);
     manufacturing_state off_mfg;
     off_mfg.job.active = true;

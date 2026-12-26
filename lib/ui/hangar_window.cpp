@@ -6,6 +6,7 @@
 #include <string>
 
 #include "combat/weapon_def.hpp"
+#include "drone/drone.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/ship_class.hpp"
 #include "ship/station_storage.hpp"
@@ -100,11 +101,25 @@ std::string equipped_weapon_id(const player_ship_state& state, int slot) {
     return state.weapons[slot];
 }
 
+int bay_drone_defs(const player_ship_state& state,
+                   const drone_def** out, int capacity) {
+    const drone_def* defs = drone_definitions();
+    const int count = drone_definition_count();
+    int written = 0;
+    for (int i = 0; i < count && written < capacity; i++) {
+        if (player_fleet_drone_count(state, defs[i].id) > 0) {
+            out[written++] = &defs[i];
+        }
+    }
+    return written;
+}
+
 }
 
 void hangar_window::open(const Rectangle& avoid) {
     visible_ = true;
     fitting_ = false;
+    drone_page_ = false;
     dragging_ = false;
     selected_ = 0;
     selected_slot_ = 0;
@@ -116,6 +131,7 @@ void hangar_window::open(const Rectangle& avoid) {
 void hangar_window::close() {
     visible_ = false;
     fitting_ = false;
+    drone_page_ = false;
     dragging_ = false;
     pressed_kind_ = press_kind::none;
     pressed_index_ = -1;
@@ -162,10 +178,21 @@ hangar_window::layout hangar_window::layout_for(
     const int padding = ui_scaled(int(kPadding), s);
     const int button_height = ui_scaled(int(kButtonHeight), s);
     if (fitting_) {
+        const int button_gap = ui_scaled(8, s, 4);
+        const float half_width =
+            (l.panel.width - 2.0f * padding - button_gap) * 0.5f;
+        const float button_y =
+            l.panel.y + l.panel.height - padding - button_height;
         l.button = {
             l.panel.x + padding,
-            l.panel.y + l.panel.height - padding - button_height,
-            l.panel.width - 2.0f * padding,
+            button_y,
+            half_width,
+            float(button_height)
+        };
+        l.button2 = {
+            l.panel.x + padding + half_width + button_gap,
+            button_y,
+            half_width,
             float(button_height)
         };
     }
@@ -259,6 +286,13 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
     }
     const int weapon_rows = slot_count > 0 ? 1 + weapon_count : 0;
     const int ship_rows = fitting_ ? 0 : fleet.size();
+    const drone_def* bay_defs[32];
+    int bay_def_count = 0;
+    if (fitting_ && drone_page_) {
+        bay_def_count = bay_drone_defs(state, bay_defs, 32);
+    }
+    const int drone_station_count =
+        (fitting_ && drone_page_) ? drone_definition_count() : 0;
 
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
         pressed_kind_ = press_kind::none;
@@ -275,6 +309,20 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
             };
         } else if (fitting_ && CheckCollisionPointRec(mouse, l.button)) {
             pressed_kind_ = press_kind::button;
+        } else if (fitting_ && CheckCollisionPointRec(mouse, l.button2)) {
+            pressed_kind_ = press_kind::button2;
+        } else if (drone_page_) {
+            const int bay_row = row_at(
+                l.slots_area, l, mouse, bay_def_count);
+            const int station_row = row_at(
+                l.weapons_area, l, mouse, drone_station_count);
+            if (bay_row >= 0) {
+                pressed_kind_ = press_kind::drone_bay_row;
+                pressed_index_ = bay_row;
+            } else if (station_row >= 0) {
+                pressed_kind_ = press_kind::drone_station_row;
+                pressed_index_ = station_row;
+            }
         } else if (!fitting_) {
             const int row = row_at(l.slots_area, l, mouse, ship_rows);
             if (row >= 0) {
@@ -327,8 +375,46 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
 
     if (pressed_kind == press_kind::button && fitting_
         && CheckCollisionPointRec(mouse, l.button)) {
-        fitting_ = false;
-        selected_slot_ = 0;
+        if (drone_page_) {
+            drone_page_ = false;
+        } else {
+            fitting_ = false;
+            selected_slot_ = 0;
+        }
+        return result;
+    }
+
+    if (pressed_kind == press_kind::button2 && fitting_
+        && CheckCollisionPointRec(mouse, l.button2)) {
+        if (drone_page_) {
+            drone_page_ = false;
+            fitting_ = false;
+            selected_slot_ = 0;
+        } else {
+            drone_page_ = true;
+        }
+        return result;
+    }
+
+    if (drone_page_) {
+        if (pressed_kind == press_kind::drone_bay_row
+            && row_at(l.slots_area, l, mouse, bay_def_count)
+                == pressed_index
+            && pressed_index >= 0 && pressed_index < bay_def_count) {
+            result.action = hangar_window_action::unload_drone;
+            result.drone_id = bay_defs[pressed_index]->id;
+        } else if (pressed_kind == press_kind::drone_station_row
+                   && row_at(l.weapons_area, l, mouse, drone_station_count)
+                       == pressed_index
+                   && pressed_index >= 0
+                   && pressed_index < drone_station_count) {
+            const drone_def& def = drone_definitions()[pressed_index];
+            if (storage.cargo_count(station, def.id) > 0
+                && player_fleet_can_add_drone(state, def.id)) {
+                result.action = hangar_window_action::load_drone;
+                result.drone_id = def.id;
+            }
+        }
         return result;
     }
 
@@ -402,12 +488,16 @@ void hangar_window::draw(const player_fleet& fleet,
     const player_ship_state& state = fleet.active();
     const ship_class_def* cls = find_ship_class(state.class_id.c_str());
 
-    const char* title = fitting_ ? "FITTING" : "SHIP HANGAR";
+    const char* title = fitting_
+        ? (drone_page_ ? "DRONE BAY" : "FITTING")
+        : "SHIP HANGAR";
     DrawText(title, x + padding, y + ui_scaled(10, s), title_font, kTextBright);
     std::string subtitle;
     if (fitting_) {
         subtitle = cls ? uppercase(cls->name) : uppercase(state.class_id.c_str());
-        if (cls) {
+        if (drone_page_) {
+            subtitle += "  DRONE BAY";
+        } else if (cls) {
             subtitle += "  ";
             subtitle += ship_size_label(cls->size);
             subtitle += "  ";
@@ -479,6 +569,92 @@ void hangar_window::draw(const player_fleet& fleet,
                      x + width - padding - status_width - size_width,
                      row_y + (l.row_height - small_font) / 2,
                      small_font, kMuted);
+        }
+    } else if (cls && drone_page_) {
+        const int column_y = y + l.header_height + ui_scaled(4, s);
+        char bay_header[64];
+        snprintf(bay_header, sizeof(bay_header), "BAY %.0f / %.0f m3",
+                 player_fleet_drone_bay_used(state), cls->drone_bay);
+        DrawText(bay_header, int(l.slots_area.x), column_y,
+                 column_font, kAccent);
+        DrawText("STATION", int(l.weapons_area.x), column_y,
+                 column_font, kAccent);
+        const int divider_x =
+            int(l.weapons_area.x) - ui_scaled(int(kColumnGap), s) / 2;
+        DrawRectangle(divider_x, y + l.header_height + ui_scaled(4, s),
+                      1, l.rows_top - y - l.header_height
+                          + l.rows_visible * l.row_height - ui_scaled(6, s),
+                      kDivider);
+
+        const drone_def* bay_defs[32];
+        const int bay_count = bay_drone_defs(state, bay_defs, 32);
+        const int bay_rows = std::min(bay_count, l.rows_visible);
+        for (int i = 0; i < bay_rows; i++) {
+            const int row_y = l.rows_top + i * l.row_height;
+            const bool hovered = CheckCollisionPointRec(
+                mouse, { l.slots_area.x, float(row_y),
+                         l.slots_area.width, float(l.row_height) });
+            if (hovered) {
+                DrawRectangleRec({ l.slots_area.x, float(row_y),
+                                   l.slots_area.width, float(l.row_height) },
+                                 kRowHover);
+            } else if (i % 2 == 0) {
+                DrawRectangleRec({ l.slots_area.x, float(row_y),
+                                   l.slots_area.width, float(l.row_height) },
+                                 kRowStripe);
+            }
+            const drone_def& def = *bay_defs[i];
+            DrawText(def.name, int(l.slots_area.x) + ui_scaled(8, s),
+                     row_y + (l.row_height - row_font) / 2,
+                     row_font, kText);
+            char count_text[16];
+            snprintf(count_text, sizeof(count_text), "x%d",
+                     player_fleet_drone_count(state, def.id));
+            const int count_width = MeasureText(count_text, small_font);
+            DrawText(count_text,
+                     int(l.slots_area.x + l.slots_area.width)
+                         - ui_scaled(8, s) - count_width,
+                     row_y + (l.row_height - small_font) / 2,
+                     small_font, kAccentMuted);
+        }
+        if (bay_count == 0 && l.rows_visible > 0) {
+            DrawText("BAY EMPTY", int(l.slots_area.x) + ui_scaled(8, s),
+                     l.rows_top + (l.row_height - small_font) / 2,
+                     small_font, kMuted);
+        }
+
+        const drone_def* defs = drone_definitions();
+        const int def_count = drone_definition_count();
+        const int station_rows = std::min(def_count, l.rows_visible);
+        for (int i = 0; i < station_rows; i++) {
+            const int row_y = l.rows_top + i * l.row_height;
+            const drone_def& def = defs[i];
+            const int owned = storage.cargo_count(station, def.id);
+            const bool can_load =
+                owned > 0 && player_fleet_can_add_drone(state, def.id);
+            const bool hovered = CheckCollisionPointRec(
+                mouse, { l.weapons_area.x, float(row_y),
+                         l.weapons_area.width, float(l.row_height) });
+            if (hovered && can_load) {
+                DrawRectangleRec({ l.weapons_area.x, float(row_y),
+                                   l.weapons_area.width, float(l.row_height) },
+                                 kRowHover);
+            } else if (i % 2 == 0) {
+                DrawRectangleRec({ l.weapons_area.x, float(row_y),
+                                   l.weapons_area.width, float(l.row_height) },
+                                 kRowStripe);
+            }
+            DrawText(def.name, int(l.weapons_area.x) + ui_scaled(8, s),
+                     row_y + (l.row_height - row_font) / 2,
+                     row_font, can_load ? kText : kMuted);
+            char owned_text[16];
+            snprintf(owned_text, sizeof(owned_text), "x%d", owned);
+            const int owned_width = MeasureText(owned_text, small_font);
+            DrawText(owned_text,
+                     int(l.weapons_area.x + l.weapons_area.width)
+                         - ui_scaled(8, s) - owned_width,
+                     row_y + (l.row_height - small_font) / 2,
+                     small_font, owned > 0 ? kAccentMuted : kMuted);
         }
     } else if (cls) {
         const int slot_count = static_cast<int>(cls->hardpoints.size());
@@ -602,15 +778,18 @@ void hangar_window::draw(const player_fleet& fleet,
     if (!fitting_) {
         return;
     }
-    const bool hovered = CheckCollisionPointRec(mouse, l.button);
-    DrawRectangleRec(l.button, hovered ? kButtonHover : kButton);
-    DrawRectangleLinesEx(l.button, 1.0f, hovered ? kAccent : kBorder);
-    const char* label = "BACK";
     const int button_font = ui_scaled(14, s, 10);
-    const int label_width = MeasureText(label, button_font);
-    DrawText(label,
-             int(l.button.x + (l.button.width - label_width) * 0.5f),
-             int(l.button.y + (l.button.height - button_font) * 0.5f),
-             button_font,
-             hovered ? WHITE : kTextBright);
+    auto draw_bottom = [&](const Rectangle& rect, const char* label) {
+        const bool hovered = CheckCollisionPointRec(mouse, rect);
+        DrawRectangleRec(rect, hovered ? kButtonHover : kButton);
+        DrawRectangleLinesEx(rect, 1.0f, hovered ? kAccent : kBorder);
+        const int label_width = MeasureText(label, button_font);
+        DrawText(label,
+                 int(rect.x + (rect.width - label_width) * 0.5f),
+                 int(rect.y + (rect.height - button_font) * 0.5f),
+                 button_font,
+                 hovered ? WHITE : kTextBright);
+    };
+    draw_bottom(l.button, drone_page_ ? "FITTING" : "BACK");
+    draw_bottom(l.button2, drone_page_ ? "SHIP LIST" : "DRONE BAY");
 }

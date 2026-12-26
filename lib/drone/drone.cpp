@@ -35,6 +35,17 @@ const drone_def kDrones[] = {
         8.0f,
         "assets/models/kenney_space_kit/craft_speederC.glb", 6.5f
     },
+    {
+        "mining_drone", "Mining Drone", drone_size::light,
+        5.0f, 5.0f,
+        140.0f, 220.0f,
+        20.0f, 600.0f,
+        0.0f, 60.0f,
+        100.0f, 70.0f, 50.0f,
+        3.0f,
+        "assets/models/kenney_space_kit/craft_speederA.glb", 3.0f,
+        drone_role::mining, 240.0f, 60.0f
+    },
 };
 
 constexpr int kDroneCount = int(sizeof(kDrones) / sizeof(kDrones[0]));

@@ -6,6 +6,11 @@ enum class drone_size {
     heavy
 };
 
+enum class drone_role {
+    combat,
+    mining
+};
+
 struct drone_def {
     const char* id;
     const char* name;
@@ -24,6 +29,9 @@ struct drone_def {
     float shield_regen;
     const char* model_path;
     float model_length;
+    drone_role role = drone_role::combat;
+    float mining_yield = 0.0f;
+    float mining_cycle_seconds = 0.0f;
 };
 
 const drone_def* drone_definitions();

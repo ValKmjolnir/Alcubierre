@@ -22,6 +22,10 @@ public:
                             const char* item_id, int count);
     bool transfer_to_ship(scene_id station, player_ship_state& ship,
                           const char* item_id, int count);
+    bool transfer_drones_to_bay(scene_id station, player_fleet& fleet,
+                               const char* drone_id, int count);
+    bool transfer_drones_from_bay(scene_id station, player_fleet& fleet,
+                                  const char* drone_id, int count);
     std::vector<station_storage_entry> entries() const;
     void replace_entries(const std::vector<station_storage_entry>& entries);
 

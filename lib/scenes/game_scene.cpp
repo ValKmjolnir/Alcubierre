@@ -68,10 +68,11 @@ drone& game_scene::spawn_drone(const drone_def& def, ship& owner,
                                const Vector3& position, float yaw_deg,
                                const ship_durability& health,
                                float damage_mult, float speed_mult,
-                               float hp_mult, float orbit_phase) {
+                               float hp_mult, float orbit_phase,
+                               float mining_yield_mult) {
     auto& added = objects_.add<drone>(
         *renderer_, def, owner, position, yaw_deg, health,
-        damage_mult, speed_mult, hp_mult, orbit_phase);
+        damage_mult, speed_mult, hp_mult, orbit_phase, mining_yield_mult);
     drones_.push_back(&added);
     return added;
 }

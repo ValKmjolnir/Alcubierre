@@ -70,6 +70,8 @@ const char* task_label(drone_task task) {
     case drone_task::escort: return "ESCORT";
     case drone_task::engage: return "ENGAGING";
     case drone_task::returning: return "RETURNING";
+    case drone_task::mining: return "MINING";
+    case drone_task::hauling: return "HAULING";
     }
     return "";
 }
@@ -80,10 +82,15 @@ struct drone_window_info {
     float used_bandwidth = 0.0f;
     float bay_used = 0.0f;
     bool has_stowed = false;
+    bool has_stowed_combat = false;
+    bool has_stowed_mining = false;
+    bool has_launched_mining = false;
     bool can_launch = false;
     bool can_recall = false;
+    bool can_mine = false;
     bool can_engage = false;
     const char* launch_hint = nullptr;
+    const char* mine_hint = nullptr;
 };
 
 drone_window_info build_info(const drone_window_context& context) {
@@ -95,8 +102,15 @@ drone_window_info build_info(const drone_window_context& context) {
         find_ship_class(context.ship_state->class_id.c_str());
     info.bay_used = player_fleet_drone_bay_used(*context.ship_state);
     for (const player_drone_state& entry : context.ship_state->drones) {
-        if (find_drone(entry.drone_id.c_str())) {
-            info.has_stowed = true;
+        const drone_def* def = find_drone(entry.drone_id.c_str());
+        if (!def) {
+            continue;
+        }
+        info.has_stowed = true;
+        if (def->role == drone_role::mining) {
+            info.has_stowed_mining = true;
+        } else {
+            info.has_stowed_combat = true;
         }
     }
     if (context.deployed) {
@@ -106,6 +120,9 @@ drone_window_info build_info(const drone_window_context& context) {
             }
             info.active_count++;
             info.used_bandwidth += candidate->def().bandwidth;
+            if (candidate->def().role == drone_role::mining) {
+                info.has_launched_mining = true;
+            }
         }
     }
     const float bandwidth_cap =
@@ -114,9 +131,14 @@ drone_window_info build_info(const drone_window_context& context) {
         && info.active_count < context.max_active) {
         for (const player_drone_state& entry : context.ship_state->drones) {
             const drone_def* def = find_drone(entry.drone_id.c_str());
-            if (def
-                && info.used_bandwidth + def->bandwidth
-                    <= bandwidth_cap + 1e-4f) {
+            if (!def) {
+                continue;
+            }
+            if (def->role == drone_role::mining && !context.mining_skill) {
+                continue;
+            }
+            if (info.used_bandwidth + def->bandwidth
+                <= bandwidth_cap + 1e-4f) {
                 info.can_launch = true;
                 break;
             }
@@ -132,11 +154,29 @@ drone_window_info build_info(const drone_window_context& context) {
             info.launch_hint = "BAY EMPTY";
         } else if (info.active_count >= context.max_active) {
             info.launch_hint = "ACTIVE CAP REACHED";
+        } else if (!context.mining_skill && info.has_stowed_mining
+                   && !info.has_stowed_combat) {
+            info.launch_hint = "TRAIN MINING DRONE OPERATION";
         } else {
             info.launch_hint = "NOT ENOUGH BANDWIDTH";
         }
     }
     info.can_recall = info.active_count > 0;
+    info.can_mine = info.has_launched_mining && context.mining_skill
+        && context.mine_target_valid;
+    if (info.can_mine
+        && context.mine_target_distance > context.control_range + 1e-4f) {
+        info.mine_hint = "OUT OF RANGE - MINE WILL APPROACH";
+    } else if (!info.can_mine
+               && (context.mine_target_valid || info.has_launched_mining)) {
+        if (!context.mining_skill) {
+            info.mine_hint = "TRAIN MINING DRONE OPERATION";
+        } else if (!info.has_launched_mining) {
+            info.mine_hint = "LAUNCH A MINING DRONE";
+        } else if (!context.mine_target_valid) {
+            info.mine_hint = "SELECT AN ASTEROID TARGET";
+        }
+    }
     info.can_engage = info.active_count > 0
         && context.target_valid
         && context.target_distance <= context.control_range + 1e-4f;
@@ -199,12 +239,14 @@ drone_window::layout drone_window::layout_for(
     const int action_top = int(panel.y + panel.height) - l.padding
         - action_height;
     const float width =
-        (panel.width - 2.0f * l.padding - 2.0f * gap) / 3.0f;
+        (panel.width - 2.0f * l.padding - 3.0f * gap) / 4.0f;
     l.launch = { panel.x + l.padding, float(action_top), width,
                  float(action_height) };
     l.recall = { panel.x + l.padding + width + gap, float(action_top),
                  width, float(action_height) };
-    l.engage = { panel.x + l.padding + 2.0f * (width + gap),
+    l.mine = { panel.x + l.padding + 2.0f * (width + gap),
+               float(action_top), width, float(action_height) };
+    l.engage = { panel.x + l.padding + 3.0f * (width + gap),
                  float(action_top), width, float(action_height) };
     return l;
 }
@@ -246,6 +288,8 @@ drone_window_result drone_window::update(
             pressed_kind_ = press_kind::launch;
         } else if (CheckCollisionPointRec(mouse, l.recall)) {
             pressed_kind_ = press_kind::recall;
+        } else if (CheckCollisionPointRec(mouse, l.mine)) {
+            pressed_kind_ = press_kind::mine;
         } else if (CheckCollisionPointRec(mouse, l.engage)) {
             pressed_kind_ = press_kind::engage;
         }
@@ -284,6 +328,9 @@ drone_window_result drone_window::update(
     } else if (kind == press_kind::recall && info.can_recall
                && CheckCollisionPointRec(mouse, l.recall)) {
         result.action = drone_window_action::recall_all;
+    } else if (kind == press_kind::mine && info.can_mine
+               && CheckCollisionPointRec(mouse, l.mine)) {
+        result.action = drone_window_action::mine;
     } else if (kind == press_kind::engage && info.can_engage
                && CheckCollisionPointRec(mouse, l.engage)) {
         result.action = drone_window_action::engage;
@@ -345,9 +392,18 @@ void drone_window::draw(const drone_window_context& context) const {
             DrawText(candidate->def().name, text_x, row_y + 5,
                      row_title_font, kTextBright);
             const drone_task task = candidate->task();
-            draw_right(task_label(task), right_x, row_y + 6, small_font,
-                       task == drone_task::engage ? kReady
-                       : task == drone_task::returning ? kMuted : kText);
+            if (task == drone_task::mining && candidate->mining_drone()) {
+                char mine_text[32];
+                snprintf(mine_text, sizeof(mine_text), "MINING %d%%",
+                         int(candidate->mine_progress_fraction() * 100.0f));
+                draw_right(mine_text, right_x, row_y + 6, small_font, kReady);
+            } else {
+                draw_right(task_label(task), right_x, row_y + 6, small_font,
+                           task == drone_task::engage
+                               || task == drone_task::hauling
+                               ? kReady
+                               : task == drone_task::returning ? kMuted : kText);
+            }
             const ship_durability health = candidate->health();
             const ship_durability maximum = candidate->max_health();
             const float fractions[3] = {
@@ -416,6 +472,9 @@ void drone_window::draw(const drone_window_context& context) const {
     if (info.launch_hint) {
         DrawText(info.launch_hint, text_x,
                  summary_y + ui_scaled(31, s, 23), small_font, kNotice);
+    } else if (info.mine_hint) {
+        DrawText(info.mine_hint, text_x,
+                 summary_y + ui_scaled(31, s, 23), small_font, kNotice);
     }
 
     const int button_font = ui_scaled(14, s, 10);
@@ -423,6 +482,8 @@ void drone_window::draw(const drone_window_context& context) const {
                 CheckCollisionPointRec(mouse, l.launch), button_font);
     draw_button(l.recall, "RECALL ALL", info.can_recall,
                 CheckCollisionPointRec(mouse, l.recall), button_font);
+    draw_button(l.mine, "MINE", info.can_mine,
+                CheckCollisionPointRec(mouse, l.mine), button_font);
     draw_button(l.engage, "ENGAGE", info.can_engage,
                 CheckCollisionPointRec(mouse, l.engage), button_font);
 }
