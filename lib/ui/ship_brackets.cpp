@@ -1,9 +1,12 @@
 #include <raylib.h>
 #include <raymath.h>
 
+#include <cmath>
+
 #include "ui/ship_brackets.hpp"
 #include "camera.hpp"
 #include "object/asteroid_field.hpp"
+#include "object/drone.hpp"
 #include "object/relic_container.hpp"
 #include "object/wreck.hpp"
 #include "ship/ship.hpp"
@@ -19,6 +22,9 @@ constexpr float kArm = 4.0f;
 constexpr float kThickness = 1.2f;
 constexpr float kGlyphScale = 1.3f;
 constexpr float kPickRadius = 9.0f;
+constexpr float kOwnedMarkerPixelRadius = 9.0f;
+constexpr float kOwnedCornerHalf = 5.0f;
+constexpr float kOwnedCornerArm = 3.0f;
 
 const Color kShadow { 0, 0, 0, 110 };
 const Color kGlyphBackdrop { 6, 12, 20, 140 };
@@ -29,23 +35,70 @@ constexpr float kRingRadius = kHalfSize + 5.0f;
 constexpr float kRingHalfWidth = 0.7f;
 constexpr int kRingSegments = 48;
 
+void draw_corners_sized(Vector2 center, float half, float arm,
+                        Color color) {
+    const float left = center.x - half;
+    const float right = center.x + half;
+    const float top = center.y - half;
+    const float bottom = center.y + half;
+
+    DrawLineEx({ left, top }, { left + arm, top }, kThickness, color);
+    DrawLineEx({ left, top }, { left, top + arm }, kThickness, color);
+
+    DrawLineEx({ right - arm, top }, { right, top }, kThickness, color);
+    DrawLineEx({ right, top }, { right, top + arm }, kThickness, color);
+
+    DrawLineEx({ left, bottom - arm }, { left, bottom }, kThickness, color);
+    DrawLineEx({ left, bottom }, { left + arm, bottom }, kThickness, color);
+
+    DrawLineEx({ right, bottom - arm }, { right, bottom }, kThickness, color);
+    DrawLineEx({ right - arm, bottom }, { right, bottom }, kThickness, color);
+}
+
 void draw_corners(Vector2 center, Color color) {
-    const float left = center.x - kHalfSize;
-    const float right = center.x + kHalfSize;
-    const float top = center.y - kHalfSize;
-    const float bottom = center.y + kHalfSize;
+    draw_corners_sized(center, kHalfSize, kArm, color);
+}
 
-    DrawLineEx({ left, top }, { left + kArm, top }, kThickness, color);
-    DrawLineEx({ left, top }, { left, top + kArm }, kThickness, color);
+bool owned_marker_visible(const camera_3d& camera, int height,
+                          float distance, float radius) {
+    if (distance <= 1e-3f || radius <= 0.0f || camera.fovy() <= 0.0f) {
+        return false;
+    }
+    const float half_fov =
+        tanf(camera.fovy() * 0.5f * DEG2RAD);
+    const float pixels_per_unit =
+        (float(height) * 0.5f) / (distance * half_fov);
+    return radius * pixels_per_unit < kOwnedMarkerPixelRadius;
+}
 
-    DrawLineEx({ right - kArm, top }, { right, top }, kThickness, color);
-    DrawLineEx({ right, top }, { right, top + kArm }, kThickness, color);
+void draw_own_ship_marker(Vector2 center, ship_size size) {
+    Color ink = relation_color(ship_relation::friendly);
+    ink.a = 245;
+    DrawCircleV(center, 8.5f, kGlyphBackdrop);
+    DrawRing(center, 10.0f, 11.0f, 0.0f, 360.0f, 40, ink);
+    draw_ship_glyph({ center.x + 1.0f, center.y + 1.0f }, size,
+                    kGlyphScale, kGlyphShadow);
+    draw_ship_glyph(center, size, kGlyphScale, ink);
+    const char* label = "YOU";
+    const int font = 10;
+    const int text_width = MeasureText(label, font);
+    const int x = int(center.x) - text_width / 2;
+    const int y = int(center.y) + 15;
+    DrawText(label, x + 1, y + 1, font, kGlyphShadow);
+    DrawText(label, x, y, font, ink);
+}
 
-    DrawLineEx({ left, bottom - kArm }, { left, bottom }, kThickness, color);
-    DrawLineEx({ left, bottom }, { left + kArm, bottom }, kThickness, color);
-
-    DrawLineEx({ right, bottom - kArm }, { right, bottom }, kThickness, color);
-    DrawLineEx({ right - kArm, bottom }, { right, bottom }, kThickness, color);
+void draw_drone_marker(Vector2 center, bool mining) {
+    const Color ink = mining
+        ? Color { 120, 255, 180, 240 }
+        : Color { 150, 210, 255, 240 };
+    Color frame = ink;
+    frame.a = 175;
+    draw_corners_sized({ center.x + 1.0f, center.y + 1.0f },
+                       kOwnedCornerHalf, kOwnedCornerArm, kShadow);
+    draw_corners_sized(center, kOwnedCornerHalf, kOwnedCornerArm, frame);
+    DrawCircleV(center, 4.0f, kGlyphBackdrop);
+    DrawPoly(center, 4, 3.0f, 45.0f, ink);
 }
 
 void draw_glyph(Vector2 center, ship_size size, Color ink) {
@@ -181,6 +234,43 @@ void ship_brackets::draw(const camera_3d& camera, int width, int height,
             { screen.x - 4.0f, screen.y - 4.0f, 8.0f, 8.0f }, 1.5f, ink);
         DrawLineEx({ screen.x - 4.0f, screen.y }, { screen.x + 4.0f, screen.y },
                    1.0f, ink);
+    }
+}
+
+void ship_brackets::draw_owned(const camera_3d& camera, int width, int height,
+                               const ship* player,
+                               const std::vector<drone*>& drones) const {
+    if (player && !player->destroyed()) {
+        Vector2 screen;
+        if (screen_projection::project(
+                camera, width, height, player->aim_point(), &screen)) {
+            const float distance = Vector3Distance(
+                camera.position(), player->aim_point());
+            const float radius = player->ship_class().length * 0.5f;
+            if (owned_marker_visible(camera, height, distance, radius)) {
+                draw_own_ship_marker(screen, player->ship_class().size);
+            }
+        }
+    }
+    for (const drone* candidate : drones) {
+        if (!candidate || candidate->destroyed() || candidate->docked()) {
+            continue;
+        }
+        if (player && candidate->owner() != player) {
+            continue;
+        }
+        Vector2 screen;
+        if (!screen_projection::project(
+                camera, width, height, candidate->position(), &screen)) {
+            continue;
+        }
+        const float distance = Vector3Distance(
+            camera.position(), candidate->position());
+        const float radius = candidate->def().model_length * 0.5f;
+        if (owned_marker_visible(camera, height, distance, radius)) {
+            draw_drone_marker(screen,
+                              candidate->def().role == drone_role::mining);
+        }
     }
 }
 

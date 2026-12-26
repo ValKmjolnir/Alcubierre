@@ -6,6 +6,7 @@
 
 class camera_3d;
 class ship;
+class drone;
 class wreck;
 class relic_container;
 class targetable;
@@ -19,6 +20,10 @@ public:
               const std::vector<wreck*>& wrecks,
               const std::vector<relic_container*>& containers,
               const targetable* target, const ship* player) const;
+    // Far-zoom landmarks for the player's own ship and its deployed drones.
+    void draw_owned(const camera_3d& camera, int width, int height,
+                    const ship* player,
+                    const std::vector<drone*>& drones) const;
     ship* pick(const camera_3d& camera, int width, int height,
                const std::vector<ship*>& ships, const ship* target,
                Vector2 point) const;

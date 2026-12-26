@@ -3795,6 +3795,8 @@ void game::render() {
                            active_scene_->ships(), active_scene_->asteroids(),
                            active_scene_->wrecks(),
                            active_scene_->containers(), target_, player_ship_);
+            brackets_.draw_owned(camera_, window_.width(), window_.height(),
+                                 player_ship_, active_scene_->drones());
 
             if (player_ship_) {
                 for (const warp_anchor& anchor : active_scene_->anchors()) {
