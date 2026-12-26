@@ -541,6 +541,10 @@ save_chunk save_encode_meta(const save_meta& meta) {
     w.f32(meta.ship_y);
     w.f32(meta.ship_z);
     w.f32(meta.ship_yaw_deg);
+    w.boolean(meta.has_camera_orbit);
+    w.f32(meta.camera_distance);
+    w.f32(meta.camera_yaw);
+    w.f32(meta.camera_pitch);
     return finish_chunk(save_chunk_id::meta, w);
 }
 
@@ -563,6 +567,12 @@ bool save_decode_meta(const save_chunk& chunk, save_meta& meta) {
         out.ship_y = r.f32();
         out.ship_z = r.f32();
         out.ship_yaw_deg = r.f32();
+    }
+    if (r.ok() && r.remaining() > 0) {
+        out.has_camera_orbit = r.boolean();
+        out.camera_distance = r.f32();
+        out.camera_yaw = r.f32();
+        out.camera_pitch = r.f32();
     }
     if (!r.ok() || out.dock_origin_region.size() > 64
         || out.dock_origin_system.size() > 64) {

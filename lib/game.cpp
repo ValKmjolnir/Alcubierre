@@ -1241,6 +1241,10 @@ bool game::build_save_file(save_file& file) const {
         meta.ship_z = position.z;
         meta.ship_yaw_deg = player_ship_->yaw_deg();
     }
+    meta.has_camera_orbit = true;
+    meta.camera_distance = camera_.distance();
+    meta.camera_yaw = camera_.yaw();
+    meta.camera_pitch = camera_.pitch();
     file.saved_at = static_cast<uint64_t>(time(nullptr));
     file.chunks.clear();
     file.chunks.push_back(save_encode_meta(meta));
@@ -1523,6 +1527,11 @@ bool game::load_saved_game() {
             camera_.set_target(player_ship_->position());
             camera_.update(0.0f, false);
         }
+    }
+    if (meta.has_camera_orbit) {
+        camera_.set_orbit(meta.camera_distance, meta.camera_yaw,
+                          meta.camera_pitch);
+        camera_.update(0.0f, false);
     }
     return true;
 }

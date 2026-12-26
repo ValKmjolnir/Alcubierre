@@ -116,6 +116,10 @@ struct save_meta {
     float ship_y = 0.0f;
     float ship_z = 0.0f;
     float ship_yaw_deg = 0.0f;
+    bool has_camera_orbit = false;
+    float camera_distance = 0.0f;
+    float camera_yaw = 0.0f;
+    float camera_pitch = 0.0f;
 };
 
 // Per-system chunks; every chunk lands in the file as id + payload.

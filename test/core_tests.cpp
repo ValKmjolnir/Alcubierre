@@ -1270,6 +1270,10 @@ void test_save_system() {
     meta.ship_y = -2.5f;
     meta.ship_z = 3.5f;
     meta.ship_yaw_deg = 90.0f;
+    meta.has_camera_orbit = true;
+    meta.camera_distance = 42.0f;
+    meta.camera_yaw = 1.25f;
+    meta.camera_pitch = -0.4f;
     save_meta decoded_meta;
     check(save_decode_meta(save_encode_meta(meta), decoded_meta)
               && decoded_meta.scene == meta.scene
@@ -1285,6 +1289,11 @@ void test_save_system() {
               && std::fabs(decoded_meta.ship_z - 3.5f) < 1e-5f
               && std::fabs(decoded_meta.ship_yaw_deg - 90.0f) < 1e-4f,
           "save meta round-trips ship coordinates and yaw");
+    check(decoded_meta.has_camera_orbit
+              && std::fabs(decoded_meta.camera_distance - 42.0f) < 1e-4f
+              && std::fabs(decoded_meta.camera_yaw - 1.25f) < 1e-5f
+              && std::fabs(decoded_meta.camera_pitch + 0.4f) < 1e-5f,
+          "save meta round-trips the camera orbit");
 
     save_writer legacy_meta;
     legacy_meta.u16(static_cast<uint16_t>(scene_id::station));
