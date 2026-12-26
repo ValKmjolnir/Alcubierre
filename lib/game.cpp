@@ -3618,12 +3618,6 @@ void game::render() {
     }
 
     const bool docked = station_docked();
-    side_bar_.draw(game_config::singleton().get_enable_grid_draw(),
-                   !docked,
-                   game_config::singleton().get_enable_target_list(),
-                   !docked, ship_hold_.visible(), menu_.get_show_menu(),
-                   scanner_.visible(), !docked, drones_ui_.visible(),
-                   !docked && !in_pod_);
 
     location_tag_.draw(active_scene_->region_name(),
                        active_scene_->system_name(),
@@ -3700,6 +3694,13 @@ void game::render() {
         warp_status_.draw(window_.width(), window_.height(), progress,
                          fade_in * fade_out);
     }
+
+    side_bar_.draw(game_config::singleton().get_enable_grid_draw(),
+                   !docked,
+                   game_config::singleton().get_enable_target_list(),
+                   !docked, ship_hold_.visible(), menu_.get_show_menu(),
+                   scanner_.visible(), !docked, drones_ui_.visible(),
+                   !docked && !in_pod_);
 
     if (!menu_.get_show_menu()) {
         for (const modal_layer* layer : modals_.layers()) {
