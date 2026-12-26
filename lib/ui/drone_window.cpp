@@ -150,10 +150,10 @@ drone_window_info build_info(const drone_window_context& context) {
             info.launch_hint = "NO DRONE BAY";
         } else if (context.max_active <= 0) {
             info.launch_hint = "TRAIN DRONES SKILL";
-        } else if (!info.has_stowed) {
-            info.launch_hint = "BAY EMPTY";
         } else if (info.active_count >= context.max_active) {
             info.launch_hint = "ACTIVE CAP REACHED";
+        } else if (!info.has_stowed) {
+            info.launch_hint = nullptr;
         } else if (!context.mining_skill && info.has_stowed_mining
                    && !info.has_stowed_combat) {
             info.launch_hint = "TRAIN MINING DRONE OPERATION";
