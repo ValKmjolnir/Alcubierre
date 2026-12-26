@@ -71,6 +71,59 @@ Mesh make_ring_mesh(float inner_radius, float outer_radius) {
     return mesh;
 }
 
+Mesh make_atmo_ring_mesh() {
+    constexpr int kSegments = 128;
+    constexpr float kInner = 0.965f;
+    constexpr float kOuter = 1.05f;
+    Mesh mesh {};
+    const int vertex_count = (kSegments + 1) * 2;
+    mesh.vertexCount = vertex_count;
+    mesh.triangleCount = kSegments * 2;
+    mesh.vertices = static_cast<float*>(
+        MemAlloc(sizeof(float) * 3 * vertex_count));
+    mesh.normals = static_cast<float*>(
+        MemAlloc(sizeof(float) * 3 * vertex_count));
+    mesh.texcoords = static_cast<float*>(
+        MemAlloc(sizeof(float) * 2 * vertex_count));
+    mesh.indices = static_cast<unsigned short*>(
+        MemAlloc(sizeof(unsigned short) * 6 * kSegments));
+
+    for (int i = 0; i <= kSegments; i++) {
+        const float angle = 2.0f * PI * float(i) / float(kSegments);
+        const float c = cosf(angle);
+        const float s = sinf(angle);
+        for (int ring = 0; ring < 2; ring++) {
+            const int vi = i * 2 + ring;
+            const float r = ring == 0 ? kInner : kOuter;
+            mesh.vertices[vi * 3 + 0] = c * r;
+            mesh.vertices[vi * 3 + 1] = s * r;
+            mesh.vertices[vi * 3 + 2] = 0.0f;
+            mesh.normals[vi * 3 + 0] = 0.0f;
+            mesh.normals[vi * 3 + 1] = 0.0f;
+            mesh.normals[vi * 3 + 2] = 1.0f;
+            mesh.texcoords[vi * 2 + 0] = 0.0f;
+            mesh.texcoords[vi * 2 + 1] = 0.0f;
+        }
+    }
+
+    int index = 0;
+    for (int i = 0; i < kSegments; i++) {
+        const unsigned short a = static_cast<unsigned short>(i * 2);
+        const unsigned short b = static_cast<unsigned short>((i + 1) * 2);
+        const unsigned short c = static_cast<unsigned short>(i * 2 + 1);
+        const unsigned short d = static_cast<unsigned short>((i + 1) * 2 + 1);
+        mesh.indices[index++] = a;
+        mesh.indices[index++] = b;
+        mesh.indices[index++] = c;
+        mesh.indices[index++] = b;
+        mesh.indices[index++] = d;
+        mesh.indices[index++] = c;
+    }
+
+    UploadMesh(&mesh, false);
+    return mesh;
+}
+
 } // namespace
 
 planet::planet(const Vector3& position, const Vector3& sun_direction, float radius,
@@ -81,6 +134,9 @@ planet::planet(const Vector3& position, const Vector3& sun_direction, float radi
     , albedo_(to_unit_color(style.albedo))
     , sun_color_(to_unit_color(style.sun_color))
     , rim_strength_(style.rim_strength)
+    , atmosphere_extent_(style.atmosphere_extent)
+    , atmosphere_scale_height_(style.atmosphere_scale_height)
+    , atmosphere_glow_(style.atmosphere_glow)
     , day_seconds_(style.day_seconds)
     , axial_tilt_degrees_(style.axial_tilt_degrees)
     , ring_inner_radius_(style.ring_inner_radius)
@@ -107,6 +163,31 @@ planet::planet(const Vector3& position, const Vector3& sun_direction, float radi
     SetTextureFilter(texture_, TEXTURE_FILTER_TRILINEAR);
 
     mesh_ = GenMeshSphere(radius_, 64, 128);
+
+    auto atmo = shader_manager::instance().load(
+        "planet_atmosphere.vs", "planet_atmosphere.fs");
+    atmo_shader_ = atmo.shader;
+    atmo_loaded_ = atmo.success;
+    if (atmo_loaded_) {
+        atmo_mesh_ = make_atmo_ring_mesh();
+        atmo_mesh_ready_ = true;
+        atmo_material_ = {};
+        atmo_material_.shader = atmo_shader_;
+        atmo_material_.maps = atmo_maps_;
+        loc_atmo_atmosphere_color_ =
+            GetShaderLocation(atmo_shader_, "atmosphereColor");
+        loc_atmo_sun_direction_ =
+            GetShaderLocation(atmo_shader_, "sunDirection");
+        loc_atmo_camera_position_ =
+            GetShaderLocation(atmo_shader_, "cameraPosition");
+        loc_atmo_planet_center_ =
+            GetShaderLocation(atmo_shader_, "planetCenter");
+        loc_atmo_planet_radius_ =
+            GetShaderLocation(atmo_shader_, "planetRadius");
+        loc_atmo_scale_height_ =
+            GetShaderLocation(atmo_shader_, "scaleHeight");
+        loc_atmo_intensity_ = GetShaderLocation(atmo_shader_, "intensity");
+    }
 
     auto result = shader_manager::instance().load("planet.vs", "planet.fs");
     shader_ = result.shader;
@@ -156,6 +237,9 @@ planet::planet(const Vector3& position, const Vector3& sun_direction, float radi
 }
 
 planet::~planet() {
+    if (atmo_mesh_ready_) {
+        UnloadMesh(atmo_mesh_);
+    }
     if (ring_mesh_ready_) {
         UnloadMesh(ring_mesh_);
     }
@@ -245,6 +329,68 @@ void planet::draw(const camera_3d& cam, int window_height) const {
         transform, MatrixTranslate(position_.x, position_.y, position_.z));
 
     DrawMesh(mesh_, material_, transform);
+
+    if (atmo_loaded_ && atmo_mesh_ready_) {
+        const float planet_radius = radius_ * scale;
+        Vector3 view_dir = Vector3Subtract(position_, camera_position);
+        const float view_length = Vector3Length(view_dir);
+        if (view_length > 1e-3f) {
+            view_dir = Vector3Scale(view_dir, 1.0f / view_length);
+        } else {
+            view_dir = Vector3 { 0.0f, 0.0f, -1.0f };
+        }
+        Vector3 right = Vector3CrossProduct(view_dir, Vector3 { 0.0f, 1.0f, 0.0f });
+        if (Vector3Length(right) < 1e-4f) {
+            right = Vector3CrossProduct(
+                view_dir, Vector3 { 0.0f, 0.0f, 1.0f });
+        }
+        right = Vector3Normalize(right);
+        const Vector3 up = Vector3Normalize(
+            Vector3CrossProduct(right, view_dir));
+        const Vector3 center = Vector3Subtract(
+            position_, Vector3Scale(view_dir, planet_radius * 0.22f));
+
+        Matrix atmo_transform {};
+        atmo_transform.m0 = right.x * planet_radius;
+        atmo_transform.m1 = right.y * planet_radius;
+        atmo_transform.m2 = right.z * planet_radius;
+        atmo_transform.m3 = 0.0f;
+        atmo_transform.m4 = up.x * planet_radius;
+        atmo_transform.m5 = up.y * planet_radius;
+        atmo_transform.m6 = up.z * planet_radius;
+        atmo_transform.m7 = 0.0f;
+        atmo_transform.m8 = view_dir.x * planet_radius;
+        atmo_transform.m9 = view_dir.y * planet_radius;
+        atmo_transform.m10 = view_dir.z * planet_radius;
+        atmo_transform.m11 = 0.0f;
+        atmo_transform.m12 = center.x;
+        atmo_transform.m13 = center.y;
+        atmo_transform.m14 = center.z;
+        atmo_transform.m15 = 1.0f;
+
+        Vector3 true_center = position_;
+        float intensity = rim_strength_ * atmosphere_glow_;
+        SetShaderValue(atmo_shader_, loc_atmo_atmosphere_color_,
+                       &atmosphere_color_, SHADER_UNIFORM_VEC3);
+        SetShaderValue(atmo_shader_, loc_atmo_sun_direction_, &sun_direction_,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(atmo_shader_, loc_atmo_camera_position_,
+                       &camera_position, SHADER_UNIFORM_VEC3);
+        SetShaderValue(atmo_shader_, loc_atmo_planet_center_, &true_center,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(atmo_shader_, loc_atmo_planet_radius_, &planet_radius,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(atmo_shader_, loc_atmo_scale_height_,
+                       &atmosphere_scale_height_, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(atmo_shader_, loc_atmo_intensity_, &intensity,
+                       SHADER_UNIFORM_FLOAT);
+
+        BeginBlendMode(BLEND_ADDITIVE);
+        rlDisableDepthMask();
+        DrawMesh(atmo_mesh_, atmo_material_, atmo_transform);
+        rlEnableDepthMask();
+        EndBlendMode();
+    }
 
     if (ring_loaded_ && ring_mesh_ready_) {
         Vector3 center = position_;
