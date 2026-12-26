@@ -42,6 +42,8 @@ set(SOURCES
     lib/drone/drone.cpp
     lib/combat/loot.cpp
     lib/exploration/scan.cpp
+    lib/exploration/anomaly.cpp
+    lib/exploration/probe.cpp
     lib/skills/skill.cpp
     lib/missions/mission.cpp
     lib/object/station_object.cpp

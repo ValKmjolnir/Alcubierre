@@ -43,6 +43,8 @@
 #include "ui/warp_anchor.hpp"
 #include "utils/input_manager.hpp"
 #include "economy/economy.hpp"
+#include "exploration/anomaly.hpp"
+#include "exploration/probe.hpp"
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
 #include "skills/skill.hpp"
@@ -155,6 +157,8 @@ private:
     manufacturing_state manufacturing_;
     mission_state missions_;
     scan_state scan_;
+    anomaly_state anomalies_;
+    probe_state probes_;
     skill_state skills_;
     skill_bonuses skill_bonuses_;
     int aurels_ = 1000;
@@ -167,6 +171,7 @@ private:
     const warp_anchor* active_anchor_ = nullptr;
     std::vector<std::unique_ptr<warp_anchor>> signal_anchors_;
     std::vector<int> signal_anchor_indices_;
+    std::vector<int> anomaly_anchor_indices_;
     bool in_pod_ = false;
     bool player_dead_ = false;
     float death_elapsed_ = 0.0f;
@@ -259,6 +264,12 @@ private:
     void recover_deployed_drones();
     void lose_deployed_drones();
     void warp_to_signal(int index);
+    void warp_to_site(scene_id destination);
+    void launch_probe();
+    void recall_probes();
+    void append_anchor_map_markers(std::vector<map_marker>& markers) const;
+    void append_anomaly_map_markers(std::vector<map_marker>& markers) const;
+    void append_signal_map_markers(std::vector<map_marker>& markers) const;
     relic_container* raycast_container(
         const Ray& ray, const std::vector<relic_container*>& candidates) const;
     ship* raycast_ship(const Ray& ray, const std::vector<ship*>& candidates) const;

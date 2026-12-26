@@ -8,9 +8,22 @@
 #include "scenes/map_marker.hpp"
 #include "ui/modal_stack.hpp"
 
+enum class star_map_action {
+    none,
+    warp_site,
+    warp_signal
+};
+
+struct star_map_result {
+    star_map_action action = star_map_action::none;
+    scene_id destination = scene_id::fleet;
+    int signal_index = -1;
+};
+
 // Full-screen two-level star map. Wheel zoom is continuous: the local grid
-// detail fades out as the schematic system view fades in. The map is read-only
-// and freezes the simulation while it is open.
+// detail fades out as the schematic system view fades in. The map freezes the
+// simulation while it is open; selecting a site or resolved signal marker
+// offers a WARP TO action on the info panel.
 class star_map: public modal_layer {
 public:
     star_map();
@@ -22,7 +35,7 @@ public:
     bool blocks_settings_input() const override { return visible_; }
     bool on_escape() override;
 
-    void update_input(int width, int height);
+    star_map_result update_input(int width, int height);
     void draw(int width, int height) const;
 
 private:
@@ -34,6 +47,7 @@ private:
 
     bool pressed_ = false;
     bool dragging_ = false;
+    bool press_warp_ = false;
     Vector2 press_mouse_ {};
     Vector2 press_center_ {};
     int press_marker_ = -1;
@@ -47,6 +61,7 @@ private:
     float grid_alpha() const;
     float system_alpha() const;
     float marker_alpha(const map_marker& marker) const;
+    bool marker_warpable(const map_marker& marker) const;
     Vector2 world_to_screen(const Vector2& world, int width, int height) const;
     Vector2 screen_to_world(const Vector2& screen, int width, int height) const;
     Vector2 marker_screen(const map_marker& marker, int width, int height) const;

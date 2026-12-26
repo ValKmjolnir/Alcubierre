@@ -95,6 +95,7 @@ const catalog_holder& catalog_holder_instance() {
         h.items.push_back({ "damaged_components", "Damaged Components", item_kind::salvage, 44, 28 });
         h.items.push_back({ "relic_artifact", "Relic Artifact", item_kind::artifact, 120, 72 });
         h.items.push_back({ "data_artifact", "Data Artifact", item_kind::artifact, 90, 54 });
+        h.items.push_back({ "probe_core", "Scanner Probe", item_kind::probe, 40, 24 });
         const weapon_def* weapons = weapon_catalog();
         const int count = weapon_catalog_size();
         for (int i = 0; i < count; i++) {
@@ -225,6 +226,7 @@ const char* item_kind_label(item_kind kind) {
     case item_kind::blueprint: return "BLUEPRINT";
     case item_kind::salvage: return "SALVAGE";
     case item_kind::artifact: return "ARTIFACT";
+    case item_kind::probe: return "PROBE";
     }
     return "--";
 }

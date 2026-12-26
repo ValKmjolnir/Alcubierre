@@ -10,6 +10,7 @@
 #include "utils/units.hpp"
 #include "scenes/grid_scene.hpp"
 #include "scenes/station_interior_scene.hpp"
+#include "scenes/system_layout.hpp"
 #include "combat/combat_feed.hpp"
 #include "combat/loot.hpp"
 #include "combat/targetable.hpp"
@@ -32,11 +33,44 @@ constexpr float kSalvageSeconds = 3.0f;
 constexpr float kHackSeconds = 4.0f;
 constexpr float kPodDeathSeconds = 2.4f;
 constexpr float kSignalWarpDistanceAu = 6.0f;
+constexpr int kStarterProbes = 20;
 
 Vector3 signal_anchor_position(int signal_index) {
     const float bearing = (float(signal_index) * 115.0f + 40.0f) * DEG2RAD;
     const Vector3 direction { sinf(bearing), 0.0f, cosf(bearing) };
     return Vector3Scale(direction, kSignalWarpDistanceAu * kWarpUnitsPerAu);
+}
+
+const char* signal_map_label(int index) {
+    static const std::vector<std::string> labels = [] {
+        std::vector<std::string> out;
+        const signal_def* defs = signal_definitions();
+        for (int i = 0; i < signal_definition_count(); i++) {
+            out.push_back(std::string(defs[i].name) + " / "
+                          + signal_kind_label(defs[i].kind));
+        }
+        return out;
+    }();
+    if (index < 0 || index >= int(labels.size())) {
+        return "";
+    }
+    return labels[static_cast<size_t>(index)].c_str();
+}
+
+const char* anomaly_map_label(int index) {
+    static const std::vector<std::string> labels = [] {
+        std::vector<std::string> out;
+        const anomaly_def* defs = anomaly_definitions();
+        for (int i = 0; i < anomaly_definition_count(); i++) {
+            out.push_back(std::string(defs[i].name) + " / "
+                          + signal_kind_label(defs[i].kind));
+        }
+        return out;
+    }();
+    if (index < 0 || index >= int(labels.size())) {
+        return "";
+    }
+    return labels[static_cast<size_t>(index)].c_str();
 }
 
 scene_id nearest_station_for(scene_id current) {
@@ -48,6 +82,7 @@ scene_id nearest_station_for(scene_id current) {
     case scene_id::cygnus_picket:
     case scene_id::cygnus_data:
     case scene_id::cygnus_combat:
+    case scene_id::cygnus_cache:
         return scene_id::cygnus_relay;
     default:
         return scene_id::station;
@@ -267,8 +302,12 @@ game::game()
     }
     mission_state_init(missions_);
     scan_state_init(scan_);
+    anomaly_state_init(anomalies_);
     skill_state_init(skills_);
     skill_bonuses_ = skill_bonuses_for(skills_);
+    if (!fleet_.empty()) {
+        player_fleet_add_cargo(fleet_.active(), "probe_core", kStarterProbes);
+    }
 
     setup_scene();
     setup_ui();
@@ -433,6 +472,11 @@ void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_e
         next->translate(pending_corridor_offset_);
     } else {
         pending_corridor_offset_ = {};
+    }
+
+    if (active_scene_
+        && !TextIsEqual(active_scene_->system_name(), next->system_name())) {
+        probe_lose_all(probes_);
     }
 
     next->set_preview_mode(
@@ -603,6 +647,7 @@ void game::open_settings(settings_context context) {
 
 void game::return_to_title() {
     recover_deployed_drones();
+    probe_lose_all(probes_);
     menu_.set_show_menu(false);
     map_.close();
     photo_mode_ = false;
@@ -704,13 +749,14 @@ game::mouse_routing game::route_mouse() const {
 }
 
 void game::refresh_signal_anchors() {
-    std::vector<int> visible;
+    std::vector<int> visible_signals;
+    std::vector<int> visible_anomalies;
     if (started_ && active_scene_ && !station_docked()
         && active_scene_->id() != scene_id::station_interior) {
-        const signal_def* defs = signal_definitions();
-        const int count = signal_definition_count();
         const char* system = active_scene_->system_name();
-        for (int i = 0; i < count; i++) {
+        const signal_def* defs = signal_definitions();
+        const int signal_count = signal_definition_count();
+        for (int i = 0; i < signal_count; i++) {
             if (defs[i].site == active_scene_->id()) {
                 continue;
             }
@@ -719,24 +765,39 @@ void game::refresh_signal_anchors() {
             }
             if (scan_signal_state(scan_, i) == signal_state::resolved
                 && scan_can_warp(scan_, i)) {
-                visible.push_back(i);
+                visible_signals.push_back(i);
+            }
+        }
+        const anomaly_def* anomaly_defs = anomaly_definitions();
+        const int anomaly_count = anomaly_definition_count();
+        for (int i = 0; i < anomaly_count; i++) {
+            if (anomaly_defs[i].site == active_scene_->id()) {
+                continue;
+            }
+            if (!TextIsEqual(anomaly_defs[i].system, system)) {
+                continue;
+            }
+            if (anomaly_can_warp(anomalies_, i)) {
+                visible_anomalies.push_back(i);
             }
         }
     }
-    if (visible == signal_anchor_indices_) {
+    if (visible_signals == signal_anchor_indices_
+        && visible_anomalies == anomaly_anchor_indices_) {
         return;
     }
-    bool active_is_signal = false;
+    bool active_is_listed = false;
     for (const auto& anchor : signal_anchors_) {
         if (anchor.get() == active_anchor_) {
-            active_is_signal = true;
+            active_is_listed = true;
         }
     }
-    if (active_is_signal) {
+    if (active_is_listed) {
         anchor_menu_.close();
         active_anchor_ = nullptr;
     }
-    signal_anchor_indices_ = visible;
+    signal_anchor_indices_ = visible_signals;
+    anomaly_anchor_indices_ = visible_anomalies;
     signal_anchors_.clear();
     const Color signal_anchor_color { 120, 255, 180, 235 };
     for (int index : signal_anchor_indices_) {
@@ -744,6 +805,96 @@ void game::refresh_signal_anchors() {
         signal_anchors_.push_back(std::make_unique<warp_anchor>(
             signal_anchor_position(index), def.name, def.site,
             signal_anchor_color));
+    }
+    const Color anomaly_anchor_color { 255, 196, 90, 235 };
+    for (int index : anomaly_anchor_indices_) {
+        const anomaly_def& def = anomaly_definitions()[index];
+        signal_anchors_.push_back(std::make_unique<warp_anchor>(
+            site_anchor_position(active_scene_->id(), def.site), def.name,
+            def.site, anomaly_anchor_color));
+    }
+}
+
+void game::append_anchor_map_markers(
+    std::vector<map_marker>& markers) const {
+    if (!active_scene_) {
+        return;
+    }
+    const scene_id from = active_scene_->id();
+    const char* system = active_scene_->system_name();
+    for (const warp_anchor& anchor : active_scene_->anchors()) {
+        const scene_id dest = anchor.destination();
+        if (!TextIsEqual(grid_def_for(dest).system, system)) {
+            continue;
+        }
+        bool present = false;
+        for (const map_marker& marker : markers) {
+            if (marker.kind == map_marker_kind::site
+                && marker.destination == dest) {
+                present = true;
+                break;
+            }
+        }
+        if (present) {
+            continue;
+        }
+        map_marker marker;
+        marker.position = site_map_position(from, dest);
+        marker.label = site_label(dest);
+        marker.kind = map_marker_kind::site;
+        marker.distance_au = site_distance_au(from, dest);
+        marker.destination = dest;
+        markers.push_back(marker);
+    }
+}
+
+void game::append_anomaly_map_markers(
+    std::vector<map_marker>& markers) const {
+    if (!active_scene_) {
+        return;
+    }
+    const anomaly_def* defs = anomaly_definitions();
+    const int count = anomaly_definition_count();
+    const char* system = active_scene_->system_name();
+    const scene_id from = active_scene_->id();
+    for (int i = 0; i < count; i++) {
+        if (!TextIsEqual(defs[i].system, system)
+            || defs[i].site == from
+            || !anomaly_can_warp(anomalies_, i)) {
+            continue;
+        }
+        map_marker marker;
+        marker.position = site_map_position(from, defs[i].site);
+        marker.label = anomaly_map_label(i);
+        marker.kind = map_marker_kind::anomaly;
+        marker.distance_au = site_distance_au(from, defs[i].site);
+        marker.destination = defs[i].site;
+        markers.push_back(marker);
+    }
+}
+
+void game::append_signal_map_markers(
+    std::vector<map_marker>& markers) const {
+    if (!active_scene_) {
+        return;
+    }
+    const signal_def* defs = signal_definitions();
+    const int count = signal_definition_count();
+    const char* system = active_scene_->system_name();
+    const scene_id from = active_scene_->id();
+    for (int i = 0; i < count; i++) {
+        if (!TextIsEqual(defs[i].system, system)
+            || defs[i].site == from
+            || !scan_can_warp(scan_, i)) {
+            continue;
+        }
+        map_marker marker;
+        marker.position = site_map_position(from, defs[i].site);
+        marker.label = signal_map_label(i);
+        marker.kind = map_marker_kind::signal;
+        marker.distance_au = site_distance_au(from, defs[i].site);
+        marker.signal_index = i;
+        markers.push_back(marker);
     }
 }
 
@@ -961,7 +1112,11 @@ void game::toggle_star_map() {
         || !active_scene_ || !player_ship_) {
         return;
     }
-    map_.open(active_scene_->collect_map_markers(),
+    std::vector<map_marker> map_markers = active_scene_->collect_map_markers();
+    append_anchor_map_markers(map_markers);
+    append_anomaly_map_markers(map_markers);
+    append_signal_map_markers(map_markers);
+    map_.open(map_markers,
               player_ship_->position(),
               active_scene_->system_name(),
               active_scene_->site_name());
@@ -1013,6 +1168,10 @@ void game::sync_player_runtime() {
 void game::ensure_starter_ship() {
     if (fleet_.empty()) {
         fleet_.add_ship("corvette_glb");
+        if (!fleet_.empty()) {
+            player_fleet_add_cargo(fleet_.active(), "probe_core",
+                                   kStarterProbes);
+        }
     }
 }
 
@@ -1021,6 +1180,7 @@ void game::handle_player_ship_destroyed() {
         return;
     }
     lose_deployed_drones();
+    probe_lose_all(probes_);
     static unsigned int roll_seed = 1;
     const ship_class_def& cls = player_ship_->ship_class();
     const Vector3 position = player_ship_->position();
@@ -1337,7 +1497,15 @@ void game::handle_input() {
 
     if (map_.visible()) {
         side_bar_.cancel_input();
-        map_.update_input(window_.width(), window_.height());
+        const star_map_result map_action =
+            map_.update_input(window_.width(), window_.height());
+        if (map_action.action == star_map_action::warp_site) {
+            map_.close();
+            warp_to_site(map_action.destination);
+        } else if (map_action.action == star_map_action::warp_signal) {
+            map_.close();
+            warp_to_signal(map_action.signal_index);
+        }
         return;
     }
 
@@ -1702,12 +1870,38 @@ void game::handle_input() {
             && scanner_.visible() && !docking_active() && !warp_.active()
             && active_scene_) {
             const char* system = active_scene_->system_name();
+            scanner_probe_info probe_info;
+            probe_info.in_space = probes_.in_space;
+            if (player_ship_state* state = current_ship_state()) {
+                probe_info.in_cargo =
+                    player_fleet_cargo_count(*state, "probe_core");
+            }
             const scanner_window_result scan_action =
-                scanner_.update(scan_, system);
-            if (scan_action.action == scanner_action::scan) {
-                scan_start_cycle(scan_, scan_action.index, system);
-            } else if (scan_action.action == scanner_action::warp) {
+                scanner_.update(scan_, anomalies_, probe_info, system);
+            switch (scan_action.action) {
+            case scanner_action::scan:
+                if (probes_.in_space > 0) {
+                    scan_start_cycle(scan_, scan_action.index, system);
+                }
+                break;
+            case scanner_action::warp:
                 warp_to_signal(scan_action.index);
+                break;
+            case scanner_action::warp_anomaly:
+                if (scan_action.index >= 0
+                    && scan_action.index < anomaly_definition_count()) {
+                    warp_to_site(
+                        anomaly_definitions()[scan_action.index].site);
+                }
+                break;
+            case scanner_action::launch_probe:
+                launch_probe();
+                break;
+            case scanner_action::recall_probes:
+                recall_probes();
+                break;
+            case scanner_action::none:
+                break;
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
@@ -1873,8 +2067,10 @@ void game::simulate(float dt) {
         apply_skill_bonuses();
     }
     const bool can_scan = !player_dead_ && !in_pod_ && !station_docked()
-        && active_scene_ != nullptr;
-    scan_update(scan_, dt * skill_bonuses_.scan_speed_mult,
+        && active_scene_ != nullptr && probes_.in_space > 0;
+    scan_update(scan_,
+                dt * skill_bonuses_.scan_speed_mult
+                    * probe_scan_speed_multiplier(probes_),
                 can_scan ? active_scene_->system_name() : nullptr);
     if (player_dead_) {
         death_elapsed_ += dt;
@@ -1894,6 +2090,7 @@ void game::simulate(float dt) {
         } else if (!player_dead_) {
             player_dead_ = true;
             death_elapsed_ = 0.0f;
+            probe_lose_all(probes_);
             close_ship_menu();
             station_menu_.close();
             anchor_menu_.close();
@@ -2001,6 +2198,13 @@ void game::simulate(float dt) {
             scan_complete_signal(scan_, signal);
             TraceLog(LOG_INFO, "scan: signal %s completed",
                      signal_definitions()[signal].id);
+        }
+        const int anomaly = anomaly_for_site(active_scene_->id());
+        if (anomaly >= 0 && anomaly_can_warp(anomalies_, anomaly)
+            && active_scene_->site_complete()) {
+            anomaly_complete(anomalies_, anomaly);
+            TraceLog(LOG_INFO, "anomaly: %s completed",
+                     anomaly_definitions()[anomaly].id);
         }
     }
     sync_player_runtime();
@@ -2162,6 +2366,74 @@ void game::warp_to_signal(int index) {
     hack_container_ = nullptr;
     hack_remaining_ = 0.0f;
     pick_armed_ = false;
+}
+
+void game::warp_to_site(scene_id destination) {
+    if (in_pod_ || player_dead_ || !player_ship_ || player_ship_->destroyed()
+        || !active_scene_ || warp_.active() || docking_active()
+        || station_docked()) {
+        return;
+    }
+    if (destination == active_scene_->id()
+        || destination == scene_id::station_interior) {
+        return;
+    }
+    const int anomaly = anomaly_for_site(destination);
+    if (anomaly >= 0 && !anomaly_can_warp(anomalies_, anomaly)) {
+        return;
+    }
+    if (scan_signal_for_site(destination) >= 0) {
+        return;
+    }
+    Vector3 anchor = site_anchor_position(active_scene_->id(), destination);
+    for (const warp_anchor& candidate : active_scene_->anchors()) {
+        if (candidate.destination() == destination) {
+            anchor = candidate.position();
+            break;
+        }
+    }
+    if (!warp_.start_alignment(*player_ship_, anchor, true, destination)) {
+        return;
+    }
+    player_ship_->halt_navigation();
+    prepare_pending_scene(
+        destination,
+        warp_driver::corridor_end_position(player_ship_->position(), anchor));
+    scanner_.close();
+    drones_ui_.close();
+    anchor_menu_.close();
+    close_ship_menu();
+    station_menu_.close();
+    pending_container_ = nullptr;
+    hack_container_ = nullptr;
+    hack_remaining_ = 0.0f;
+    pick_armed_ = false;
+}
+
+void game::launch_probe() {
+    if (in_pod_ || player_dead_ || !player_ship_ || player_ship_->destroyed()
+        || !active_scene_ || warp_.active() || docking_active()
+        || station_docked()) {
+        return;
+    }
+    player_ship_state* state = current_ship_state();
+    if (!state) {
+        return;
+    }
+    probe_launch(probes_, state->cargo);
+}
+
+void game::recall_probes() {
+    if (in_pod_ || player_dead_ || !player_ship_ || player_ship_->destroyed()
+        || !active_scene_ || warp_.active() || docking_active()
+        || station_docked()) {
+        return;
+    }
+    player_ship_state* state = current_ship_state();
+    if (!state) {
+        return;
+    }
+    probe_recall(probes_, state->cargo);
 }
 
 void game::handle_warp_jump() {
@@ -3017,7 +3289,14 @@ void game::render() {
             } else if (layer == &scanner_) {
                 if (!docked && !warp_active && scanner_.visible()
                     && active_scene_) {
-                    scanner_.draw(scan_, active_scene_->system_name());
+                    scanner_probe_info probe_info;
+                    probe_info.in_space = probes_.in_space;
+                    if (player_ship_state* state = current_ship_state()) {
+                        probe_info.in_cargo =
+                            player_fleet_cargo_count(*state, "probe_core");
+                    }
+                    scanner_.draw(scan_, anomalies_, probe_info,
+                                  active_scene_->system_name());
                 }
             } else if (layer == &skills_ui_) {
                 if (docked && !warp_active && skills_ui_.visible()) {

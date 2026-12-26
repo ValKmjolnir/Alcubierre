@@ -12,6 +12,9 @@
 namespace {
 
 constexpr int kHeaderHeight = 46;
+constexpr int kInfoPanelWidth = 312;
+constexpr int kInfoPanelHeight = 150;
+constexpr int kInfoPanelMargin = 24;
 constexpr float kMinScale = 0.012f;
 constexpr float kMaxScale = 2.0f;
 constexpr float kSystemThreshold = 0.06f;
@@ -26,7 +29,24 @@ const Color kHostile { 255, 96, 86, 255 };
 const Color kFriendly { 120, 190, 255, 255 };
 const Color kCelestial { 150, 190, 230, 255 };
 const Color kStar { 255, 196, 158, 255 };
+const Color kSignal { 120, 255, 180, 255 };
+const Color kAnomaly { 255, 196, 90, 255 };
 const Color kPanel { 8, 12, 18, 228 };
+
+Rectangle info_panel_rect(int height) {
+    return Rectangle {
+        float(kInfoPanelMargin), float(height - kInfoPanelHeight - kInfoPanelMargin),
+        float(kInfoPanelWidth), float(kInfoPanelHeight)
+    };
+}
+
+Rectangle info_warp_button(int height) {
+    return Rectangle {
+        float(kInfoPanelMargin + 12),
+        float(height - kInfoPanelHeight - kInfoPanelMargin + 110),
+        float(kInfoPanelWidth - 24), 28.0f
+    };
+}
 
 Color with_alpha(Color color, float alpha) {
     color.a = static_cast<unsigned char>(Clamp(alpha, 0.0f, 1.0f) * color.a);
@@ -42,6 +62,8 @@ const char* type_label(map_marker_kind kind) {
     case map_marker_kind::gate: return "STARGATE";
     case map_marker_kind::planet: return "PLANET";
     case map_marker_kind::star: return "STAR";
+    case map_marker_kind::signal: return "SIGNAL";
+    case map_marker_kind::anomaly: return "ANOMALY";
     default: return "GRID / SITE";
     }
 }
@@ -120,6 +142,7 @@ void star_map::open(const std::vector<map_marker>& markers, const Vector3& focus
     selected_ = -1;
     pressed_ = false;
     dragging_ = false;
+    press_warp_ = false;
     press_marker_ = -1;
 
     system_name_ = system_name ? system_name : "KEPLER";
@@ -137,6 +160,7 @@ void star_map::close() {
     visible_ = false;
     pressed_ = false;
     dragging_ = false;
+    press_warp_ = false;
     press_marker_ = -1;
 }
 
@@ -168,10 +192,19 @@ float star_map::marker_alpha(const map_marker& marker) const {
     case map_marker_kind::friendly:
         return grid_alpha();
     case map_marker_kind::site:
+    case map_marker_kind::signal:
+    case map_marker_kind::anomaly:
         return system_alpha();
     default:
         return 1.0f;
     }
+}
+
+bool star_map::marker_warpable(const map_marker& marker) const {
+    return marker.kind == map_marker_kind::site
+        || marker.kind == map_marker_kind::anomaly
+        || (marker.kind == map_marker_kind::signal
+            && marker.signal_index >= 0);
 }
 
 Vector2 star_map::world_to_screen(const Vector2& world, int width, int height) const {
@@ -236,9 +269,10 @@ float star_map::marker_distance(float x, float z) const {
     return sqrtf(dx * dx + dz * dz);
 }
 
-void star_map::update_input(int width, int height) {
+star_map_result star_map::update_input(int width, int height) {
+    star_map_result result;
     if (!visible_) {
-        return;
+        return result;
     }
 
     time_ += GetFrameTime();
@@ -254,12 +288,22 @@ void star_map::update_input(int width, int height) {
         center_.y += anchor.y - moved.y;
     }
 
+    const bool selected_warpable =
+        selected_ >= 0 && selected_ < static_cast<int>(markers_.size())
+        && marker_warpable(markers_[selected_]);
+    const Rectangle warp_button = info_warp_button(height);
+
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        pressed_ = true;
-        dragging_ = false;
-        press_mouse_ = mouse;
-        press_center_ = center_;
-        press_marker_ = marker_at(mouse, width, height);
+        press_warp_ = false;
+        if (selected_warpable && CheckCollisionPointRec(mouse, warp_button)) {
+            press_warp_ = true;
+        } else {
+            pressed_ = true;
+            dragging_ = false;
+            press_mouse_ = mouse;
+            press_center_ = center_;
+            press_marker_ = marker_at(mouse, width, height);
+        }
     }
 
     if (pressed_ && IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
@@ -283,6 +327,22 @@ void star_map::update_input(int width, int height) {
         dragging_ = false;
         press_marker_ = -1;
     }
+
+    if (press_warp_ && IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
+        if (selected_warpable && CheckCollisionPointRec(mouse, warp_button)) {
+            const map_marker& marker = markers_[selected_];
+            if (marker.kind == map_marker_kind::signal) {
+                result.action = star_map_action::warp_signal;
+                result.signal_index = marker.signal_index;
+            } else if (marker.kind == map_marker_kind::site
+                       || marker.kind == map_marker_kind::anomaly) {
+                result.action = star_map_action::warp_site;
+                result.destination = marker.destination;
+            }
+        }
+        press_warp_ = false;
+    }
+    return result;
 }
 
 void star_map::draw(int width, int height) const {
@@ -383,7 +443,9 @@ void star_map::draw_system_layer(int width, int height, float alpha) const {
 
     const Vector2 site_center = world_to_screen(player_position_, width, height);
     for (const map_marker& marker : markers_) {
-        if (marker.kind != map_marker_kind::site) {
+        if (marker.kind != map_marker_kind::site
+            && marker.kind != map_marker_kind::signal
+            && marker.kind != map_marker_kind::anomaly) {
             continue;
         }
         const Vector2 site_screen = marker_screen(marker, width, height);
@@ -440,6 +502,12 @@ void star_map::draw_markers(int width, int height) const {
         case map_marker_kind::site:
             color = kAccent;
             break;
+        case map_marker_kind::signal:
+            color = kSignal;
+            break;
+        case map_marker_kind::anomaly:
+            color = kAnomaly;
+            break;
         }
 
         if (alpha <= 0.02f) {
@@ -492,6 +560,20 @@ void star_map::draw_markers(int width, int height) const {
             DrawCircle(static_cast<int>(screen.x), static_cast<int>(screen.y),
                        2.0f, with_alpha(color, alpha));
             break;
+        case map_marker_kind::signal:
+            draw_diamond(screen.x, screen.y, 8.0f, with_alpha(color, alpha));
+            DrawCircleLines(static_cast<int>(screen.x),
+                            static_cast<int>(screen.y), 4.0f,
+                            with_alpha(color, alpha));
+            DrawCircle(static_cast<int>(screen.x), static_cast<int>(screen.y),
+                       2.0f, with_alpha(color, alpha));
+            break;
+        case map_marker_kind::anomaly:
+            draw_diamond(screen.x, screen.y, 8.0f, with_alpha(color, alpha));
+            draw_diamond(screen.x, screen.y, 4.0f, with_alpha(color, alpha));
+            DrawCircle(static_cast<int>(screen.x), static_cast<int>(screen.y),
+                       2.0f, with_alpha(color, alpha));
+            break;
         }
 
         if (i == selected_) {
@@ -503,7 +585,9 @@ void star_map::draw_markers(int width, int height) const {
         const bool label_visible =
             (marker.kind == map_marker_kind::player && grid > 0.2f)
             || (marker.kind == map_marker_kind::hostile && grid > 0.35f)
-            || (marker.kind == map_marker_kind::site && system > 0.3f)
+            || ((marker.kind == map_marker_kind::site
+                 || marker.kind == map_marker_kind::signal
+                 || marker.kind == map_marker_kind::anomaly) && system > 0.3f)
             || ((marker.kind == map_marker_kind::planet
                  || marker.kind == map_marker_kind::station
                  || marker.kind == map_marker_kind::gate
@@ -556,15 +640,12 @@ void star_map::draw_header(int width, int height) const {
 void star_map::draw_info_panel(int width, int height) const {
     (void)width;
 
-    constexpr int kPanelWidth = 312;
-    constexpr int kPanelHeight = 118;
-    const int x = 24;
-    const int y = height - kPanelHeight - 24;
+    const Rectangle panel = info_panel_rect(height);
+    const int x = int(panel.x);
+    const int y = int(panel.y);
 
-    DrawRectangle(x, y, kPanelWidth, kPanelHeight, kPanel);
-    DrawRectangleLinesEx(
-        Rectangle { float(x), float(y), kPanelWidth, kPanelHeight },
-        1.0f, with_alpha(kAccent, 0.4f));
+    DrawRectangleRec(panel, kPanel);
+    DrawRectangleLinesEx(panel, 1.0f, with_alpha(kAccent, 0.4f));
 
     DrawText("SELECTED", x + 12, y + 10, 10, kMuted);
 
@@ -579,6 +660,10 @@ void star_map::draw_info_panel(int width, int height) const {
 
     if (marker.kind == map_marker_kind::player) {
         DrawText("CURRENT SITE", x + 12, y + 68, 10, kAccent);
+    } else if (marker.kind == map_marker_kind::signal) {
+        DrawText("SIGNAL CONTACT", x + 12, y + 68, 10, kSignal);
+    } else if (marker.kind == map_marker_kind::anomaly) {
+        DrawText("ANOMALY CONTACT", x + 12, y + 68, 10, kAnomaly);
     }
 
     char distance[48];
@@ -588,7 +673,10 @@ void star_map::draw_info_panel(int width, int height) const {
         // etc.) so the scene can draw them; reporting that as a range would
         // read as "30 km to the star".
         snprintf(distance, sizeof(distance), "DIST   --");
-    } else if (marker.kind == map_marker_kind::site && marker.distance_au > 0.0f) {
+    } else if ((marker.kind == map_marker_kind::site
+                || marker.kind == map_marker_kind::signal
+                || marker.kind == map_marker_kind::anomaly)
+               && marker.distance_au > 0.0f) {
         char au[32];
         format_au(au, sizeof(au), marker.distance_au);
         snprintf(distance, sizeof(distance), "DIST   %s", au);
@@ -599,6 +687,23 @@ void star_map::draw_info_panel(int width, int height) const {
         snprintf(distance, sizeof(distance), "DIST   %s", km);
     }
     DrawText(distance, x + 12, y + 90, 12, kAccent);
+
+    if (marker_warpable(marker)) {
+        const Rectangle button = info_warp_button(height);
+        const Vector2 mouse = GetMousePosition();
+        const bool hovered = CheckCollisionPointRec(mouse, button);
+        DrawRectangleRec(button, hovered
+            ? Color { 0, 221, 255, 45 }
+            : Color { 12, 18, 26, 230 });
+        DrawRectangleLinesEx(button, 1.0f,
+                             hovered ? kAccent : with_alpha(kAccent, 0.43f));
+        const int font = 13;
+        const int text_width = MeasureText("WARP TO", font);
+        DrawText("WARP TO",
+                 int(button.x + (button.width - text_width) * 0.5f),
+                 int(button.y + (button.height - font) * 0.5f),
+                 font, hovered ? WHITE : kText);
+    }
 }
 
 void star_map::draw_scale_bar(int width, int height) const {

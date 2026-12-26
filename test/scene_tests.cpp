@@ -6,6 +6,7 @@
 #include "test_check.hpp"
 
 #include "combat/weapon_def.hpp"
+#include "exploration/anomaly.hpp"
 #include "exploration/scan.hpp"
 #include "scenes/grid_def.hpp"
 #include "scenes/scene_id.hpp"
@@ -20,7 +21,8 @@ const scene_id kKeplerSites[] = {
     scene_id::station,
     scene_id::gate,
     scene_id::belt,
-    scene_id::kepler_relic
+    scene_id::kepler_relic,
+    scene_id::kepler_patrol
 };
 
 const scene_id kCygnusSites[] = {
@@ -30,7 +32,8 @@ const scene_id kCygnusSites[] = {
     scene_id::cygnus_periapsis,
     scene_id::cygnus_picket,
     scene_id::cygnus_data,
-    scene_id::cygnus_combat
+    scene_id::cygnus_combat,
+    scene_id::cygnus_cache
 };
 
 const scene_id kMapSites[] = {
@@ -66,7 +69,7 @@ bool has_anchor(scene_id from, scene_id to) {
 
 void test_site_distances() {
     const scene_id* groups[] = { kKeplerSites, kCygnusSites };
-    const int group_sizes[] = { 5, 7 };
+    const int group_sizes[] = { 6, 8 };
 
     bool self_zero = true;
     bool symmetric = true;
@@ -114,7 +117,7 @@ void test_site_distances() {
 
 void test_site_geometry() {
     const scene_id* groups[] = { kKeplerSites, kCygnusSites };
-    const int group_sizes[] = { 5, 7 };
+    const int group_sizes[] = { 6, 8 };
 
     bool unit_directions = true;
     bool directions_oppose = true;
@@ -443,10 +446,64 @@ void test_exploration_sites() {
           "combat sites spawn auto-engaging hostile guards");
 }
 
+void test_anomaly_sites() {
+    const anomaly_def* defs = anomaly_definitions();
+    const int count = anomaly_definition_count();
+    bool defs_ok = true;
+    bool anchors_ok = true;
+    bool content_ok = true;
+
+    for (int i = 0; i < count; i++) {
+        const anomaly_def& anomaly = defs[i];
+        const grid_def& def = grid_def_for(anomaly.site);
+        defs_ok = defs_ok
+            && def.id == anomaly.site
+            && TextIsEqual(def.system, anomaly.system)
+            && def.markers.empty();
+        anchors_ok = anchors_ok && !def.anchors.empty();
+        for (const grid_anchor_spec& anchor : def.anchors) {
+            anchors_ok = anchors_ok
+                && anchor.destination != def.id
+                && is_map_site(anchor.destination)
+                && anchor.label != nullptr && anchor.label[0] != '\0'
+                && TextIsEqual(
+                    grid_def_for(anchor.destination).system, def.system)
+                && !has_anchor(anchor.destination, def.id);
+        }
+        int container_count = 0;
+        int hostile_count = 0;
+        for (const grid_object_spec& object : def.objects) {
+            if (object.kind == grid_object_kind::container) {
+                container_count++;
+            }
+        }
+        for (const grid_ship_spec& unit : def.ships) {
+            if (unit.relation == ship_relation::hostile) {
+                hostile_count++;
+            }
+        }
+        if (anomaly.kind == signal_kind::combat) {
+            content_ok = content_ok && hostile_count > 0
+                && container_count == 0;
+        } else {
+            content_ok = content_ok && container_count > 0
+                && hostile_count == 0;
+        }
+    }
+
+    check(defs_ok,
+          "anomaly sites match their system and carry no map markers");
+    check(anchors_ok,
+          "anomaly sites anchor back to their system's map sites only");
+    check(content_ok,
+          "anomaly sites hold the caches or guards their kind calls for");
+}
+
 void run_scene_tests() {
     test_site_distances();
     test_site_geometry();
     test_ship_class_catalog();
     test_grid_definitions();
     test_exploration_sites();
+    test_anomaly_sites();
 }

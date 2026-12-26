@@ -4,8 +4,11 @@
 
 #include "test_check.hpp"
 
+#include "exploration/anomaly.hpp"
+#include "exploration/scan.hpp"
 #include "ship/player_fleet.hpp"
 #include "skills/skill.hpp"
+#include "ui/scanner_window.hpp"
 #include "ui/cargo_window.hpp"
 #include "ui/drone_window.hpp"
 #include "ui/modal_stack.hpp"
@@ -333,6 +336,25 @@ void test_drone_window_ui() {
     check(!window.visible(), "closing the drone window hides it");
 }
 
+void test_scanner_window_ui() {
+    scan_state scan;
+    scan_state_init(scan);
+    anomaly_state anomalies;
+    anomaly_state_init(anomalies);
+    scanner_window window;
+    check(!window.visible(), "scanner window starts hidden");
+    window.open();
+    check(window.visible(), "opening the scanner window makes it visible");
+    scanner_probe_info probes;
+    probes.in_space = 0;
+    probes.in_cargo = 20;
+    check(window.update(scan, anomalies, probes, "KEPLER").action
+              == scanner_action::none,
+          "scanner window idles without clicks");
+    window.close();
+    check(!window.visible(), "closing the scanner window hides it");
+}
+
 void run_ui_tests() {
     test_modal_stack();
     test_text_wrap();
@@ -340,4 +362,5 @@ void run_ui_tests() {
     test_cargo_window();
     test_skills_window_ui();
     test_drone_window_ui();
+    test_scanner_window_ui();
 }

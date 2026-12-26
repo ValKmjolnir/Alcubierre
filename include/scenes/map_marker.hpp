@@ -2,6 +2,8 @@
 
 #include <raylib.h>
 
+#include "scenes/scene_id.hpp"
+
 enum class map_marker_kind {
     player,
     hostile,
@@ -10,7 +12,9 @@ enum class map_marker_kind {
     gate,
     planet,
     star,
-    site
+    site,
+    signal,
+    anomaly
 };
 
 // One labelled point on the star map. Positions are world coordinates; the map
@@ -22,4 +26,6 @@ struct map_marker {
     map_marker_kind kind = map_marker_kind::site;
     float yaw_deg = 0.0f;
     float distance_au = 0.0f;
+    scene_id destination = scene_id::fleet;
+    int signal_index = -1;
 };

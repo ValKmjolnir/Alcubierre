@@ -10,6 +10,8 @@
 #include "combat/weapon_def.hpp"
 #include "drone/drone.hpp"
 #include "economy/economy.hpp"
+#include "exploration/anomaly.hpp"
+#include "exploration/probe.hpp"
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
 #include "scenes/grid_def.hpp"
@@ -895,6 +897,107 @@ void test_exploration() {
           "artifact items are listed in the economy catalog");
 }
 
+void test_probes_and_anomalies() {
+    const item_def* probe = find_item("probe_core");
+    check(probe && probe->kind == item_kind::probe
+              && probe->buy_price == 40 && probe->sell_price == 24,
+          "probe item is listed in the economy catalog");
+
+    std::vector<cargo_entry> cargo;
+    check(cargo_add(cargo, "probe_core", 10), "probes can be added to cargo");
+    probe_state state;
+    check(probe_cargo_count(cargo) == 10,
+          "probe cargo counts the scanner probes in the hold");
+    check(probe_can_launch(state, probe_cargo_count(cargo)),
+          "probes can launch from a stocked hold");
+    check(probe_launch(state, cargo) && state.in_space == 1
+              && probe_cargo_count(cargo) == 9,
+          "launching a probe moves one from cargo into space");
+    check_near(probe_scan_speed_multiplier(state), 1.0f, 1e-5f,
+               "one probe leaves scanner speed at baseline");
+
+    for (int i = 1; i < kProbeMaxInSpace; i++) {
+        probe_launch(state, cargo);
+    }
+    check(state.in_space == kProbeMaxInSpace
+              && probe_cargo_count(cargo) == 10 - kProbeMaxInSpace,
+          "launching fills the per-system probe cap");
+    check(!probe_launch(state, cargo) && state.in_space == kProbeMaxInSpace,
+          "the probe cap rejects extra launches");
+    check_near(probe_scan_speed_multiplier(state), 2.75f, 1e-4f,
+               "eight probes accelerate scanning by 2.75x");
+
+    const int recovered = probe_recall(state, cargo);
+    check(recovered == kProbeMaxInSpace && state.in_space == 0
+              && probe_cargo_count(cargo) == 10,
+          "recalling returns every deployed probe to cargo");
+    check_near(probe_scan_speed_multiplier(state), 1.0f, 1e-5f,
+               "no probes leaves scanner speed at baseline");
+
+    probe_launch(state, cargo);
+    probe_lose_all(state);
+    check(state.in_space == 0 && probe_cargo_count(cargo) == 9,
+          "losing probes clears space without returning them to cargo");
+
+    std::vector<cargo_entry> empty;
+    probe_state empty_state;
+    check(!probe_can_launch(empty_state, 0) && !probe_launch(empty_state, empty),
+          "launching without probes in the hold is rejected");
+
+    const anomaly_def* defs = anomaly_definitions();
+    const int count = anomaly_definition_count();
+    check(count >= 2, "anomaly catalog defines the cosmic anomalies");
+    bool fields_valid = true;
+    bool systems_match = true;
+    bool unique_sites = true;
+    bool unique_from_signals = true;
+    for (int i = 0; i < count; i++) {
+        const anomaly_def& def = defs[i];
+        fields_valid = fields_valid
+            && def.id && def.id[0] != '\0'
+            && def.name && def.name[0] != '\0'
+            && def.system && def.system[0] != '\0';
+        const grid_def& grid = grid_def_for(def.site);
+        systems_match = systems_match
+            && grid.id == def.site
+            && TextIsEqual(grid.system, def.system);
+        check(anomaly_for_site(def.site) == i,
+              "each anomaly site maps back to its definition");
+        unique_from_signals = unique_from_signals
+            && scan_signal_for_site(def.site) < 0;
+        for (int j = i + 1; j < count; j++) {
+            unique_sites = unique_sites && defs[j].site != def.site;
+        }
+    }
+    check(fields_valid, "anomaly definitions carry ids, names and systems");
+    check(systems_match, "anomaly systems match their site grid definitions");
+    check(unique_sites && unique_from_signals,
+          "anomaly sites are distinct from each other and from probe signals");
+
+    anomaly_state anomalies;
+    anomaly_state_init(anomalies);
+    check(int(anomalies.entries.size()) == count,
+          "anomaly state starts with one entry per anomaly");
+    check(anomaly_can_warp(anomalies, 0)
+              && !anomaly_is_completed(anomalies, 0),
+          "anomalies can be warped to without scanning");
+    int indices[16];
+    const int kepler_count =
+        anomaly_indices_in_system("KEPLER", indices, 16);
+    const int cygnus_count =
+        anomaly_indices_in_system("CYGNUS", indices, 16);
+    check(kepler_count >= 1 && cygnus_count >= 1
+              && anomaly_indices_in_system("UNKNOWN", indices, 16) == 0,
+          "anomaly listing filters by system");
+    anomaly_complete(anomalies, 0);
+    check(anomaly_is_completed(anomalies, 0)
+              && !anomaly_can_warp(anomalies, 0),
+          "completing an anomaly removes it from warp targets");
+    check(!anomaly_can_warp(anomalies, -1)
+              && !anomaly_can_warp(anomalies, count),
+          "invalid anomaly indices are rejected");
+}
+
 void test_skills() {
     const skill_def* defs = skill_definitions();
     const int count = skill_definition_count();
@@ -1098,6 +1201,7 @@ void run_core_tests() {
     test_economy();
     test_missions();
     test_exploration();
+    test_probes_and_anomalies();
     test_skills();
     test_drones();
 }

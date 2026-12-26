@@ -13,5 +13,7 @@ enum class scene_id {
     kepler_relic,
     cygnus_data,
     cygnus_combat,
+    kepler_patrol,
+    cygnus_cache,
     station_interior
 };
