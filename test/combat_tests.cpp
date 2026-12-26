@@ -9,11 +9,14 @@
 #include "combat/weapon_def.hpp"
 #include "combat/weapon_mount.hpp"
 #include "drone/drone.hpp"
+#include "lighting_system.hpp"
 #include "object/asteroid_field.hpp"
 #include "object/drone.hpp"
 #include "object/model_object.hpp"
 #include "object/wreck.hpp"
 #include "rendering/mesh_renderer.hpp"
+#include "scenes/grid_def.hpp"
+#include "scenes/grid_scene.hpp"
 #include "ship/ore_def.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
@@ -1316,6 +1319,115 @@ void test_mining_drones(const ship_class_def& cls, null_renderer& renderer) {
           "mining yield scales with skill multipliers");
 }
 
+void test_projectile_aim_and_lead(null_renderer& renderer) {
+    const ship_class_def* owner_cls = find_ship_class("battleship");
+    const ship_class_def* target_cls = find_ship_class("corvette_glb");
+    const weapon_def* railgun = find_weapon("railgun_c");
+    check(owner_cls && target_cls && railgun,
+          "capital railgun fixture classes and weapon exist");
+    if (!owner_cls || !target_cls || !railgun) {
+        return;
+    }
+    int large_slot = -1;
+    for (int i = 0; i < static_cast<int>(owner_cls->hardpoints.size()); i++) {
+        if (owner_cls->hardpoints[static_cast<size_t>(i)].size
+            == weapon_size::large) {
+            large_slot = i;
+            break;
+        }
+    }
+    check(large_slot >= 0,
+          "battleship exposes a large hardpoint for the capital railgun");
+    if (large_slot < 0) {
+        return;
+    }
+
+    {
+        ship owner(renderer, *owner_cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target(renderer, *target_cls, { 0.0f, 0.0f, -300.0f }, 0.0f);
+        check(owner.install_weapon(large_slot, *railgun),
+              "capital railgun fits a large hardpoint");
+        owner.aim_at(target);
+        bool shield_depleted = false;
+        float armor_after_shield = 0.0f;
+        for (int i = 0; i < 60 * 80 && !shield_depleted; i++) {
+            owner.update(kStep);
+            if (target.health().shield <= 0.0f) {
+                shield_depleted = true;
+                armor_after_shield = target.health().armor;
+            }
+        }
+        check(shield_depleted && armor_after_shield > 0.0f,
+              "capital railgun shots deplete a stationary corvette shield");
+        for (int i = 0; i < 60 * 20; i++) {
+            owner.update(kStep);
+        }
+        check(target.health().armor < armor_after_shield,
+              "capital railgun shots hit the stationary hull after the shield drops");
+    }
+
+    {
+        ship owner(renderer, *owner_cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target(renderer, *target_cls, { 0.0f, 0.0f, -1000.0f }, 0.0f);
+        check(owner.install_weapon(large_slot, *railgun),
+              "capital railgun fits for the lead check");
+        target.order_fly_to({ 4000.0f, 0.0f, -1000.0f });
+        owner.aim_at(target);
+        const float shield_start = target.health().shield;
+        const float armor_start = target.health().armor;
+        float max_speed_seen = 0.0f;
+        for (int i = 0; i < 60 * 30; i++) {
+            target.update(kStep);
+            owner.update(kStep);
+            max_speed_seen = fmaxf(
+                max_speed_seen, Vector3Length(target.velocity()));
+        }
+        check(max_speed_seen > 20.0f,
+              "target corvette reaches cruising speed for the lead check");
+        check(target.health().shield < shield_start
+                  || target.health().armor < armor_start,
+              "capital railgun leads a moving corvette and lands hits");
+    }
+}
+
+void test_picket_respawn(null_renderer& renderer) {
+    const grid_def& def = grid_def_for(scene_id::cygnus_picket);
+    check(def.ships.size() == 1
+              && def.ships[0].respawn_seconds == 60.0f,
+          "cygnus picket corvette respawns after 60 seconds");
+    grid_scene scene(lighting_system::instance(), def);
+    scene.build(renderer);
+    ship* hostile = nullptr;
+    for (ship* unit : scene.ships()) {
+        if (unit && unit->relation() == ship_relation::hostile) {
+            hostile = unit;
+            break;
+        }
+    }
+    check(hostile != nullptr, "picket scene builds its hostile corvette");
+    if (!hostile) {
+        return;
+    }
+    hostile->take_damage(1000000.0f);
+    scene.update(kStep);
+    check(hostile->destroyed(),
+          "picket corvette is destroyed for the respawn test");
+    for (int i = 0; i < 58 * 60; i++) {
+        scene.update(kStep);
+    }
+    check(hostile->destroyed(),
+          "picket corvette stays destroyed before 60 seconds pass");
+    for (int i = 0; i < 3 * 60; i++) {
+        scene.update(kStep);
+    }
+    check(!hostile->destroyed()
+              && hostile->health().shield == hostile->max_health().shield
+              && hostile->health().armor == hostile->max_health().armor
+              && hostile->health().structure
+                  == hostile->max_health().structure,
+          "picket corvette respawns with full durability after 60 seconds");
+}
+
 void run_combat_tests() {
     test_weapon_catalog_contracts();
     test_shield_bubble_lifecycle();
@@ -1331,6 +1443,7 @@ void run_combat_tests() {
     test_shield_geometry(*cls, renderer);
     test_weapon_fitting_and_gating(*cls, renderer);
     test_projectile_weapon(*cls, renderer);
+    test_projectile_aim_and_lead(renderer);
     test_capacitor_gating(*cls, renderer);
     test_repair_modules(*cls, renderer);
     test_overload_burnout(*cls, renderer);
@@ -1341,5 +1454,6 @@ void run_combat_tests() {
     test_mining_lasers_and_asteroids(*cls, renderer);
     test_drone_combat(*cls, renderer);
     test_mining_drones(*cls, renderer);
+    test_picket_respawn(renderer);
     test_model_mesh_picking(renderer);
 }

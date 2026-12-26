@@ -91,6 +91,9 @@ struct grid_ship_spec {
     Vector3 warp_in_start {};
     Vector3 warp_in_end {};
     float warp_in_yaw_deg = 0.0f;
+
+    // Seconds to wait before restoring a destroyed ship; 0 leaves it dead.
+    float respawn_seconds = 0.0f;
 };
 
 // A whole site, described as data. Adding a grid means adding one of these

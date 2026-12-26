@@ -72,6 +72,7 @@ public:
     const drone_def& def() const { return *def_; }
     drone_task task() const { return task_; }
     Vector3 position() const { return position_; }
+    Vector3 velocity() const { return velocity_; }
     const ship* owner() const { return owner_; }
     const ship* engagement_target() const { return target_; }
 

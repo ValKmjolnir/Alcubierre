@@ -546,6 +546,7 @@ grid_def make_cygnus_picket() {
     }
     picket.weapons.push_back("point_defence_s");
     picket.weapons.push_back("point_defence_s");
+    picket.respawn_seconds = 60.0f;
     def.ships.push_back(picket);
 
     link_cygnus_sites(def);

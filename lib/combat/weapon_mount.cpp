@@ -73,6 +73,67 @@ Matrix basis(const Vector3& x, const Vector3& y, const Vector3& z) {
     return m;
 }
 
+Vector3 target_entity_velocity(const targetable* entity) {
+    if (!entity) {
+        return {};
+    }
+    if (entity->kind() == target_kind::ship) {
+        return static_cast<const ship*>(entity)->velocity();
+    }
+    if (entity->kind() == target_kind::drone) {
+        return static_cast<const drone*>(entity)->velocity();
+    }
+    return {};
+}
+
+// Solves |target + velocity * t - origin| = projectile_speed * t for the
+// earliest positive intercept time and returns the target point at that time.
+Vector3 lead_target_point(const Vector3& origin, const Vector3& target_point,
+                          const Vector3& target_velocity, float speed,
+                          float* time_out = nullptr) {
+    if (time_out) {
+        *time_out = 0.0f;
+    }
+    if (speed <= 1e-4f) {
+        return target_point;
+    }
+    const Vector3 rel = Vector3Subtract(target_point, origin);
+    const float a = Vector3DotProduct(target_velocity, target_velocity)
+        - speed * speed;
+    const float b = 2.0f * Vector3DotProduct(rel, target_velocity);
+    const float c = Vector3DotProduct(rel, rel);
+    float best = -1.0f;
+    if (fabsf(a) < 1e-5f) {
+        if (fabsf(b) > 1e-5f) {
+            const float t = -c / b;
+            if (t > 1e-4f) {
+                best = t;
+            }
+        }
+    } else {
+        const float discriminant = b * b - 4.0f * a * c;
+        if (discriminant >= 0.0f) {
+            const float root = sqrtf(discriminant);
+            const float t1 = (-b - root) / (2.0f * a);
+            const float t2 = (-b + root) / (2.0f * a);
+            if (t1 > 1e-4f) {
+                best = t1;
+            }
+            if (t2 > 1e-4f && (best < 0.0f || t2 < best)) {
+                best = t2;
+            }
+        }
+    }
+    if (best <= 0.0f) {
+        return target_point;
+    }
+    if (time_out) {
+        *time_out = best;
+    }
+    return Vector3Add(target_point,
+                      Vector3Scale(target_velocity, best));
+}
+
 } // namespace
 
 weapon_mount::weapon_mount(const weapon_def& def, const hardpoint_def& slot)
@@ -258,9 +319,20 @@ void weapon_mount::update_transforms(const Matrix& ship_model, bool& in_arc) {
 
     in_arc = true;
     Vector3 local_aim = rest;
+    if (target_entity_) {
+        target_ = target_entity_->aim_point();
+    }
     if (has_target_) {
         const Vector3 mount_world = Vector3Transform(slot_->position, ship_model);
-        const Vector3 world_dir = Vector3Normalize(Vector3Subtract(target_, mount_world));
+        Vector3 aim_target = target_;
+        if (def_->delivery == weapon_delivery::projectile) {
+            aim_target = lead_target_point(
+                mount_world, target_,
+                target_entity_velocity(target_entity_),
+                def_->projectile_speed);
+        }
+        const Vector3 world_dir = Vector3Normalize(
+            Vector3Subtract(aim_target, mount_world));
         const Vector3 local_dir = Vector3Normalize(dir_transform_inverse(world_dir, ship_model));
 
         const float yaw_raw = atan2f(Vector3DotProduct(local_dir, rest_right),
@@ -513,14 +585,35 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
         }
 
         if (can_fire && engaged && cooldown_ <= 0.0f) {
+            const Vector3 target_velocity =
+                target_entity_velocity(target_entity_);
             for (size_t i = 0; i < shots_.size(); i++) {
                 auto& shot = *shots_[i];
                 if (shot.is_active()) {
                     continue;
                 }
-                shot.set_position(muzzle_position(static_cast<int>(i)));
-                shot.set_velocity(Vector3Scale(fire_dir, def_->projectile_speed));
+                const Vector3 origin =
+                    muzzle_position(static_cast<int>(i));
+                Vector3 aim = target_;
+                float lead_time = 0.0f;
+                if (target_entity_
+                    && (target_ship_ptr || target_drone_ptr)) {
+                    aim = lead_target_point(
+                        origin, target_entity_->aim_point(),
+                        target_velocity, def_->projectile_speed,
+                        &lead_time);
+                }
+                Vector3 direction = Vector3Subtract(aim, origin);
+                const float length = Vector3Length(direction);
+                direction = (length > 1e-5f)
+                    ? Vector3Scale(direction, 1.0f / length)
+                    : fire_dir;
+                shot.set_position(origin);
+                shot.set_velocity(
+                    Vector3Scale(direction, def_->projectile_speed));
                 shot.set_age(0.0f);
+                shot.set_lifetime(fmaxf(
+                    def_->projectile_lifetime, lead_time + 0.15f));
                 shot.set_active(true);
             }
             cooldown_ = effective_cooldown();

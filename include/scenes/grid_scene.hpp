@@ -39,6 +39,7 @@ private:
     std::vector<station_object*> stations_;
     std::vector<asteroid_field*> fields_;
     std::vector<ship*> site_ships_;
+    std::vector<float> ship_respawn_timers_;
     std::vector<ship*> wreck_spawned_;
     unsigned int wreck_seed_ = 1;
     site_state_store* site_states_ = nullptr;

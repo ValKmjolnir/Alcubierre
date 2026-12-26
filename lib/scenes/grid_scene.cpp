@@ -246,6 +246,7 @@ void grid_scene::build(mesh_renderer& renderer) {
             unit->aim_at(*next);
         }
     }
+    ship_respawn_timers_.assign(site_ships_.size(), 0.0f);
 }
 
 bool grid_scene::hits_station(const Ray& ray) const {
@@ -368,6 +369,51 @@ void grid_scene::update(float dt) {
         add_wreck(cls, unit->position(), unit->yaw_deg(),
                   roll_wreck_loot(cls, seed),
                   roll_wreck_salvage(cls, seed));
+    }
+
+    for (size_t i = 0; i < site_ships_.size()
+         && i < def_->ships.size(); i++) {
+        const grid_ship_spec& spec = def_->ships[i];
+        if (spec.respawn_seconds <= 0.0f) {
+            continue;
+        }
+        ship* unit = site_ships_[i];
+        if (!unit) {
+            continue;
+        }
+        if (!unit->destroyed()) {
+            ship_respawn_timers_[i] = 0.0f;
+            continue;
+        }
+        if (ship_respawn_timers_[i] <= 0.0f) {
+            ship_respawn_timers_[i] = spec.respawn_seconds;
+            continue;
+        }
+        ship_respawn_timers_[i] -= dt;
+        if (ship_respawn_timers_[i] > 0.0f) {
+            continue;
+        }
+        ship_respawn_timers_[i] = 0.0f;
+
+        ship_runtime_state full;
+        full.health = unit->max_health();
+        full.capacitor = unit->capacitor_max();
+        full.weapons.assign(
+            static_cast<size_t>(unit->hardpoint_count()),
+            weapon_runtime_state {});
+        unit->restore_runtime_state(full);
+        unit->clear_targets();
+        unit->halt_navigation();
+        unit->set_position(spec.position);
+        unit->set_yaw_deg(spec.yaw_deg);
+        if (spec.aim_at_player && player_ && !player_->destroyed()) {
+            unit->aim_at(*player_);
+        }
+        auto wreck = std::find(
+            wreck_spawned_.begin(), wreck_spawned_.end(), unit);
+        if (wreck != wreck_spawned_.end()) {
+            wreck_spawned_.erase(wreck);
+        }
     }
 
     for (ship* unit : hostiles_) {
