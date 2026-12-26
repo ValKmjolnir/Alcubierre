@@ -5,6 +5,11 @@
 #include "scenes/scene_id.hpp"
 #include "ship/player_fleet.hpp"
 
+struct station_storage_entry {
+    scene_id station = scene_id::station;
+    std::vector<cargo_entry> items;
+};
+
 // Station-owned storage. Each station keeps its own bin keyed by the scene
 // the station lives in.
 class station_storage {
@@ -17,6 +22,8 @@ public:
                             const char* item_id, int count);
     bool transfer_to_ship(scene_id station, player_ship_state& ship,
                           const char* item_id, int count);
+    std::vector<station_storage_entry> entries() const;
+    void replace_entries(const std::vector<station_storage_entry>& entries);
 
 private:
     struct bin {

@@ -7,18 +7,9 @@
 
 namespace {
 
-constexpr int kButtonCount = 3;
 constexpr int kButtonWidth = 280;
 constexpr int kButtonHeight = 42;
 constexpr int kButtonGap = 14;
-
-const char* button_label(int index) {
-    switch (index) {
-    case 0: return "START GAME";
-    case 1: return "SETTINGS";
-    default: return "QUIT";
-    }
-}
 
 int clamp_int(int value, int low, int high) {
     if (value < low) {
@@ -43,6 +34,42 @@ void draw_centered(const char* text, int screen_width, int y, int font_size, Col
 
 start_screen::start_screen(game_window& window) : window_(window) {}
 
+int start_screen::button_count() const {
+    return continue_available_ ? 4 : 3;
+}
+
+const char* start_screen::button_label(int index) const {
+    if (continue_available_) {
+        switch (index) {
+        case 0: return "CONTINUE";
+        case 1: return "NEW GAME";
+        case 2: return "SETTINGS";
+        default: return "QUIT";
+        }
+    }
+    switch (index) {
+    case 0: return "START GAME";
+    case 1: return "SETTINGS";
+    default: return "QUIT";
+    }
+}
+
+start_action start_screen::action_for(int index) const {
+    if (continue_available_) {
+        switch (index) {
+        case 0: return start_action::start;
+        case 1: return start_action::new_game;
+        case 2: return start_action::settings;
+        default: return start_action::quit;
+        }
+    }
+    switch (index) {
+    case 0: return start_action::start;
+    case 1: return start_action::settings;
+    default: return start_action::quit;
+    }
+}
+
 Rectangle start_screen::button_rect(int index) const {
     const ui_metrics& m = ui_metrics_current();
     const int top = int(window_.height() * 0.52f);
@@ -55,7 +82,7 @@ Rectangle start_screen::button_rect(int index) const {
 }
 
 int start_screen::hit_button(const Vector2& point) const {
-    for (int i = 0; i < kButtonCount; i++) {
+    for (int i = 0; i < button_count(); i++) {
         if (CheckCollisionPointRec(point, button_rect(i))) {
             return i;
         }
@@ -81,12 +108,7 @@ start_action start_screen::update() {
     if (pressed < 0 || released != pressed) {
         return start_action::none;
     }
-
-    switch (pressed) {
-    case 0: return start_action::start;
-    case 1: return start_action::settings;
-    default: return start_action::quit;
-    }
+    return action_for(pressed);
 }
 
 int start_screen::content_top() const {
@@ -136,7 +158,7 @@ void start_screen::draw(bool settings_open) const {
     const Vector2 mouse = GetMousePosition();
 
     if (!settings_open) {
-        for (int i = 0; i < kButtonCount; i++) {
+        for (int i = 0; i < button_count(); i++) {
             const Rectangle rect = button_rect(i);
             const bool hovered = CheckCollisionPointRec(mouse, rect);
             const bool pressed = (pressed_button_ == i);

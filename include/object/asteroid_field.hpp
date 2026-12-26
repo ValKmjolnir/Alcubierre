@@ -36,8 +36,15 @@ struct asteroid_rock: public targetable {
     ship_relation relation() const override { return ship_relation::neutral; }
 };
 
+// Only rocks whose reserve differs from max_reserve are recorded; the field's
+// seed regenerates everything else, so a save never carries the whole field.
+struct asteroid_rock_state {
+    int index = 0;
+    int reserve = 0;
+};
+
 struct asteroid_field_state {
-    std::vector<int> reserves;
+    std::vector<asteroid_rock_state> changes;
 };
 
 struct asteroid_field_config {

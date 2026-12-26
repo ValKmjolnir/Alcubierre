@@ -357,19 +357,29 @@ asteroid_field_state asteroid_field::export_state() const {
 }
 
 void asteroid_field::export_state(asteroid_field_state& state) const {
-    state.reserves.resize(rocks_.size());
+    state.changes.clear();
     for (size_t i = 0; i < rocks_.size(); i++) {
-        state.reserves[i] = rocks_[i].reserve;
+        if (rocks_[i].reserve == rocks_[i].max_reserve) {
+            continue;
+        }
+        asteroid_rock_state change;
+        change.index = static_cast<int>(i);
+        change.reserve = std::clamp(
+            rocks_[i].reserve, 0, rocks_[i].max_reserve);
+        state.changes.push_back(change);
     }
 }
 
 void asteroid_field::restore_state(const asteroid_field_state& state) {
-    if (state.reserves.size() != rocks_.size()) {
-        return;
+    for (asteroid_rock& rock : rocks_) {
+        rock.reserve = rock.max_reserve;
     }
-    for (size_t i = 0; i < rocks_.size(); i++) {
-        rocks_[i].reserve = std::clamp(
-            state.reserves[i], 0, rocks_[i].max_reserve);
+    for (const asteroid_rock_state& change : state.changes) {
+        if (change.index < 0 || change.index >= int(rocks_.size())) {
+            continue;
+        }
+        asteroid_rock& rock = rocks_[static_cast<size_t>(change.index)];
+        rock.reserve = std::clamp(change.reserve, 0, rock.max_reserve);
     }
 }
 

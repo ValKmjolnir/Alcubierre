@@ -53,4 +53,5 @@ public:
     void move(int dx, int dy) override;
     void mouse_release_call_back() override;
     void set_action(std::function<void()> fn) { action = fn; }
+    void set_text(const std::string& value) { text = value; }
 };

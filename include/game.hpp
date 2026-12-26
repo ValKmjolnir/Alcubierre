@@ -1,8 +1,12 @@
 #pragma once
 
+#include <atomic>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
+
+class button;
 
 #include "window.hpp"
 #include "scenes/scene.hpp"
@@ -46,6 +50,7 @@
 #include "exploration/anomaly.hpp"
 #include "exploration/probe.hpp"
 #include "exploration/scan.hpp"
+#include "save/save.hpp"
 #include "missions/mission.hpp"
 #include "skills/skill.hpp"
 #include "ship/player_fleet.hpp"
@@ -172,6 +177,20 @@ private:
     std::vector<std::unique_ptr<warp_anchor>> signal_anchors_;
     std::vector<int> signal_anchor_indices_;
     std::vector<int> anomaly_anchor_indices_;
+    enum class save_feedback {
+        none,
+        saving,
+        saved,
+        failed
+    };
+
+    std::thread save_thread_;
+    std::atomic<bool> save_worker_done_ { true };
+    std::atomic<bool> save_worker_ok_ { true };
+    bool save_worker_manual_ = false;
+    save_feedback save_feedback_state_ = save_feedback::none;
+    float save_feedback_seconds_ = 0.0f;
+    button* save_button_ = nullptr;
     bool in_pod_ = false;
     bool player_dead_ = false;
     float death_elapsed_ = 0.0f;
@@ -212,6 +231,19 @@ private:
     mouse_routing route_mouse() const;
     void setup_scene();
     void enter_initial_scene();
+    void init_fresh_progress();
+    bool can_save() const;
+    bool build_save_file(save_file& file) const;
+    void request_save();
+    void request_manual_save();
+    void launch_save_worker(bool manual);
+    void finish_save_worker();
+    void poll_save_worker();
+    void join_save_worker();
+    void set_save_button_text(const char* text);
+    void draw_save_feedback() const;
+    bool load_saved_game();
+    void reset_to_new_game();
     void enter_scene(std::unique_ptr<game_scene> next);
     void adopt_scene(std::unique_ptr<game_scene> next);
     void prepare_pending_scene(scene_id destination, const Vector3& destination_end);

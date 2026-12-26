@@ -24,12 +24,12 @@ public:
                         const char* text,
                         config_set_funcptr cb);
     void add_back_button(int x, int y, int width, int height, const char* text);
-    void add_action_button(int x,
-                           int y,
-                           int width,
-                           int height,
-                           const char* text,
-                           std::function<void()> action);
+    button* add_action_button(int x,
+                              int y,
+                              int width,
+                              int height,
+                              const char* text,
+                              std::function<void()> action);
     void add_new_checkbox(int x,
                           int y,
                           int size,

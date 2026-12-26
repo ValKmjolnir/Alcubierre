@@ -3,6 +3,7 @@ project(Alcubierre LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Threads REQUIRED)
 
 # Raylib paths
 if (WIN32)
@@ -44,6 +45,7 @@ set(SOURCES
     lib/exploration/scan.cpp
     lib/exploration/anomaly.cpp
     lib/exploration/probe.cpp
+    lib/save/save.cpp
     lib/skills/skill.cpp
     lib/missions/mission.cpp
     lib/object/station_object.cpp
@@ -150,6 +152,7 @@ endif()
 
 # Link raylib and required system libraries
 target_link_directories(${PROJECT_NAME} PRIVATE ${RAYLIB_LIB_DIR})
+target_link_libraries(${PROJECT_NAME} Threads::Threads)
 if (WIN32)
     target_link_libraries(${PROJECT_NAME}
         raylib
@@ -179,7 +182,7 @@ add_executable(alcubierre_tests EXCLUDE_FROM_ALL
     test/core_tests.cpp
     ${TEST_SOURCES}
 )
-target_link_libraries(alcubierre_tests alcubierre_test_support)
+target_link_libraries(alcubierre_tests alcubierre_test_support Threads::Threads)
 target_link_directories(alcubierre_tests PRIVATE ${RAYLIB_LIB_DIR})
 if (WIN32)
     target_link_libraries(alcubierre_tests raylib winmm)
@@ -191,6 +194,8 @@ endif()
 
 enable_testing()
 add_test(NAME simulation COMMAND alcubierre_tests)
+set_tests_properties(simulation PROPERTIES
+    ENVIRONMENT "ALCUBIERRE_SAVE_DIR=${CMAKE_BINARY_DIR}/test_saves")
 
 # Copy shaders to build directory
 file(COPY ${CMAKE_SOURCE_DIR}/shaders DESTINATION ${CMAKE_BINARY_DIR})

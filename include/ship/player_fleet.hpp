@@ -68,6 +68,8 @@ public:
     bool set_active(int index);
     bool remove(int index);
     bool add_ship(const char* class_id);
+    const std::vector<player_ship_state>& ships() const { return ships_; }
+    void replace_ships(std::vector<player_ship_state> ships, int active);
 
 private:
     std::vector<player_ship_state> ships_;

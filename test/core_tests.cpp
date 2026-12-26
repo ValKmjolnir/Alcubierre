@@ -2,6 +2,7 @@
 #include <raymath.h>
 
 #include <cmath>
+#include <filesystem>
 
 #include "test_check.hpp"
 
@@ -14,7 +15,9 @@
 #include "exploration/probe.hpp"
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
+#include "save/save.hpp"
 #include "scenes/grid_def.hpp"
+#include "scenes/site_state.hpp"
 #include "skills/skill.hpp"
 #include "scenes/scene_rebase.hpp"
 #include "scenes/scene_id.hpp"
@@ -1189,6 +1192,313 @@ void test_drones() {
     }
 }
 
+void test_save_system() {
+    save_writer writer;
+    writer.u8(0x12);
+    writer.u16(0x3456);
+    writer.u32(0x789abcdeu);
+    writer.u64(0x0102030405060708ull);
+    writer.i32(-7);
+    writer.i64(-9);
+    writer.f32(2.5f);
+    writer.boolean(true);
+    writer.text("hello");
+    writer.raw("ab", 2);
+    save_reader reader(writer.data());
+    check(reader.u8() == 0x12 && reader.u16() == 0x3456
+              && reader.u32() == 0x789abcdeu
+              && reader.u64() == 0x0102030405060708ull,
+          "save reader decodes little-endian integers");
+    const int32_t signed32 = reader.i32();
+    const int64_t signed64 = reader.i64();
+    const float float_value = reader.f32();
+    const bool bool_value = reader.boolean();
+    const std::string text_value = reader.text();
+    check(signed32 == -7 && signed64 == -9 && bool_value
+              && text_value == "hello",
+          "save reader decodes signed, boolean and text values");
+    check_near(float_value, 2.5f, 1e-6f, "save reader decodes floats");
+    check(reader.ok(), "save reader reports a clean cursor");
+
+    save_file file;
+    file.saved_at = 1234567890ull;
+    save_writer chunk_writer;
+    chunk_writer.u32(42);
+    chunk_writer.text("payload");
+    save_chunk chunk;
+    chunk.id = 7;
+    chunk.payload = chunk_writer.data();
+    file.chunks.push_back(chunk);
+    save_chunk future;
+    future.id = 999;
+    future.payload = { 1, 2, 3 };
+    file.chunks.push_back(future);
+
+    std::vector<uint8_t> bytes;
+    check(save_encode(file, bytes, true), "save file encodes with compression");
+    save_file decoded;
+    check(save_decode(bytes, decoded) && decoded.saved_at == 1234567890ull
+              && decoded.chunks.size() == 2
+              && save_find_chunk(decoded, 7) != nullptr
+              && save_find_chunk(decoded, 999) != nullptr,
+          "compressed save file round-trips chunks including unknown ids");
+    std::vector<uint8_t> uncompressed;
+    save_file decoded_raw;
+    check(save_encode(file, uncompressed, false)
+              && save_decode(uncompressed, decoded_raw)
+              && decoded_raw.chunks.size() == 2,
+          "uncompressed save file round-trips chunks");
+
+    save_file rejected;
+    std::vector<uint8_t> corrupt = bytes;
+    corrupt[0] = 'X';
+    check(!save_decode(corrupt, rejected), "corrupt save magic is rejected");
+    std::vector<uint8_t> truncated = bytes;
+    truncated.resize(truncated.size() / 2);
+    check(!save_decode(truncated, rejected), "truncated saves are rejected");
+
+    save_meta meta;
+    meta.scene = static_cast<uint16_t>(scene_id::station);
+    meta.docked = false;
+    meta.dock_origin_scene = static_cast<uint16_t>(scene_id::station);
+    meta.dock_origin_region = "VERGE";
+    meta.dock_origin_system = "KEPLER";
+    meta.active_ship = 2;
+    meta.aurels = 777;
+    meta.has_ship_pose = true;
+    meta.ship_x = 1.5f;
+    meta.ship_y = -2.5f;
+    meta.ship_z = 3.5f;
+    meta.ship_yaw_deg = 90.0f;
+    save_meta decoded_meta;
+    check(save_decode_meta(save_encode_meta(meta), decoded_meta)
+              && decoded_meta.scene == meta.scene
+              && !decoded_meta.docked
+              && decoded_meta.active_ship == 2
+              && decoded_meta.aurels == 777
+              && decoded_meta.has_ship_pose
+              && TextIsEqual(decoded_meta.dock_origin_system.c_str(),
+                             "KEPLER"),
+          "save meta round-trips location and ship pose");
+    check(std::fabs(decoded_meta.ship_x - 1.5f) < 1e-5f
+              && std::fabs(decoded_meta.ship_y + 2.5f) < 1e-5f
+              && std::fabs(decoded_meta.ship_z - 3.5f) < 1e-5f
+              && std::fabs(decoded_meta.ship_yaw_deg - 90.0f) < 1e-4f,
+          "save meta round-trips ship coordinates and yaw");
+
+    save_writer legacy_meta;
+    legacy_meta.u16(static_cast<uint16_t>(scene_id::station));
+    legacy_meta.boolean(true);
+    legacy_meta.u16(static_cast<uint16_t>(scene_id::station));
+    legacy_meta.text("VERGE");
+    legacy_meta.text("KEPLER");
+    legacy_meta.u32(0);
+    legacy_meta.i32(100);
+    save_chunk legacy_chunk;
+    legacy_chunk.id = static_cast<uint16_t>(save_chunk_id::meta);
+    legacy_chunk.payload = legacy_meta.data();
+    save_meta legacy_decoded;
+    check(save_decode_meta(legacy_chunk, legacy_decoded)
+              && !legacy_decoded.has_ship_pose
+              && legacy_decoded.aurels == 100,
+          "meta chunks written before the ship pose fields still load");
+
+    player_fleet fleet;
+    int corvette_index = -1;
+    for (int i = 0; i < fleet.size(); i++) {
+        if (fleet.at(i).class_id == "corvette_glb") {
+            corvette_index = i;
+            break;
+        }
+    }
+    if (corvette_index >= 0) {
+        fleet.set_active(corvette_index);
+    }
+    player_ship_state& ship = fleet.active();
+    cargo_add(ship.cargo, "probe_core", 5);
+    player_fleet_fit_weapon(ship, 0, "pulse_laser_s");
+    ship.has_runtime = true;
+    ship.runtime.capacitor = 123.0f;
+    ship.runtime.health.shield = 45.0f;
+    player_fleet loaded_fleet;
+    const save_chunk fleet_chunk = save_encode_fleet(fleet);
+    check(save_decode_fleet(fleet_chunk, loaded_fleet)
+              && loaded_fleet.size() == fleet.size()
+              && loaded_fleet.active_index() == fleet.active_index()
+              && player_fleet_cargo_count(loaded_fleet.active(), "probe_core")
+                  == 5
+              && loaded_fleet.active().weapons.size() == ship.weapons.size()
+              && loaded_fleet.active().weapons[0] == "pulse_laser_s"
+              && loaded_fleet.active().has_runtime,
+          "fleet round-trips ships, cargo, weapons and runtime");
+    check_near(loaded_fleet.active().runtime.capacitor, 123.0f, 1e-5f,
+               "fleet runtime capacitor survives a round-trip");
+
+    station_storage storage;
+    storage.add_cargo(scene_id::station, "iron_ore", 12);
+    storage.add_cargo(scene_id::cygnus_relay, "probe_core", 4);
+    station_storage loaded_storage;
+    check(save_decode_storage(save_encode_storage(storage), loaded_storage)
+              && loaded_storage.cargo_count(scene_id::station, "iron_ore")
+                  == 12
+              && loaded_storage.cargo_count(scene_id::cygnus_relay, "probe_core")
+                  == 4,
+          "station storage round-trips every station bin");
+
+    skill_state skills;
+    skill_state_init(skills);
+    skill_start_training(skills, skill_mining);
+    skill_update(skills, 15.0f);
+    skill_state loaded_skills;
+    skill_state_init(loaded_skills);
+    check(save_decode_skills(save_encode_skills(skills), loaded_skills)
+              && skill_active(loaded_skills) == skill_mining
+              && skill_level(loaded_skills, skill_mining) == 0,
+          "skills round-trip the active training slot");
+    check_near(skill_progress_fraction(loaded_skills, skill_mining), 0.5f,
+               0.01f, "skill progress survives a save round-trip");
+
+    mission_state missions;
+    mission_state_init(missions);
+    check(mission_accept(missions, 0),
+          "a mission starts for the save round-trip");
+    mission_state loaded_missions;
+    mission_state_init(loaded_missions);
+    check(save_decode_missions(save_encode_missions(missions),
+                               loaded_missions)
+              && mission_status_for(loaded_missions, 0, storage)
+                  == mission_status_for(missions, 0, storage),
+          "missions round-trip their status");
+
+    const blueprint_recipe* recipe = blueprint_recipes();
+    manufacturing_state manufacturing;
+    if (recipe) {
+        manufacturing.job.active = true;
+        manufacturing.job.station = scene_id::station;
+        manufacturing.job.blueprint_id = recipe->blueprint_id;
+        manufacturing.job.output_id = recipe->output_id;
+        manufacturing.job.output_count = recipe->output_count;
+        manufacturing.job.elapsed = 2.0f;
+        manufacturing.job.duration = recipe->seconds;
+    }
+    manufacturing_state loaded_mfg;
+    check(recipe && save_decode_manufacturing(
+                        save_encode_manufacturing(manufacturing), loaded_mfg)
+              && loaded_mfg.job.active
+              && TextIsEqual(loaded_mfg.job.blueprint_id,
+                             recipe->blueprint_id)
+              && TextIsEqual(loaded_mfg.job.output_id, recipe->output_id)
+              && loaded_mfg.job.station == scene_id::station,
+          "manufacturing job round-trips with recipe lookup");
+    check_near(loaded_mfg.job.elapsed, 2.0f, 1e-4f,
+               "manufacturing elapsed time survives a round-trip");
+
+    scan_state scan;
+    scan_state_init(scan);
+    scan.signals[0].scan_progress = 0.5f;
+    scan.signals[0].resolved = true;
+    scan.signals[1].completed = true;
+    scan.active_signal = 0;
+    scan.cycle_elapsed = 4.0f;
+    anomaly_state anomalies;
+    anomaly_state_init(anomalies);
+    anomaly_complete(anomalies, 0);
+    scan_state loaded_scan;
+    scan_state_init(loaded_scan);
+    anomaly_state loaded_anomalies;
+    anomaly_state_init(loaded_anomalies);
+    check(save_decode_exploration(
+              save_encode_exploration(scan, anomalies), loaded_scan,
+              loaded_anomalies)
+              && scan_signal_state(loaded_scan, 0) == signal_state::resolved
+              && scan_signal_state(loaded_scan, 1) == signal_state::completed
+              && !anomaly_can_warp(loaded_anomalies, 0)
+              && scan_active_signal(loaded_scan) == -1,
+          "exploration round-trips signals and anomaly completion");
+
+    site_state_store sites;
+    site_state& belt = sites.for_site(scene_id::belt);
+    asteroid_field_state field;
+    field.changes.push_back(asteroid_rock_state { 4, 10 });
+    belt.asteroid_fields.push_back(field);
+    ship_runtime_state runtime;
+    runtime.health.shield = 12.0f;
+    runtime.capacitor = 50.0f;
+    weapon_runtime_state weapon_state;
+    weapon_state.heat = 0.25f;
+    weapon_state.online = false;
+    runtime.weapons.push_back(weapon_state);
+    belt.ships.push_back(runtime);
+    wreck_state wreck;
+    wreck.class_id = "corvette_glb";
+    wreck.position = { 1.0f, 2.0f, 3.0f };
+    wreck.yaw_deg = 45.0f;
+    wreck.cargo.push_back(cargo_entry { "iron_ore", 3 });
+    belt.wrecks.push_back(wreck);
+    belt.containers_looted = { false, true };
+    site_state_store loaded_sites;
+    const bool sites_ok = save_decode_site_states(
+        save_encode_site_states(sites), loaded_sites);
+    const site_state* loaded_belt = loaded_sites.find(scene_id::belt);
+    check(sites_ok && loaded_belt
+              && loaded_belt->asteroid_fields.size() == 1
+              && loaded_belt->asteroid_fields[0].changes.size() == 1
+              && loaded_belt->asteroid_fields[0].changes[0].index == 4
+              && loaded_belt->asteroid_fields[0].changes[0].reserve == 10,
+          "site states round-trip sparse asteroid changes");
+    check(loaded_belt && loaded_belt->ships.size() == 1
+              && loaded_belt->ships[0].weapons.size() == 1
+              && !loaded_belt->ships[0].weapons[0].online
+              && loaded_belt->wrecks.size() == 1
+              && loaded_belt->wrecks[0].cargo.size() == 1
+              && loaded_belt->containers_looted.size() == 2
+              && loaded_belt->containers_looted[1],
+          "site states round-trip ships, wrecks and looted containers");
+
+    skill_state off_skills;
+    skill_state_init(off_skills);
+    skill_start_training(off_skills, skill_mining);
+    manufacturing_state off_mfg;
+    off_mfg.job.active = true;
+    off_mfg.job.station = scene_id::station;
+    if (recipe) {
+        off_mfg.job.blueprint_id = recipe->blueprint_id;
+        off_mfg.job.output_id = recipe->output_id;
+        off_mfg.job.output_count = recipe->output_count;
+    }
+    off_mfg.job.duration = 10.0f;
+    save_apply_offline(off_skills, off_mfg, 30);
+    check(skill_level(off_skills, skill_mining) == 1,
+          "offline progress finishes skill levels");
+    check(manufacturing_ready(off_mfg, scene_id::station),
+          "offline progress advances manufacturing to ready");
+
+    const std::string save_path = save_file_path("codec_test.sav");
+    save_remove_file(save_path);
+    std::vector<uint8_t> written;
+    save_encode(file, written, false);
+    std::vector<uint8_t> readback;
+    check(save_write_file(save_path, written)
+              && save_read_file(save_path, readback)
+              && readback == written,
+          "save files write and read back through the save directory");
+    std::vector<uint8_t> second;
+    save_file newer = file;
+    newer.saved_at = 999ull;
+    save_encode(newer, second, false);
+    std::vector<uint8_t> backup;
+    check(save_write_file(save_path, second)
+              && save_read_file(save_path + ".bak", backup)
+              && backup == written,
+          "atomic save keeps the previous file as .bak");
+    check(save_remove_file(save_path),
+          "save files and their backup can be removed");
+    std::error_code ec;
+    check(!std::filesystem::exists(save_path, ec)
+              && !std::filesystem::exists(save_path + ".bak", ec),
+          "removing a save clears its backup");
+}
+
 void run_core_tests() {
     test_game_config();
     test_scene_rebase();
@@ -1204,4 +1514,5 @@ void run_core_tests() {
     test_probes_and_anomalies();
     test_skills();
     test_drones();
+    test_save_system();
 }

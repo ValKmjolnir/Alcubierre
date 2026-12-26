@@ -287,27 +287,7 @@ game::game()
     UnloadImage(icon);
 
     tunnel_.load();
-
-    const weapon_def* weapons = weapon_catalog();
-    const int weapon_count = weapon_catalog_size();
-    for (int i = 0; i < weapon_count; i++) {
-        station_storage_.add_cargo(scene_id::station, weapons[i].id, 10);
-    }
-    const item_def* items = item_catalog();
-    const int item_count = item_catalog_size();
-    for (int i = 0; i < item_count; i++) {
-        if (items[i].kind == item_kind::blueprint) {
-            station_storage_.add_cargo(scene_id::station, items[i].id, 1);
-        }
-    }
-    mission_state_init(missions_);
-    scan_state_init(scan_);
-    anomaly_state_init(anomalies_);
-    skill_state_init(skills_);
-    skill_bonuses_ = skill_bonuses_for(skills_);
-    if (!fleet_.empty()) {
-        player_fleet_add_cargo(fleet_.active(), "probe_core", kStarterProbes);
-    }
+    init_fresh_progress();
 
     setup_scene();
     setup_ui();
@@ -315,6 +295,10 @@ game::game()
 }
 
 game::~game() {
+    if (can_save()) {
+        request_save();
+    }
+    join_save_worker();
     tunnel_.unload();
     lighting_system::instance().remove(&ambient_);
 }
@@ -538,7 +522,7 @@ void game::build_settings_menu() {
     const int back_y = row_y + row_step * 9;
     const int button_gap = ui_scaled(40, s, 26);
     const bool title_style = settings_context_ == settings_context::title;
-    const int button_count = title_style ? 1 : 3;
+    const int button_count = title_style ? 1 : 4;
     const int panel_height = back_y + button_gap * (button_count - 1)
         + button_height + ui_scaled(20, s, 10);
     const ui_theme theme = title_style ? ui_theme::title : ui_theme::game;
@@ -548,6 +532,7 @@ void game::build_settings_menu() {
     const int header_x = (panel_width - MeasureText(header, row_font)) / 2;
 
     menu_.reset();
+    save_button_ = nullptr;
     menu_.set_theme(theme);
     menu_.set_panel_height(panel_height);
     menu_.add_new_textbox(header_x, row_y, row_label_width, row_height,
@@ -619,14 +604,20 @@ void game::build_settings_menu() {
                           title_style ? "BACK" : "back");
 
     if (!title_style) {
-        menu_.add_action_button(
+        save_button_ = menu_.add_action_button(
             button_x, back_y + button_gap,
+            button_width, button_height,
+            "save game",
+            [this] { request_manual_save(); });
+
+        menu_.add_action_button(
+            button_x, back_y + button_gap * 2,
             button_width, button_height,
             "back to title",
             [this] { return_to_title_pending_ = true; });
 
         menu_.add_new_button(
-            button_x, back_y + button_gap * 2,
+            button_x, back_y + button_gap * 3,
             button_width, button_height,
             button_operation::SET_TRUE,
             "exit game",
@@ -642,10 +633,27 @@ void game::open_settings(settings_context context) {
         settings_context_ = context;
         build_settings_menu();
     }
+    if (save_feedback_state_ != save_feedback::saving) {
+        save_feedback_state_ = save_feedback::none;
+        save_feedback_seconds_ = 0.0f;
+        set_save_button_text("save game");
+    }
     menu_.set_show_menu(true);
 }
 
 void game::return_to_title() {
+    if (can_save()) {
+        poll_save_worker();
+        if (save_thread_.joinable()) {
+            finish_save_worker();
+        }
+        launch_save_worker(false);
+        join_save_worker();
+    }
+    started_ = false;
+    save_feedback_state_ = save_feedback::none;
+    save_feedback_seconds_ = 0.0f;
+    set_save_button_text("save game");
     recover_deployed_drones();
     probe_lose_all(probes_);
     menu_.set_show_menu(false);
@@ -685,7 +693,6 @@ void game::return_to_title() {
     window_.get_transition_renderer().set_amount(0.0f);
     ensure_starter_ship();
     enter_initial_scene();
-    started_ = false;
 }
 
 void game::setup_ui() {
@@ -1175,6 +1182,397 @@ void game::ensure_starter_ship() {
     }
 }
 
+void game::init_fresh_progress() {
+    fleet_ = player_fleet();
+    station_storage_ = station_storage();
+    const weapon_def* weapons = weapon_catalog();
+    const int weapon_count = weapon_catalog_size();
+    for (int i = 0; i < weapon_count; i++) {
+        station_storage_.add_cargo(scene_id::station, weapons[i].id, 10);
+    }
+    const item_def* items = item_catalog();
+    const int item_count = item_catalog_size();
+    for (int i = 0; i < item_count; i++) {
+        if (items[i].kind == item_kind::blueprint) {
+            station_storage_.add_cargo(scene_id::station, items[i].id, 1);
+        }
+    }
+    aurels_ = 1000;
+    manufacturing_ = {};
+    mission_state_init(missions_);
+    scan_state_init(scan_);
+    anomaly_state_init(anomalies_);
+    skill_state_init(skills_);
+    skill_bonuses_ = skill_bonuses_for(skills_);
+    site_states_.replace_sites({});
+    probes_ = {};
+    signal_anchor_indices_.clear();
+    anomaly_anchor_indices_.clear();
+    signal_anchors_.clear();
+    if (!fleet_.empty()) {
+        player_fleet_add_cargo(fleet_.active(), "probe_core", kStarterProbes);
+    }
+}
+
+bool game::can_save() const {
+    return started_ && !in_pod_ && !player_dead_ && !death_dialog_.visible()
+        && active_scene_ && player_ship_ && !warp_.active();
+}
+
+bool game::build_save_file(save_file& file) const {
+    if (!can_save()) {
+        return false;
+    }
+    save_meta meta;
+    meta.docked = station_docked();
+    meta.scene = static_cast<uint16_t>(
+        meta.docked ? dock_origin_scene_ : active_scene_->id());
+    meta.dock_origin_scene = static_cast<uint16_t>(dock_origin_scene_);
+    meta.dock_origin_region = dock_origin_region_;
+    meta.dock_origin_system = dock_origin_system_;
+    meta.active_ship = static_cast<uint32_t>(fleet_.active_index());
+    meta.aurels = aurels_;
+    if (!meta.docked && player_ship_) {
+        const Vector3 position = player_ship_->position();
+        meta.has_ship_pose = true;
+        meta.ship_x = position.x;
+        meta.ship_y = position.y;
+        meta.ship_z = position.z;
+        meta.ship_yaw_deg = player_ship_->yaw_deg();
+    }
+    file.saved_at = static_cast<uint64_t>(time(nullptr));
+    file.chunks.clear();
+    file.chunks.push_back(save_encode_meta(meta));
+    file.chunks.push_back(save_encode_fleet(fleet_));
+    file.chunks.push_back(save_encode_storage(station_storage_));
+    file.chunks.push_back(save_encode_skills(skills_));
+    file.chunks.push_back(save_encode_missions(missions_));
+    file.chunks.push_back(save_encode_manufacturing(manufacturing_));
+    file.chunks.push_back(save_encode_exploration(scan_, anomalies_));
+    file.chunks.push_back(save_encode_site_states(site_states_));
+    return true;
+}
+
+void game::set_save_button_text(const char* text) {
+    if (save_button_) {
+        save_button_->set_text(text);
+    }
+}
+
+void game::launch_save_worker(bool manual) {
+    save_file file;
+    bool encoded = build_save_file(file);
+    std::vector<uint8_t> bytes;
+    if (encoded) {
+        encoded = save_encode(file, bytes);
+    }
+    if (!encoded) {
+        if (manual) {
+            save_feedback_state_ = save_feedback::failed;
+            save_feedback_seconds_ = 3.0f;
+            set_save_button_text("save failed");
+        }
+        return;
+    }
+    const std::string path = save_file_path();
+    save_worker_done_ = false;
+    save_worker_ok_ = false;
+    save_worker_manual_ = manual;
+    if (manual) {
+        save_feedback_state_ = save_feedback::saving;
+        save_feedback_seconds_ = 0.0f;
+        set_save_button_text("saving...");
+    }
+    save_thread_ = std::thread([this, path, bytes = std::move(bytes)]() {
+        const bool ok = save_write_file(path, bytes);
+        save_worker_ok_ = ok;
+        save_worker_done_ = true;
+    });
+}
+
+void game::finish_save_worker() {
+    if (!save_thread_.joinable()) {
+        return;
+    }
+    save_thread_.join();
+    const bool ok = save_worker_ok_.load();
+    const bool manual = save_worker_manual_;
+    save_worker_done_ = true;
+    if (manual) {
+        save_feedback_state_ =
+            ok ? save_feedback::saved : save_feedback::failed;
+        save_feedback_seconds_ = ok ? 1.5f : 3.0f;
+        set_save_button_text(ok ? "saved" : "save failed");
+    } else if (!ok) {
+        save_feedback_state_ = save_feedback::failed;
+        save_feedback_seconds_ = 3.0f;
+    }
+}
+
+void game::poll_save_worker() {
+    if (save_thread_.joinable() && save_worker_done_.load()) {
+        finish_save_worker();
+    }
+}
+
+void game::request_save() {
+    poll_save_worker();
+    if (save_thread_.joinable()) {
+        return;
+    }
+    launch_save_worker(false);
+}
+
+void game::request_manual_save() {
+    poll_save_worker();
+    if (save_thread_.joinable()) {
+        finish_save_worker();
+    }
+    launch_save_worker(true);
+}
+
+void game::join_save_worker() {
+    if (save_thread_.joinable()) {
+        save_thread_.join();
+        save_worker_done_ = true;
+    }
+}
+
+void game::draw_save_feedback() const {
+    if (save_feedback_state_ == save_feedback::none) {
+        return;
+    }
+    const char* text = "SAVED";
+    Color color { 120, 255, 180, 255 };
+    if (save_feedback_state_ == save_feedback::saving) {
+        text = "SAVING...";
+        color = Color { 0, 221, 255, 255 };
+    } else if (save_feedback_state_ == save_feedback::failed) {
+        text = "SAVE FAILED";
+        color = Color { 255, 106, 90, 255 };
+    }
+    float alpha = 1.0f;
+    if (save_feedback_state_ != save_feedback::saving) {
+        alpha = Clamp(save_feedback_seconds_ / 0.4f, 0.0f, 1.0f);
+    }
+    if (alpha <= 0.001f) {
+        return;
+    }
+    const float scale = ui_metrics_current().hud_scale;
+    const int font = ui_scaled(13, scale, 10);
+    const int margin = ui_scaled(20, scale, 12);
+    const int text_width = MeasureText(text, font);
+    const int x = window_.width() - margin - text_width;
+    const int y = window_.height() - margin - font;
+    DrawText(text, x + 1, y + 1, font, Fade(BLACK, alpha * 0.65f));
+    DrawText(text, x, y, font, Fade(color, alpha));
+}
+
+bool game::load_saved_game() {
+    const std::string path = save_file_path();
+    std::vector<uint8_t> bytes;
+    save_file file;
+    bool decoded = save_read_file(path, bytes) && save_decode(bytes, file);
+    if (!decoded) {
+        bytes.clear();
+        file = save_file {};
+        decoded = save_read_file(path + ".bak", bytes)
+            && save_decode(bytes, file);
+    }
+    if (!decoded) {
+        return false;
+    }
+    const save_chunk* meta_chunk =
+        save_find_chunk(file, static_cast<uint16_t>(save_chunk_id::meta));
+    save_meta meta;
+    if (!meta_chunk || !save_decode_meta(*meta_chunk, meta)) {
+        return false;
+    }
+    if (meta.scene > static_cast<uint16_t>(scene_id::station_interior)
+        || meta.dock_origin_scene
+            > static_cast<uint16_t>(scene_id::station_interior)) {
+        return false;
+    }
+    const save_chunk* fleet_chunk =
+        save_find_chunk(file, static_cast<uint16_t>(save_chunk_id::fleet));
+    player_fleet fresh_fleet;
+    if (!fleet_chunk || !save_decode_fleet(*fleet_chunk, fresh_fleet)
+        || fresh_fleet.empty()) {
+        return false;
+    }
+    station_storage fresh_storage;
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::storage))) {
+        if (!save_decode_storage(*chunk, fresh_storage)) {
+            return false;
+        }
+    }
+    skill_state fresh_skills;
+    skill_state_init(fresh_skills);
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::skills))) {
+        if (!save_decode_skills(*chunk, fresh_skills)) {
+            return false;
+        }
+    }
+    mission_state fresh_missions;
+    mission_state_init(fresh_missions);
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::missions))) {
+        if (!save_decode_missions(*chunk, fresh_missions)) {
+            return false;
+        }
+    }
+    manufacturing_state fresh_manufacturing;
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::manufacturing))) {
+        if (!save_decode_manufacturing(*chunk, fresh_manufacturing)) {
+            return false;
+        }
+    }
+    scan_state fresh_scan;
+    scan_state_init(fresh_scan);
+    anomaly_state fresh_anomalies;
+    anomaly_state_init(fresh_anomalies);
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::exploration))) {
+        if (!save_decode_exploration(*chunk, fresh_scan, fresh_anomalies)) {
+            return false;
+        }
+    }
+    site_state_store fresh_sites;
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::site_states))) {
+        if (!save_decode_site_states(*chunk, fresh_sites)) {
+            return false;
+        }
+    }
+
+    join_save_worker();
+    fleet_ = std::move(fresh_fleet);
+    station_storage_ = std::move(fresh_storage);
+    skills_ = fresh_skills;
+    missions_ = fresh_missions;
+    manufacturing_ = fresh_manufacturing;
+    scan_ = fresh_scan;
+    anomalies_ = fresh_anomalies;
+    site_states_ = std::move(fresh_sites);
+    aurels_ = meta.aurels;
+    probes_ = {};
+    dock_origin_scene_ = static_cast<scene_id>(meta.dock_origin_scene);
+    dock_origin_region_ = meta.dock_origin_region;
+    dock_origin_system_ = meta.dock_origin_system;
+    in_pod_ = false;
+    player_dead_ = false;
+    death_elapsed_ = 0.0f;
+    fleet_.set_active(static_cast<int>(meta.active_ship));
+    apply_skill_bonuses();
+
+    const uint64_t now = static_cast<uint64_t>(time(nullptr));
+    const uint64_t elapsed = now > file.saved_at ? now - file.saved_at : 0;
+    save_apply_offline(skills_, manufacturing_, elapsed);
+    apply_skill_bonuses();
+
+    menu_.set_show_menu(false);
+    map_.close();
+    photo_mode_ = false;
+    anchor_menu_.close();
+    close_ship_menu();
+    station_menu_.close();
+    station_panel_.set_visible(false);
+    hangar_.close();
+    market_.close();
+    mission_ui_.close();
+    skills_ui_.close();
+    scanner_.close();
+    drones_ui_.close();
+    ship_hold_.close();
+    station_storage_window_.close();
+    death_dialog_.close();
+    side_bar_.cancel_input();
+    pick_armed_ = false;
+    pending_scene_.reset();
+    pending_corridor_offset_ = {};
+    pending_wreck_ = nullptr;
+    pending_wreck_action_ = ship_action::none;
+    salvage_wreck_ = nullptr;
+    salvage_remaining_ = 0.0f;
+    pending_container_ = nullptr;
+    hack_container_ = nullptr;
+    hack_remaining_ = 0.0f;
+    undocking_ = false;
+    dock_phase_ = dock_phase::none;
+    dock_timer_ = 0.0f;
+    transition_amount_ = 0.0f;
+    window_.get_transition_renderer().set_amount(0.0f);
+    simulation_accumulator_ = 0.0;
+    save_feedback_state_ = save_feedback::none;
+    save_feedback_seconds_ = 0.0f;
+
+    if (meta.docked) {
+        enter_docked_scene();
+    } else {
+        docked_ = docked_berth::none;
+        enter_scene(make_scene(static_cast<scene_id>(meta.scene),
+                               fleet_.active(), &site_states_));
+        if (meta.has_ship_pose && player_ship_) {
+            player_ship_->set_position(
+                Vector3 { meta.ship_x, meta.ship_y, meta.ship_z });
+            player_ship_->set_yaw_deg(meta.ship_yaw_deg);
+            camera_.set_target(player_ship_->position());
+            camera_.update(0.0f, false);
+        }
+    }
+    return true;
+}
+
+void game::reset_to_new_game() {
+    join_save_worker();
+    save_remove_file(save_file_path());
+    init_fresh_progress();
+    const grid_def& station = grid_def_for(scene_id::station);
+    dock_origin_scene_ = scene_id::station;
+    dock_origin_region_ = station.region;
+    dock_origin_system_ = station.system;
+    in_pod_ = false;
+    player_dead_ = false;
+    death_elapsed_ = 0.0f;
+    menu_.set_show_menu(false);
+    map_.close();
+    photo_mode_ = false;
+    anchor_menu_.close();
+    close_ship_menu();
+    station_menu_.close();
+    station_panel_.set_visible(false);
+    hangar_.close();
+    market_.close();
+    mission_ui_.close();
+    skills_ui_.close();
+    scanner_.close();
+    drones_ui_.close();
+    ship_hold_.close();
+    station_storage_window_.close();
+    death_dialog_.close();
+    side_bar_.cancel_input();
+    pick_armed_ = false;
+    pending_scene_.reset();
+    pending_corridor_offset_ = {};
+    pending_wreck_ = nullptr;
+    pending_wreck_action_ = ship_action::none;
+    salvage_wreck_ = nullptr;
+    salvage_remaining_ = 0.0f;
+    pending_container_ = nullptr;
+    hack_container_ = nullptr;
+    hack_remaining_ = 0.0f;
+    undocking_ = false;
+    dock_phase_ = dock_phase::none;
+    dock_timer_ = 0.0f;
+    transition_amount_ = 0.0f;
+    window_.get_transition_renderer().set_amount(0.0f);
+    simulation_accumulator_ = 0.0;
+    enter_initial_scene();
+}
+
 void game::handle_player_ship_destroyed() {
     if (!player_ship_ || !active_scene_) {
         return;
@@ -1301,6 +1699,7 @@ void game::perform_wreck_action(wreck& target, ship_action action) {
         }
         std::vector<cargo_entry> items = target.take_cargo();
         add_cargo_entries(fleet_.active().cargo, items);
+        request_save();
         return;
     }
     if (salvage_wreck_) {
@@ -1359,6 +1758,7 @@ void game::update_wreck_actions(float dt) {
             }
             salvage_wreck_ = nullptr;
             salvage_remaining_ = 0.0f;
+            request_save();
         }
     }
 }
@@ -1426,6 +1826,7 @@ void game::update_container_actions(float dt) {
             }
             hack_container_ = nullptr;
             hack_remaining_ = 0.0f;
+            request_save();
         }
     }
 }
@@ -1515,8 +1916,16 @@ void game::handle_input() {
 
     if (!started_) {
         if (!menu_.get_show_menu()) {
+            start_screen_.set_continue_available(save_file_exists());
             switch (start_screen_.update()) {
             case start_action::start:
+                if (save_file_exists() && !load_saved_game()) {
+                    reset_to_new_game();
+                }
+                started_ = true;
+                break;
+            case start_action::new_game:
+                reset_to_new_game();
                 started_ = true;
                 break;
             case start_action::settings:
@@ -1842,6 +2251,9 @@ void game::handle_input() {
                 case market_window_action::none:
                     break;
                 }
+                if (market_action.action != market_window_action::none) {
+                    request_save();
+                }
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
@@ -1850,10 +2262,15 @@ void game::handle_input() {
             const mission_window_result mission_action = mission_ui_.update(
                 missions_, station_storage_, station_panel_.bounds());
             if (mission_action.action == mission_window_action::accept) {
-                mission_accept(missions_, mission_action.index);
+                if (mission_accept(missions_, mission_action.index)) {
+                    request_save();
+                }
             } else if (mission_action.action == mission_window_action::claim) {
-                mission_claim(missions_, mission_action.index, station_storage_,
-                              aurels_, dock_origin_scene_);
+                if (mission_claim(missions_, mission_action.index,
+                                  station_storage_, aurels_,
+                                  dock_origin_scene_)) {
+                    request_save();
+                }
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
@@ -1862,7 +2279,9 @@ void game::handle_input() {
             const skills_window_result skills_action =
                 skills_ui_.update(skills_, station_panel_.bounds());
             if (skills_action.action == skills_window_action::train) {
-                skill_start_training(skills_, skills_action.index);
+                if (skill_start_training(skills_, skills_action.index)) {
+                    request_save();
+                }
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
@@ -2015,6 +2434,15 @@ void game::handle_input() {
 
 void game::update(float dt) {
     auto& config = game_config::singleton();
+    poll_save_worker();
+    if (save_feedback_seconds_ > 0.0f) {
+        save_feedback_seconds_ = fmaxf(0.0f, save_feedback_seconds_ - dt);
+        if (save_feedback_seconds_ <= 0.0f
+            && save_feedback_state_ != save_feedback::saving) {
+            save_feedback_state_ = save_feedback::none;
+            set_save_button_text("save game");
+        }
+    }
     window_.set_bloom_enabled(config.get_enable_bloom());
     window_.set_fxaa_enabled(config.get_enable_fxaa());
     window_.set_ssaa_factor(config.get_ssaa_scale() / 100.0f);
@@ -2065,6 +2493,7 @@ void game::simulate(float dt) {
     manufacturing_update(manufacturing_, dt);
     if (skill_update(skills_, dt)) {
         apply_skill_bonuses();
+        request_save();
     }
     const bool can_scan = !player_dead_ && !in_pod_ && !station_docked()
         && active_scene_ != nullptr && probes_.in_space > 0;
@@ -2156,6 +2585,8 @@ void game::simulate(float dt) {
             handle_warp_jump();
             break;
         case warp_driver::event::finished:
+            request_save();
+            break;
         case warp_driver::event::none:
             break;
         }
@@ -2198,6 +2629,7 @@ void game::simulate(float dt) {
             scan_complete_signal(scan_, signal);
             TraceLog(LOG_INFO, "scan: signal %s completed",
                      signal_definitions()[signal].id);
+            request_save();
         }
         const int anomaly = anomaly_for_site(active_scene_->id());
         if (anomaly >= 0 && anomaly_can_warp(anomalies_, anomaly)
@@ -2205,6 +2637,7 @@ void game::simulate(float dt) {
             anomaly_complete(anomalies_, anomaly);
             TraceLog(LOG_INFO, "anomaly: %s completed",
                      anomaly_definitions()[anomaly].id);
+            request_save();
         }
     }
     sync_player_runtime();
@@ -2577,6 +3010,7 @@ void game::start_undocking() {
         dock_timer_ = 0.0f;
         transition_amount_ = 0.0f;
         window_.get_transition_renderer().set_amount(0.0f);
+        request_save();
         return;
     }
     player_ship_->set_yaw_deg(0.0f);
@@ -2717,6 +3151,7 @@ void game::advance_docking(float dt) {
             camera_.set_orbit_limits(
                 camera_min_distance_for(player_ship_), kDefaultCameraMaxDistance,
                 kDefaultCameraMinPitch, kDefaultCameraMaxPitch);
+            request_save();
         }
         break;
     }
@@ -2841,6 +3276,7 @@ void game::enter_docked_scene() {
         enter_scene(make_station_interior_scene(
             fleet_.active(), dock_origin_region_, dock_origin_system_));
     }
+    request_save();
 }
 
 void game::switch_active_ship(int index) {
@@ -3320,6 +3756,8 @@ void game::render() {
     }
 
     menu_.draw(route_mouse().menu_input);
+
+    draw_save_feedback();
 
     if (show_hud) {
         Vector3 vel = window_.get_warp_renderer().get_velocity();

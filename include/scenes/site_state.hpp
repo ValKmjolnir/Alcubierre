@@ -19,6 +19,10 @@ class site_state_store {
 public:
     site_state& for_site(scene_id id);
     const site_state* find(scene_id id) const;
+    const std::vector<site_state>& sites() const { return sites_; }
+    void replace_sites(std::vector<site_state> sites) {
+        sites_ = std::move(sites);
+    }
 
 private:
     std::vector<site_state> sites_;

@@ -125,6 +125,20 @@ bool player_fleet::remove(int index) {
     return true;
 }
 
+void player_fleet::replace_ships(std::vector<player_ship_state> ships,
+                                 int active) {
+    ships_ = std::move(ships);
+    if (ships_.empty()) {
+        active_ = 0;
+        return;
+    }
+    if (active < 0 || active >= static_cast<int>(ships_.size())) {
+        active_ = 0;
+        return;
+    }
+    active_ = active;
+}
+
 bool player_fleet::add_ship(const char* class_id) {
     const ship_class_def* cls = find_ship_class(class_id);
     if (!cls || !cls->hangar_ship) {
