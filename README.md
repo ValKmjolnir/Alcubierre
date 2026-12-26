@@ -10,7 +10,7 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/ValKmjolnir/Alcubierre)
 
 We develop this engine based on
-[__raylib__](https://github.com/raysan5/raylib), for fun and learning.
+[__raylib__](https://github.com/raysan5/raylib), just for fun.
 This engine aims to create a 3D engine with specific shapes for Alcubierre metric.
 
 ## Repository Structure
@@ -32,6 +32,17 @@ This engine aims to create a 3D engine with specific shapes for Alcubierre metri
 - The other ship classes, station, docking bay and gate models are
   project-authored. See [assets/models/README.md](assets/models/README.md) for
   their generators and provenance.
+
+## AI Assistance
+
+LLMs that assisted the development of this project:
+
+| Model | Period |
+| --- | --- |
+| Qwen 3.5 Plus | 2026-03-15 – 2026-03-28 |
+| Qwen 3.6 Plus | 2026-04-07 – 2026-04-15 |
+| DeepSeek V4 Pro / V4 Flash | 2026-07-24 – 2026-07-25 |
+| DeepSeek V4 Flash | 2026-11-15 – present |
 
 ## Build
 
