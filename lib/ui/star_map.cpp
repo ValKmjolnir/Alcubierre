@@ -201,7 +201,8 @@ float star_map::marker_alpha(const map_marker& marker) const {
 }
 
 bool star_map::marker_warpable(const map_marker& marker) const {
-    return marker.kind == map_marker_kind::site
+    return marker.warpable
+        || marker.kind == map_marker_kind::site
         || marker.kind == map_marker_kind::anomaly
         || (marker.kind == map_marker_kind::signal
             && marker.signal_index >= 0);
@@ -335,7 +336,9 @@ star_map_result star_map::update_input(int width, int height) {
                 result.action = star_map_action::warp_signal;
                 result.signal_index = marker.signal_index;
             } else if (marker.kind == map_marker_kind::site
-                       || marker.kind == map_marker_kind::anomaly) {
+                       || marker.kind == map_marker_kind::anomaly
+                       || (marker.kind == map_marker_kind::gate
+                           && marker.warpable)) {
                 result.action = star_map_action::warp_site;
                 result.destination = marker.destination;
             }

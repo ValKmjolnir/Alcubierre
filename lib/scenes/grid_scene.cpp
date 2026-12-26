@@ -165,7 +165,8 @@ void grid_scene::build(mesh_renderer& renderer) {
     }
 
     for (const grid_anchor_spec& anchor : def_->anchors) {
-        add_anchor(anchor.position, anchor.label, anchor.destination);
+        add_anchor(anchor.position, anchor.label, anchor.destination,
+                   anchor.display_distance_ly);
     }
     for (const map_marker& marker : def_->markers) {
         map_static_.push_back(marker);

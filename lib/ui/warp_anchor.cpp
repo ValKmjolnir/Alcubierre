@@ -35,11 +35,13 @@ void draw_diamond(Vector2 center, Color color) {
 }
 
 warp_anchor::warp_anchor(Vector3 position, const char* name,
-                         scene_id destination, Color color)
+                         scene_id destination, Color color,
+                         float display_distance_ly)
     : position_(position)
     , name_(name)
     , destination_(destination)
-    , color_(color) {}
+    , color_(color)
+    , display_distance_ly_(display_distance_ly) {}
 
 void warp_anchor::draw(const camera_3d& camera, int width, int height,
                        const Vector3& player_position) const {
@@ -65,7 +67,10 @@ void warp_anchor::draw(const camera_3d& camera, int width, int height,
     const double distance_ly = distance_au / kAuPerLy;
 
     char label[96];
-    if (distance_ly >= 0.1) {
+    if (display_distance_ly_ > 0.0f) {
+        snprintf(label, sizeof(label), "%s  %.2f LY", name_,
+                 display_distance_ly_);
+    } else if (distance_ly >= 0.1) {
         snprintf(label, sizeof(label), "%s  %.2f LY", name_, distance_ly);
     } else if (distance_au >= 10.0) {
         snprintf(label, sizeof(label), "%s  %.1f AU", name_, distance_au);

@@ -40,8 +40,9 @@ bool game_scene::station_capital_berth(Vector3& position,
 }
 
 void game_scene::add_anchor(const Vector3& position, const char* name,
-                            scene_id destination) {
-    anchors_.emplace_back(position, name, destination);
+                            scene_id destination, float display_distance_ly) {
+    anchors_.emplace_back(position, name, destination,
+                          Color { 0, 221, 255, 220 }, display_distance_ly);
 }
 
 wreck& game_scene::add_wreck(const ship_class_def& cls,

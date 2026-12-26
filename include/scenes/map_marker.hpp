@@ -28,4 +28,5 @@ struct map_marker {
     float distance_au = 0.0f;
     scene_id destination = scene_id::fleet;
     int signal_index = -1;
+    bool warpable = false;
 };

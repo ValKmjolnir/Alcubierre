@@ -73,6 +73,9 @@ struct grid_anchor_spec {
     Vector3 position {};
     const char* label = "";
     scene_id destination = scene_id::fleet;
+    // Cross-system anchors are mounted on their stargate; keep displaying the
+    // real inter-system distance on the label (0 = use world distance).
+    float display_distance_ly = 0.0f;
 };
 
 struct grid_ship_spec {

@@ -100,7 +100,7 @@ public:
 
 protected:
     void add_anchor(const Vector3& position, const char* name,
-                    scene_id destination);
+                    scene_id destination, float display_distance_ly = 0.0f);
 
     template<typename T, typename... Args>
     T& add_light(Args&&... args) {

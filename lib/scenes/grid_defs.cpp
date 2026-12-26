@@ -340,17 +340,21 @@ grid_def make_gate() {
     def.anchors.push_back(site_anchor(scene_id::gate, scene_id::belt, "BELT"));
 
     grid_anchor_spec cygnus;
-    cygnus.position = Vector3Scale(
-        Vector3Normalize(kGatePosition), kWarpSystemDistance);
+    cygnus.position = Vector3 { kGatePosition.x, 0.0f, kGatePosition.z };
     cygnus.label = "CYGNUS";
     cygnus.destination = scene_id::cygnus_gate;
+    cygnus.display_distance_ly = kWarpSystemDistanceLy;
     def.anchors.push_back(cygnus);
 
     def.markers.push_back(star_marker(def.id));
     def.markers.push_back(map_marker {
         planet_position, "PLANET", map_marker_kind::planet, 0.0f });
-    def.markers.push_back(map_marker {
-        kGatePosition, "STARGATE", map_marker_kind::gate, 0.0f });
+    map_marker gate_marker {
+        kGatePosition, "STARGATE - CYGNUS", map_marker_kind::gate, 0.0f
+    };
+    gate_marker.destination = scene_id::cygnus_gate;
+    gate_marker.warpable = true;
+    def.markers.push_back(gate_marker);
     def.markers.push_back(site_marker(scene_id::gate, scene_id::fleet, "FLEET"));
     def.markers.push_back(site_marker(scene_id::gate, scene_id::station, "STATION"));
     def.markers.push_back(site_marker(scene_id::gate, scene_id::belt, "BELT"));
@@ -403,22 +407,23 @@ grid_def make_cygnus_gate() {
     def.objects.push_back(gate);
 
     grid_anchor_spec kepler;
-    kepler.position = Vector3Scale(
-        Vector3Normalize(kBlackHoleReturnGate), kWarpSystemDistance);
+    kepler.position = Vector3 {
+        kBlackHoleReturnGate.x, 0.0f, kBlackHoleReturnGate.z
+    };
     kepler.label = "KEPLER";
     kepler.destination = scene_id::gate;
+    kepler.display_distance_ly = kWarpSystemDistanceLy;
     def.anchors.push_back(kepler);
 
     link_cygnus_sites(def);
 
     def.markers.push_back(black_hole_marker(def.id));
-    def.markers.push_back(map_marker {
-        kBlackHoleReturnGate, "STARGATE", map_marker_kind::gate, 0.0f });
-    def.markers.push_back(map_marker {
-        Vector3 { 0.0f, 0.0f, 20000.0f },
-        "KEPLER", map_marker_kind::site, 0.0f,
-        kWarpSystemDistanceLy * static_cast<float>(kAuPerLy),
-        scene_id::gate });
+    map_marker gate_marker {
+        kBlackHoleReturnGate, "STARGATE - KEPLER", map_marker_kind::gate, 0.0f
+    };
+    gate_marker.destination = scene_id::gate;
+    gate_marker.warpable = true;
+    def.markers.push_back(gate_marker);
     return def;
 }
 

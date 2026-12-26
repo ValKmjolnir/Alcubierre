@@ -9,7 +9,8 @@ class camera_3d;
 class warp_anchor {
 public:
     warp_anchor(Vector3 position, const char* name, scene_id destination,
-                Color color = { 0, 221, 255, 220 });
+                Color color = { 0, 221, 255, 220 },
+                float display_distance_ly = 0.0f);
 
     void draw(const camera_3d& camera, int width, int height,
               const Vector3& player_position) const;
@@ -23,4 +24,5 @@ private:
     const char* name_;
     scene_id destination_;
     Color color_;
+    float display_distance_ly_ = 0.0f;
 };
