@@ -32,9 +32,12 @@ void main()
     float sky = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
     color += surface * ambient * sky * sky;
 
-    float rim = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 3.0);
+    // Thin atmospheric haze that hugs the limb instead of replacing the
+    // sunlit surface with a pale white band.
+    float rim = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 4.0);
     float lit = smoothstep(-0.15, 0.35, ndl);
-    color = mix(color, atmosphereColor * rimStrength, rim * lit);
+    vec3 haze = atmosphereColor * (rimStrength * 0.55);
+    color = mix(color, haze, rim * lit * 0.7);
 
     fragColor = vec4(color, 1.0);
 }

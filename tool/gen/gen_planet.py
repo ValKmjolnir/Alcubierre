@@ -1,7 +1,7 @@
 """Generate a low-poly planet albedo map (equirectangular 2:1, flat colour bands).
 
 Usage:
-    python3 tool/gen/gen_planet.py --out assets/planets/kepler.png --seed 7
+    python3 tool/gen/gen_planet.py --out assets/planets/kepler.png --seed 7 --brightness 1.25
     python3 tool/gen/gen_planet.py --out assets/planets/gas_giant.png --seed 13 --palette jupiter
 
 Gas-giant palettes are banded; terrestrial palettes get oceans, land and ice.
@@ -207,7 +207,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True)
     parser.add_argument("--seed", type=int, default=7)
-    parser.add_argument("--size", type=int, default=1024, help="map width, height is half")
+    parser.add_argument("--size", type=int, default=2048, help="map width, height is half")
     parser.add_argument(
         "--palette",
         default="temperate",

@@ -103,9 +103,10 @@ planet::planet(const Vector3& position, const Vector3& sun_direction, float radi
         UnloadImage(white);
     }
 
-    SetTextureFilter(texture_, TEXTURE_FILTER_BILINEAR);
+    GenTextureMipmaps(&texture_);
+    SetTextureFilter(texture_, TEXTURE_FILTER_TRILINEAR);
 
-    mesh_ = GenMeshSphere(radius_, 48, 96);
+    mesh_ = GenMeshSphere(radius_, 64, 128);
 
     auto result = shader_manager::instance().load("planet.vs", "planet.fs");
     shader_ = result.shader;
