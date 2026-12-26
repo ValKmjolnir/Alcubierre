@@ -18,6 +18,7 @@
 #include "combat/weapon_def.hpp"
 #include "economy/economy.hpp"
 #include "object/asteroid_field.hpp"
+#include "object/black_hole.hpp"
 #include "object/drone.hpp"
 #include "object/relic_container.hpp"
 #include "object/wreck.hpp"
@@ -3562,15 +3563,44 @@ void game::render() {
     clock::time_point scene_t0;
     if (show_hud) scene_t0 = clock::now();
 
-    window_.begin_scene_pass();
-    window_.begin_mode_3d(camera_.get_camera());
-
     const Vector3 sky_velocity =
         window_.get_warp_renderer().get_relativity_velocity();
-    sky_.draw(camera_.get_camera(), sky_velocity);
     active_scene_->set_sky_velocity(sky_velocity);
     if (kShowExitCorridor && pending_scene_) {
         pending_scene_->set_sky_velocity(sky_velocity);
+    }
+
+    black_hole* hole = active_scene_
+        ? active_scene_->black_hole_object() : nullptr;
+    bool hole_prepass = false;
+    if (hole) {
+        if (!warp_active && hole->visible()) {
+            const black_hole_render_quality quality =
+                black_hole_quality_for_config();
+            const int rt_w = std::max(
+                1, static_cast<int>(std::lround(
+                       window_.width() * quality.rt_scale)));
+            const int rt_h = std::max(
+                1, static_cast<int>(std::lround(
+                       window_.height() * quality.rt_scale)));
+            hole->render_prepass(camera_, rt_w, rt_h, window_.clip_near(),
+                                 window_.clip_far(), quality.max_steps,
+                                 quality.sub_steps, quality.slab_samples);
+            hole_prepass = hole->prepass_active();
+        }
+        if (!hole_prepass) {
+            hole->disable_prepass();
+        }
+    }
+    if (pending_scene_ && pending_scene_->black_hole_object()) {
+        pending_scene_->black_hole_object()->disable_prepass();
+    }
+
+    window_.begin_scene_pass();
+    window_.begin_mode_3d(camera_.get_camera());
+    sky_.draw(camera_.get_camera(), sky_velocity);
+    if (hole_prepass) {
+        hole->draw_prepass_overlay();
     }
     active_scene_->draw(camera_, window_.height());
     if (kShowExitCorridor && pending_scene_) {

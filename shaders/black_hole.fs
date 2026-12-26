@@ -13,6 +13,8 @@ uniform float time;
 uniform float opacity;
 uniform vec3 velocity;
 uniform int subSteps;
+uniform int maxSteps;
+uniform int slabSamples;
 uniform samplerCube skybox;
 
 out vec4 fragColor;
@@ -27,7 +29,7 @@ const float kDiskInner = 1.55;
 const float kDiskOuter = 7.50;
 const float kSlabHalf = 0.10;
 const float kDensityScale = 7.0;
-const int kSlabSamples = 3;
+const int kMaxSlabSamples = 3;
 const int kMaxSteps = 40;
 // Geometric sub-steps inside each march step. A single 0.25r chord lets a ray
 // that grazes the plane cross it twice while both endpoints stay on the same
@@ -165,6 +167,8 @@ void main() {
 
     int steps = clamp(subSteps, 1, kMaxSubSteps);
     float inv_steps = 1.0 / float(steps);
+    int step_limit = clamp(maxSteps, 8, kMaxSteps);
+    int slab_count = clamp(slabSamples, 1, kMaxSlabSamples);
 
     // Distance travelled and where the last slab hit was. A second crossing that
     // is still sitting on top of the previous one would double the slab, so its
@@ -173,6 +177,9 @@ void main() {
     float last_hit = -1000.0;
 
     for (int i = 0; i < kMaxSteps; i++) {
+        if (i >= step_limit) {
+            break;
+        }
         vec3 rel = pos - center;
         float radius = length(rel);
 
@@ -222,11 +229,14 @@ void main() {
                 // as three offset copies of the pattern instead of one field.
                 float slant = max(abs(dot(ray, n)), 0.05);
                 float path = min(2.0 * kSlabHalf / slant, 4.0);
-                float ds = path / float(kSlabSamples);
+                float ds = path / float(slab_count);
                 float spread = min(path, 0.30);
 
-                for (int k = 0; k < kSlabSamples; k++) {
-                    float offset = ((float(k) + 0.5) / float(kSlabSamples) - 0.5) * spread;
+                for (int k = 0; k < kMaxSlabSamples; k++) {
+                    if (k >= slab_count) {
+                        break;
+                    }
+                    float offset = ((float(k) + 0.5) / float(slab_count) - 0.5) * spread;
                     float sigma;
                     vec3 c = disk_sample(hit + ray * offset, ray, n, L,
                                          beam_boost, beam_lift, beam_tint, sigma);

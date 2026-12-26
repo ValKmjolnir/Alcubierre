@@ -53,6 +53,7 @@ public:
     // The black hole is CYGNUS's sky anchor, the same idea as the star: a
     // direction, not a scene position.
     bool has_black_hole() const { return hole_ != nullptr; }
+    black_hole* black_hole_object() const { return hole_; }
     Vector3 black_hole_direction() const;
     void set_black_hole_direction(const Vector3& direction);
 

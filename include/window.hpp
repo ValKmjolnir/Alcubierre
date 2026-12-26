@@ -86,6 +86,8 @@ public:
     void begin_mode_3d(const Camera3D& camera);
     void end_mode_3d() { EndMode3D(); }
     void set_clip_planes(float near_plane, float far_plane);
+    float clip_near() const { return clip_near_; }
+    float clip_far() const { return clip_far_; }
 
     // Draw methods using lit shader
     void draw_lit_mesh(const Mesh& mesh, const Matrix& transform,
