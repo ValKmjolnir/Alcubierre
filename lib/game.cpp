@@ -1334,7 +1334,20 @@ bool game::build_save_file(save_file& file) const {
     file.saved_at = static_cast<uint64_t>(time(nullptr));
     file.chunks.clear();
     file.chunks.push_back(save_encode_meta(meta));
-    file.chunks.push_back(save_encode_fleet(fleet_));
+    player_fleet save_fleet = fleet_;
+    if (!save_fleet.empty()) {
+        player_ship_state& active_ship = save_fleet.active();
+        for (const deployed_drone& entry : deployed_drones_) {
+            if (!entry.entity || entry.entity->destroyed()
+                || entry.entity->docked()) {
+                continue;
+            }
+            player_drone_state saved = entry.source;
+            saved.health = entry.entity->health();
+            active_ship.drones.push_back(std::move(saved));
+        }
+    }
+    file.chunks.push_back(save_encode_fleet(save_fleet));
     file.chunks.push_back(save_encode_storage(station_storage_));
     file.chunks.push_back(save_encode_skills(skills_));
     file.chunks.push_back(save_encode_missions(missions_));
