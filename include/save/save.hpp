@@ -146,3 +146,6 @@ bool save_decode_site_states(const save_chunk& chunk, site_state_store& store);
 // Offline time advances training and manufacturing without a cap.
 void save_apply_offline(skill_state& skills, manufacturing_state& manufacturing,
                         uint64_t elapsed_seconds);
+// Advances asteroid respawn timers stored in per-site state.
+void save_apply_offline_sites(site_state_store& sites,
+                              uint64_t elapsed_seconds);

@@ -1594,6 +1594,7 @@ void test_save_system() {
     site_state& belt = sites.for_site(scene_id::belt);
     asteroid_field_state field;
     field.changes.push_back(asteroid_rock_state { 4, 10 });
+    field.changes.push_back(asteroid_rock_state { 5, 0, 120.0f });
     belt.asteroid_fields.push_back(field);
     ship_runtime_state runtime;
     runtime.health.shield = 12.0f;
@@ -1616,10 +1617,28 @@ void test_save_system() {
     const site_state* loaded_belt = loaded_sites.find(scene_id::belt);
     check(sites_ok && loaded_belt
               && loaded_belt->asteroid_fields.size() == 1
-              && loaded_belt->asteroid_fields[0].changes.size() == 1
+              && loaded_belt->asteroid_fields[0].changes.size() == 2
               && loaded_belt->asteroid_fields[0].changes[0].index == 4
-              && loaded_belt->asteroid_fields[0].changes[0].reserve == 10,
-          "site states round-trip sparse asteroid changes");
+              && loaded_belt->asteroid_fields[0].changes[0].reserve == 10
+              && loaded_belt->asteroid_fields[0].changes[0].respawn_remaining
+                  == -1.0f
+              && loaded_belt->asteroid_fields[0].changes[1].index == 5
+              && loaded_belt->asteroid_fields[0].changes[1].reserve == 0
+              && loaded_belt->asteroid_fields[0].changes[1].respawn_remaining
+                  == 120.0f,
+          "site states round-trip sparse asteroid changes and respawn timers");
+    if (loaded_belt && loaded_belt->asteroid_fields.size() == 1
+        && loaded_belt->asteroid_fields[0].changes.size() == 2) {
+        save_apply_offline_sites(loaded_sites, 100);
+        check_near(
+            loaded_belt->asteroid_fields[0].changes[1].respawn_remaining,
+            20.0f, 1e-4f,
+            "offline progress advances stored asteroid respawn timers");
+        save_apply_offline_sites(loaded_sites, 30);
+        check(loaded_belt->asteroid_fields[0].changes[1].respawn_remaining
+                  == 0.0f,
+              "expired offline respawn timers clamp to zero");
+    }
     check(loaded_belt && loaded_belt->ships.size() == 1
               && loaded_belt->ships[0].weapons.size() == 1
               && !loaded_belt->ships[0].weapons[0].online

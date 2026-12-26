@@ -23,6 +23,8 @@ public:
     void replace_sites(std::vector<site_state> sites) {
         sites_ = std::move(sites);
     }
+    // Advances respawn timers for sites that are not currently loaded.
+    void tick_asteroid_respawns(scene_id active, float dt);
 
 private:
     std::vector<site_state> sites_;

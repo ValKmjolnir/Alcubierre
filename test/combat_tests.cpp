@@ -969,12 +969,50 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
     const int full_reserve = rocks[3]->reserve;
     check(rocks[3]->extract_ore(full_reserve) == full_reserve,
           "extracting the whole reserve yields the remaining ore");
-    check(rocks[3]->destroyed() && rocks[3]->reserve == 0,
-          "depleted asteroids are destroyed");
+    check(rocks[3]->destroyed() && rocks[3]->reserve == 0
+              && rocks[3]->respawn_remaining == kAsteroidRespawnSeconds,
+          "depleted asteroids are destroyed and start their respawn timer");
     list.update({}, rocks, nullptr, { 0.0f, 0.0f, 0.0f }, &miner);
     check(list.row_count() == 7,
           "depleted asteroids disappear from the target list");
+    field.update(kAsteroidRespawnSeconds - 1.0f);
+    check(rocks[3]->destroyed(),
+          "asteroids stay depleted until their respawn timer expires");
+    field.update(1.0f);
+    check(!rocks[3]->destroyed()
+              && rocks[3]->reserve == rocks[3]->max_reserve
+              && rocks[3]->respawn_remaining == 0.0f,
+          "asteroids refill to full reserve after the respawn timer");
+    list.update({}, rocks, nullptr, { 0.0f, 0.0f, 0.0f }, &miner);
+    check(list.row_count() == 8,
+          "respawned asteroids return to the target list");
     list.set_visible(false);
+
+    asteroid_field waiting_field(renderer, 0x5eed1234u);
+    asteroid_rock* waiting = waiting_field.mineable_rocks()[0];
+    const int waiting_full = waiting->reserve;
+    waiting->extract_ore(waiting_full);
+    asteroid_field_state waiting_state = waiting_field.export_state();
+    check(waiting_state.changes.size() == 1
+              && waiting_state.changes[0].reserve == 0
+              && waiting_state.changes[0].respawn_remaining
+                  == kAsteroidRespawnSeconds,
+          "depleted asteroid state exports its respawn timer");
+    advance_asteroid_field_state(waiting_state, 120.0f);
+    check_near(waiting_state.changes[0].respawn_remaining, 180.0f, 1e-4f,
+               "saved respawn timers advance with elapsed time");
+    asteroid_field waiting_restored(renderer, 0x5eed1234u);
+    waiting_restored.restore_state(waiting_state);
+    check(waiting_restored.mineable_rocks()[0]->destroyed()
+              && waiting_restored.mineable_rocks()[0]->respawn_remaining
+                  == 180.0f,
+          "restoring a depleted asteroid keeps its remaining timer");
+    advance_asteroid_field_state(waiting_state, 180.0f);
+    waiting_restored.restore_state(waiting_state);
+    check(!waiting_restored.mineable_rocks()[0]->destroyed()
+              && waiting_restored.mineable_rocks()[0]->reserve
+                  == waiting_full,
+          "expired respawn timers refill asteroids on restore");
 
     ship damaged(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
     damaged.take_damage(123.0f);

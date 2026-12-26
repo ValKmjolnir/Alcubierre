@@ -11,6 +11,8 @@
 
 class mesh_renderer;
 
+constexpr float kAsteroidRespawnSeconds = 300.0f;
+
 struct asteroid_rock: public targetable {
     Vector3 position {};
     Vector3 scale {};
@@ -20,6 +22,7 @@ struct asteroid_rock: public targetable {
     ore_kind ore = ore_kind::iron;
     int reserve = 0;
     int max_reserve = 0;
+    float respawn_remaining = 0.0f;
     bool listed = false;
 
     float radius() const;
@@ -41,11 +44,18 @@ struct asteroid_rock: public targetable {
 struct asteroid_rock_state {
     int index = 0;
     int reserve = 0;
+    // Seconds until a depleted rock refills; -1 marks a legacy save without
+    // a timer. 0 means the timer already expired and the rock is full again.
+    float respawn_remaining = -1.0f;
 };
 
 struct asteroid_field_state {
     std::vector<asteroid_rock_state> changes;
 };
+
+// Advances respawn timers stored in a saved field state (offline or inactive
+// scenes); expired timers clamp to 0 and refill on restore.
+void advance_asteroid_field_state(asteroid_field_state& state, float seconds);
 
 struct asteroid_field_config {
     int rock_count = 220;
@@ -71,6 +81,7 @@ public:
     asteroid_field(mesh_renderer& renderer, unsigned int seed,
                    const asteroid_field_config& config);
 
+    void update(float dt) override;
     void draw(const camera_3d& camera, int window_height) const override;
     void translate(const Vector3& delta) override;
     void set_preview_scale(float scale) override;

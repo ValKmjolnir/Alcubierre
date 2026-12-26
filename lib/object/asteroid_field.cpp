@@ -227,6 +227,10 @@ int asteroid_rock::extract_ore(int amount) {
     }
     const int taken = std::min(amount, reserve);
     reserve -= taken;
+    if (reserve <= 0) {
+        reserve = 0;
+        respawn_remaining = kAsteroidRespawnSeconds;
+    }
     return taken;
 }
 
@@ -366,6 +370,7 @@ void asteroid_field::export_state(asteroid_field_state& state) const {
         change.index = static_cast<int>(i);
         change.reserve = std::clamp(
             rocks_[i].reserve, 0, rocks_[i].max_reserve);
+        change.respawn_remaining = rocks_[i].respawn_remaining;
         state.changes.push_back(change);
     }
 }
@@ -373,6 +378,7 @@ void asteroid_field::export_state(asteroid_field_state& state) const {
 void asteroid_field::restore_state(const asteroid_field_state& state) {
     for (asteroid_rock& rock : rocks_) {
         rock.reserve = rock.max_reserve;
+        rock.respawn_remaining = 0.0f;
     }
     for (const asteroid_rock_state& change : state.changes) {
         if (change.index < 0 || change.index >= int(rocks_.size())) {
@@ -380,6 +386,47 @@ void asteroid_field::restore_state(const asteroid_field_state& state) {
         }
         asteroid_rock& rock = rocks_[static_cast<size_t>(change.index)];
         rock.reserve = std::clamp(change.reserve, 0, rock.max_reserve);
+        if (rock.reserve <= 0) {
+            if (change.respawn_remaining < 0.0f) {
+                rock.respawn_remaining = kAsteroidRespawnSeconds;
+            } else if (change.respawn_remaining == 0.0f) {
+                rock.reserve = rock.max_reserve;
+            } else {
+                rock.respawn_remaining = change.respawn_remaining;
+            }
+        }
+    }
+}
+
+void advance_asteroid_field_state(asteroid_field_state& state, float seconds) {
+    if (seconds <= 0.0f) {
+        return;
+    }
+    for (asteroid_rock_state& change : state.changes) {
+        if (change.reserve > 0) {
+            continue;
+        }
+        float remaining = change.respawn_remaining < 0.0f
+            ? kAsteroidRespawnSeconds
+            : change.respawn_remaining;
+        remaining -= seconds;
+        change.respawn_remaining = remaining > 0.0f ? remaining : 0.0f;
+    }
+}
+
+void asteroid_field::update(float dt) {
+    if (dt <= 0.0f) {
+        return;
+    }
+    for (asteroid_rock& rock : rocks_) {
+        if (rock.reserve > 0 || rock.respawn_remaining <= 0.0f) {
+            continue;
+        }
+        rock.respawn_remaining -= dt;
+        if (rock.respawn_remaining <= 0.0f) {
+            rock.respawn_remaining = 0.0f;
+            rock.reserve = rock.max_reserve;
+        }
     }
 }
 

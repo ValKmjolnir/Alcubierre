@@ -1575,6 +1575,7 @@ bool game::load_saved_game() {
     const uint64_t now = static_cast<uint64_t>(time(nullptr));
     const uint64_t elapsed = now > file.saved_at ? now - file.saved_at : 0;
     save_apply_offline(skills_, manufacturing_, elapsed);
+    save_apply_offline_sites(site_states_, elapsed);
     apply_skill_bonuses();
 
     menu_.set_show_menu(false);
@@ -2750,6 +2751,7 @@ void game::simulate(float dt) {
 
     update_target_lock();
     active_scene_->update(dt);
+    site_states_.tick_asteroid_respawns(active_scene_->id(), dt);
     update_deployed_drones();
     update_pending_mine();
     update_wreck_actions(dt);

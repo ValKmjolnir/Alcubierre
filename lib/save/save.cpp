@@ -968,6 +968,34 @@ save_chunk save_encode_site_states(const site_state_store& store) {
             }
         }
     }
+    uint32_t respawn_count = 0;
+    for (const site_state& site : sites) {
+        for (const asteroid_field_state& field : site.asteroid_fields) {
+            for (const asteroid_rock_state& change : field.changes) {
+                if (change.reserve <= 0 && change.respawn_remaining >= 0.0f) {
+                    respawn_count++;
+                }
+            }
+        }
+    }
+    if (respawn_count > 0) {
+        w.u32(respawn_count);
+        for (size_t i = 0; i < sites.size(); i++) {
+            const site_state& site = sites[i];
+            for (size_t f = 0; f < site.asteroid_fields.size(); f++) {
+                for (const asteroid_rock_state& change :
+                     site.asteroid_fields[f].changes) {
+                    if (change.reserve <= 0
+                        && change.respawn_remaining >= 0.0f) {
+                        w.u16(static_cast<uint16_t>(i));
+                        w.u32(static_cast<uint32_t>(f));
+                        w.i32(change.index);
+                        w.f32(change.respawn_remaining);
+                    }
+                }
+            }
+        }
+    }
     return finish_chunk(save_chunk_id::site_states, w);
 }
 
@@ -1050,6 +1078,38 @@ bool save_decode_site_states(const save_chunk& chunk,
             }
         }
     }
+    if (r.remaining() >= 4) {
+        const uint32_t respawn_count = r.u32();
+        if (!r.ok() || respawn_count > kMaxList) {
+            return false;
+        }
+        for (uint32_t i = 0; i < respawn_count; i++) {
+            const uint16_t site_id = r.u16();
+            const uint32_t field_index = r.u32();
+            const int32_t rock_index = r.i32();
+            const float remaining = r.f32();
+            if (!r.ok()) {
+                return false;
+            }
+            if (site_id > static_cast<uint16_t>(scene_id::station_interior)) {
+                continue;
+            }
+            const site_state* existing =
+                store.find(static_cast<scene_id>(site_id));
+            if (!existing
+                || field_index >= existing->asteroid_fields.size()) {
+                continue;
+            }
+            site_state& site = store.for_site(static_cast<scene_id>(site_id));
+            asteroid_field_state& field = site.asteroid_fields[field_index];
+            for (asteroid_rock_state& change : field.changes) {
+                if (change.index == rock_index && change.reserve <= 0) {
+                    change.respawn_remaining = remaining;
+                    break;
+                }
+            }
+        }
+    }
     return r.ok();
 }
 
@@ -1061,4 +1121,19 @@ void save_apply_offline(skill_state& skills, manufacturing_state& manufacturing,
     const float elapsed = static_cast<float>(elapsed_seconds);
     skill_update(skills, elapsed);
     manufacturing_update(manufacturing, elapsed);
+}
+
+void save_apply_offline_sites(site_state_store& sites,
+                              uint64_t elapsed_seconds) {
+    if (elapsed_seconds == 0) {
+        return;
+    }
+    const float elapsed = static_cast<float>(elapsed_seconds);
+    const size_t count = sites.sites().size();
+    for (size_t i = 0; i < count; i++) {
+        site_state& site = sites.for_site(static_cast<scene_id>(i));
+        for (asteroid_field_state& field : site.asteroid_fields) {
+            advance_asteroid_field_state(field, elapsed);
+        }
+    }
 }
