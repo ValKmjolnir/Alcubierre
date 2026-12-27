@@ -47,6 +47,8 @@ class button;
 #include "ui/warp_anchor.hpp"
 #include "utils/input_manager.hpp"
 #include "economy/economy.hpp"
+#include "economy/market.hpp"
+#include "economy/contracts.hpp"
 #include "exploration/anomaly.hpp"
 #include "exploration/probe.hpp"
 #include "exploration/scan.hpp"
@@ -160,6 +162,8 @@ private:
     player_fleet fleet_;
     station_storage station_storage_;
     manufacturing_state manufacturing_;
+    market_state market_book_;
+    contract_state contracts_;
     mission_state missions_;
     scan_state scan_;
     anomaly_state anomalies_;

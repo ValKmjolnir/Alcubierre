@@ -10,7 +10,9 @@
 #include "combat/loot.hpp"
 #include "combat/weapon_def.hpp"
 #include "drone/drone.hpp"
+#include "economy/contracts.hpp"
 #include "economy/economy.hpp"
+#include "economy/market.hpp"
 #include "exploration/anomaly.hpp"
 #include "exploration/probe.hpp"
 #include "exploration/scan.hpp"
@@ -481,39 +483,122 @@ void test_economy() {
     check(iron_ingot && iron_ingot->sell_price > iron_ore->sell_price,
           "refined metal is worth more than its raw ore");
 
+    check(market_fee(1000) == 30 && market_tax(1000) == 20,
+          "broker fee and sales tax use integer percentages");
+
     {
         station_storage storage;
-        int aurels = 100;
-        check(market_buy(storage, scene_id::station, aurels, "iron_ore", 10),
-              "market buys a stack the player can afford");
-        check(aurels == 20
+        int aurels = 10000;
+        market_state market;
+        market_state_init(market);
+        market_ensure_station(market, scene_id::station);
+        const market_quote quote =
+            market_quote_for(market, scene_id::station, "iron_ore");
+        check(quote.bid_price > 0 && quote.ask_price > quote.bid_price,
+              "market maker quotes both sides around the base price");
+        const int ask = quote.ask_price;
+        const int cost = ask * 10;
+        const int before = aurels;
+        check(market_place_order(market, storage, aurels, scene_id::station,
+                                 "iron_ore", order_side::buy, ask, 10),
+              "buy order fills against the market maker ask");
+        check(storage.cargo_count(scene_id::station, "iron_ore") == 10
+                  && aurels == before - cost - market_fee(cost)
+                  && market_player_orders(market, scene_id::station).empty(),
+              "instant buy pays price plus broker fee and stores the goods");
+        const int balance = aurels;
+        check(!market_place_order(market, storage, aurels, scene_id::station,
+                                  "iron_ore", order_side::buy, 1000000, 1),
+              "orders the player cannot fund are rejected");
+        check(aurels == balance
                   && storage.cargo_count(scene_id::station, "iron_ore") == 10,
-              "buying deducts aurels and stores the goods");
-        check(!market_buy(storage, scene_id::station, aurels, "iron_ore", 3),
-              "market rejects purchases the player cannot afford");
-        check(aurels == 20
-                  && storage.cargo_count(scene_id::station, "iron_ore") == 10,
-              "rejected purchase leaves balance and storage unchanged");
-        check(!market_buy(storage, scene_id::station, aurels, "bogus", 1),
+              "rejected orders leave balance and storage unchanged");
+        check(!market_can_place(market, storage, aurels, scene_id::station,
+                                "bogus", order_side::buy, 1, 1),
               "market rejects unknown items");
     }
 
     {
         station_storage storage;
         storage.add_cargo(scene_id::station, "iron_ingot", 3);
-        int aurels = 0;
-        const int sell_price = find_item("iron_ingot")->sell_price;
-        check(market_sell(storage, scene_id::station, aurels, "iron_ingot", 2),
-              "market sells goods held in station storage");
-        check(aurels == sell_price * 2
+        market_state market;
+        market_state_init(market);
+        market_ensure_station(market, scene_id::station);
+        const market_quote quote =
+            market_quote_for(market, scene_id::station, "iron_ingot");
+        const int bid = quote.bid_price;
+        int aurels = 100;
+        const int before = aurels;
+        const int proceeds = bid * 2;
+        check(market_place_order(market, storage, aurels, scene_id::station,
+                                 "iron_ingot", order_side::sell, bid, 2),
+              "sell order fills against the market maker bid");
+        check(aurels == before - market_fee(proceeds) + proceeds
+                      - market_tax(proceeds)
                   && storage.cargo_count(scene_id::station, "iron_ingot") == 1,
-              "selling credits aurels and removes the goods");
-        check(!market_sell(storage, scene_id::station, aurels,
-                           "iron_ingot", 2),
+              "selling credits aurels minus tax and removes the goods");
+        const int balance = aurels;
+        check(!market_place_order(market, storage, aurels, scene_id::station,
+                                  "iron_ingot", order_side::sell, bid, 2),
               "market rejects selling more than station storage holds");
-        check(aurels == sell_price * 2
+        check(aurels == balance
                   && storage.cargo_count(scene_id::station, "iron_ingot") == 1,
               "rejected sale leaves balance and storage unchanged");
+    }
+
+    {
+        station_storage storage;
+        int aurels = 10000;
+        market_state market;
+        market_state_init(market);
+        market_ensure_station(market, scene_id::station);
+        const market_quote quote =
+            market_quote_for(market, scene_id::station, "iron_ore");
+        const int ask = quote.ask_price;
+        const int want = quote.ask_quantity + 10;
+        check(market_place_order(market, storage, aurels, scene_id::station,
+                                 "iron_ore", order_side::buy, ask, want),
+              "a buy order larger than the best ask level partially fills");
+        const std::vector<const market_order*> resting =
+            market_player_orders(market, scene_id::station);
+        check(resting.size() == 1 && resting[0]->quantity == 10
+                  && resting[0]->price == ask
+                  && storage.cargo_count(scene_id::station, "iron_ore")
+                      == quote.ask_quantity,
+              "unfilled remainder rests on the order book");
+        const int balance = aurels;
+        const uint32_t order_id = resting[0]->id;
+        check(market_cancel_order(market, storage, aurels, scene_id::station,
+                                  order_id)
+                  && aurels == balance + ask * 10
+                  && market_player_orders(market, scene_id::station).empty(),
+              "cancelling an order refunds its remaining escrow");
+    }
+
+    {
+        station_storage storage;
+        int aurels = 5000;
+        market_state market;
+        market_state_init(market);
+        market_ensure_station(market, scene_id::station);
+        const market_quote quote =
+            market_quote_for(market, scene_id::station, "iron_ore");
+        const int low = std::max(1, quote.bid_price - 5);
+        const int value = low * 5;
+        const int fee = market_fee(value);
+        const int before = aurels;
+        check(market_place_order(market, storage, aurels, scene_id::station,
+                                 "iron_ore", order_side::buy, low, 5)
+                  && market_player_orders(market, scene_id::station).size() == 1
+                  && aurels == before - value - fee
+                  && market_quote_for(market, scene_id::station, "iron_ore")
+                         .bid_price == quote.bid_price,
+              "a resting buy order escrows aurels without moving the book");
+        market_advance(market, storage, aurels,
+                       kMarketOrderLifetimeSeconds + 1.0);
+        check(market_player_orders(market, scene_id::station).empty()
+                  && aurels == before - fee,
+              "expired orders refund escrow but not the broker fee");
     }
 
     {
@@ -671,6 +756,125 @@ void test_economy() {
         check(!storage.transfer_to_ship(
                   scene_id::station, ship, "iron_ore", 2),
               "station-to-ship transfer rejects more than storage has");
+    }
+}
+
+void test_contracts() {
+    int ingot_offer = -1;
+    int salvage_buy = -1;
+    int ore_haul = -1;
+    const int count = contract_definition_count();
+    for (int i = 0; i < count; i++) {
+        const contract_def& def = contract_definitions()[i];
+        if (TextIsEqual(def.id, "kepler_ingot_offer")) {
+            ingot_offer = i;
+        } else if (TextIsEqual(def.id, "kepler_salvage_buy")) {
+            salvage_buy = i;
+        } else if (TextIsEqual(def.id, "kepler_ore_haul")) {
+            ore_haul = i;
+        }
+    }
+    check(ingot_offer >= 0 && salvage_buy >= 0 && ore_haul >= 0,
+          "contract board defines item exchange and courier offers");
+
+    {
+        station_storage storage;
+        int aurels = 1000;
+        contract_state contracts;
+        contract_state_init(contracts);
+        check(contract_visible_at(contracts, scene_id::station, ingot_offer)
+                  && !contract_visible_at(
+                         contracts, scene_id::cygnus_relay, ingot_offer),
+              "item exchange contracts are offered at their station");
+        check(contract_can_accept(contracts, storage, aurels,
+                                  scene_id::station, ingot_offer)
+                  && contract_accept(contracts, storage, aurels,
+                                     scene_id::station, ingot_offer),
+              "item exchange buy contract settles immediately");
+        check(aurels == 580
+                  && storage.cargo_count(scene_id::station, "iron_ingot") == 20
+                  && contract_entry_for(contracts, ingot_offer).status
+                      == contract_status::completed,
+              "buying via contract delivers items and deducts aurels");
+        check(!contract_can_accept(contracts, storage, aurels,
+                                   scene_id::station, ingot_offer),
+              "a completed contract restocks before it can repeat");
+        contract_advance(contracts, kContractRestockSeconds + 1.0f);
+        check(contract_entry_for(contracts, ingot_offer).status
+                  == contract_status::available,
+              "completed contracts restock after their cooldown");
+    }
+
+    {
+        station_storage storage;
+        storage.add_cargo(scene_id::station, "damaged_components", 4);
+        int aurels = 10;
+        contract_state contracts;
+        contract_state_init(contracts);
+        check(contract_accept(contracts, storage, aurels,
+                              scene_id::station, salvage_buy)
+                  && aurels == 160
+                  && storage.cargo_count(
+                         scene_id::station, "damaged_components") == 1,
+              "item exchange sell contract swaps storage goods for aurels");
+        station_storage empty;
+        contract_state fresh;
+        contract_state_init(fresh);
+        int broke = 1000;
+        check(!contract_can_accept(fresh, empty, broke,
+                                   scene_id::station, salvage_buy),
+              "sell contracts require the goods in station storage");
+    }
+
+    {
+        station_storage storage;
+        int aurels = 1000;
+        contract_state contracts;
+        contract_state_init(contracts);
+        check(contract_accept(contracts, storage, aurels,
+                              scene_id::station, ore_haul),
+              "courier contract issues cargo and takes collateral");
+        check(aurels == 850
+                  && storage.cargo_count(scene_id::station, "iron_ore") == 10
+                  && contract_entry_for(contracts, ore_haul).status
+                      == contract_status::active,
+              "courier accept secures collateral and loads the haul");
+        check(contract_visible_at(contracts, scene_id::cygnus_relay, ore_haul),
+              "active courier contracts appear at their destination");
+        check(!contract_can_complete(contracts, storage,
+                                     scene_id::cygnus_relay, ore_haul),
+              "courier delivery needs the cargo at the destination");
+        storage.add_cargo(scene_id::cygnus_relay, "iron_ore", 10);
+        check(contract_can_complete(contracts, storage,
+                                    scene_id::cygnus_relay, ore_haul)
+                  && contract_complete(contracts, storage, aurels,
+                                       scene_id::cygnus_relay, ore_haul),
+              "courier delivery completes at the destination");
+        check(aurels == 1300
+                  && storage.cargo_count(scene_id::cygnus_relay, "iron_ore")
+                      == 0
+                  && contract_entry_for(contracts, ore_haul).status
+                      == contract_status::completed,
+              "courier delivery pays reward and refunds collateral");
+    }
+
+    {
+        station_storage storage;
+        int aurels = 1000;
+        contract_state contracts;
+        contract_state_init(contracts);
+        check(contract_accept(contracts, storage, aurels,
+                              scene_id::station, ore_haul),
+              "a courier contract can be accepted again in a fresh state");
+        contract_advance(contracts, 1801.0f);
+        check(contract_entry_for(contracts, ore_haul).status
+                  == contract_status::completed
+                  && aurels == 850,
+              "expired courier contracts forfeit collateral");
+        contract_advance(contracts, kContractRestockSeconds + 1.0f);
+        check(contract_entry_for(contracts, ore_haul).status
+                  == contract_status::available,
+              "failed courier contracts restock after cooldown");
     }
 }
 
@@ -1674,6 +1878,42 @@ void test_save_system() {
     check(manufacturing_ready(off_mfg, scene_id::station),
           "offline progress advances manufacturing to ready");
 
+    market_state market;
+    market_state_init(market);
+    market_ensure_station(market, scene_id::station);
+    station_storage market_storage;
+    int market_aurels = 5000;
+    const market_quote resting_quote =
+        market_quote_for(market, scene_id::station, "iron_ore");
+    const int resting_price = std::max(1, resting_quote.bid_price - 5);
+    market_place_order(market, market_storage, market_aurels,
+                       scene_id::station, "iron_ore", order_side::buy,
+                       resting_price, 5);
+    market_state loaded_market;
+    market_state_init(loaded_market);
+    check(save_decode_market(save_encode_market(market), loaded_market)
+              && loaded_market.seeded_stations.size() == 1
+              && loaded_market.seeded_stations[0] == scene_id::station
+              && loaded_market.orders.size() == market.orders.size()
+              && market_player_orders(loaded_market, scene_id::station).size()
+                  == 1
+              && market_player_orders(loaded_market, scene_id::station)[0]
+                         ->price == resting_price,
+          "market quotes, seeded stations and player orders round-trip");
+
+    contract_state contracts;
+    contract_state_init(contracts);
+    contract_accept(contracts, market_storage, market_aurels,
+                    scene_id::station, 0);
+    contract_state loaded_contracts;
+    contract_state_init(loaded_contracts);
+    check(save_decode_contracts(save_encode_contracts(contracts),
+                                loaded_contracts)
+              && contract_entry_for(loaded_contracts, 0).status
+                  == contract_status::completed
+              && contract_entry_for(loaded_contracts, 0).remaining > 0.0f,
+          "contract statuses and timers round-trip");
+
     const std::string save_path = save_file_path("codec_test.sav");
     save_remove_file(save_path);
     std::vector<uint8_t> written;
@@ -1710,6 +1950,7 @@ void run_core_tests() {
     test_wreck_loot();
     test_station_storage();
     test_economy();
+    test_contracts();
     test_missions();
     test_exploration();
     test_probes_and_anomalies();

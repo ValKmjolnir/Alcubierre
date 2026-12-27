@@ -58,6 +58,8 @@ set(SOURCES
     lib/combat/warp_driver.cpp
     lib/combat/warp_timing.cpp
     lib/economy/economy.cpp
+    lib/economy/market.cpp
+    lib/economy/contracts.cpp
     lib/ship/ship.cpp
     lib/ship/shield_bubble.cpp
     lib/ship/explosion_burst.cpp

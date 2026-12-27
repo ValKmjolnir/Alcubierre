@@ -1286,6 +1286,8 @@ void game::init_fresh_progress() {
     station_storage_.add_cargo(scene_id::station, "mining_drone", 4);
     aurels_ = 1000;
     manufacturing_ = {};
+    market_state_init(market_book_);
+    contract_state_init(contracts_);
     mission_state_init(missions_);
     scan_state_init(scan_);
     anomaly_state_init(anomalies_);
@@ -1354,6 +1356,8 @@ bool game::build_save_file(save_file& file) const {
     file.chunks.push_back(save_encode_manufacturing(manufacturing_));
     file.chunks.push_back(save_encode_exploration(scan_, anomalies_));
     file.chunks.push_back(save_encode_site_states(site_states_));
+    file.chunks.push_back(save_encode_market(market_book_));
+    file.chunks.push_back(save_encode_contracts(contracts_));
     return true;
 }
 
@@ -1551,6 +1555,22 @@ bool game::load_saved_game() {
             return false;
         }
     }
+    market_state fresh_market;
+    market_state_init(fresh_market);
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::market))) {
+        if (!save_decode_market(*chunk, fresh_market)) {
+            return false;
+        }
+    }
+    contract_state fresh_contracts;
+    contract_state_init(fresh_contracts);
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::contracts))) {
+        if (!save_decode_contracts(*chunk, fresh_contracts)) {
+            return false;
+        }
+    }
 
     join_save_worker();
     fleet_ = std::move(fresh_fleet);
@@ -1561,6 +1581,8 @@ bool game::load_saved_game() {
     scan_ = fresh_scan;
     anomalies_ = fresh_anomalies;
     site_states_ = std::move(fresh_sites);
+    market_book_ = std::move(fresh_market);
+    contracts_ = std::move(fresh_contracts);
     aurels_ = meta.aurels;
     probes_ = {};
     dock_origin_scene_ = static_cast<scene_id>(meta.dock_origin_scene);
@@ -1576,6 +1598,9 @@ bool game::load_saved_game() {
     const uint64_t elapsed = now > file.saved_at ? now - file.saved_at : 0;
     save_apply_offline(skills_, manufacturing_, elapsed);
     save_apply_offline_sites(site_states_, elapsed);
+    market_advance(market_book_, station_storage_, aurels_,
+                   static_cast<double>(elapsed));
+    contract_advance(contracts_, static_cast<float>(elapsed));
     apply_skill_bonuses();
 
     menu_.set_show_menu(false);
@@ -1977,22 +2002,23 @@ void game::handle_input() {
             }
         }
     }
-    if (IsKeyPressed(KEY_M)) {
+    const bool market_typing = market_.typing();
+    if (!market_typing && IsKeyPressed(KEY_M)) {
         toggle_star_map();
     }
-    if (IsKeyPressed(KEY_F1)) {
+    if (!market_typing && IsKeyPressed(KEY_F1)) {
         config.set_enable_debug_hud(!config.get_enable_debug_hud());
         anchor_menu_.close();
         close_ship_menu();
         station_menu_.close();
     }
-    if (IsKeyPressed(KEY_F2)) {
+    if (!market_typing && IsKeyPressed(KEY_F2)) {
         config.set_enable_target_list(!config.get_enable_target_list());
         anchor_menu_.close();
         close_ship_menu();
         station_menu_.close();
     }
-    if (IsKeyPressed(KEY_P)) {
+    if (!market_typing && IsKeyPressed(KEY_P)) {
         toggle_photo_mode();
     }
 
@@ -2303,6 +2329,7 @@ void game::handle_input() {
             } else if (panel_action == station_panel_action::hangar) {
                 hangar_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::market) {
+                market_ensure_station(market_book_, dock_origin_scene_);
                 market_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::mission) {
                 mission_ui_.open(station_panel_.bounds());
@@ -2344,40 +2371,55 @@ void game::handle_input() {
             && !modals_.pointer_claimed_above(market_)
             && market_.visible() && !docking_active()) {
             const market_window_result market_action = market_.update(
-                station_storage_, manufacturing_, dock_origin_scene_, aurels_,
-                station_panel_.bounds());
-            if (market_action.item_id) {
-                const std::string item_id = market_action.item_id;
-                switch (market_action.action) {
-                case market_window_action::buy:
-                    market_buy(station_storage_, dock_origin_scene_, aurels_,
-                               item_id.c_str(), market_action.quantity);
-                    break;
-                case market_window_action::sell:
-                    market_sell(station_storage_, dock_origin_scene_, aurels_,
-                                item_id.c_str(), market_action.quantity);
-                    break;
-                case market_window_action::refine:
-                    refinery_refine_all(
-                        station_storage_, dock_origin_scene_,
-                        item_id.c_str());
-                    break;
-                case market_window_action::manufacture_start:
-                    manufacturing_start(
-                        manufacturing_, station_storage_, dock_origin_scene_,
-                        item_id.c_str());
-                    break;
-                case market_window_action::manufacture_claim:
-                    manufacturing_claim(
-                        manufacturing_, station_storage_, dock_origin_scene_,
-                        &fleet_);
-                    break;
-                case market_window_action::none:
-                    break;
-                }
-                if (market_action.action != market_window_action::none) {
-                    request_save();
-                }
+                station_storage_, manufacturing_, market_book_, contracts_,
+                dock_origin_scene_, aurels_, station_panel_.bounds());
+            bool market_changed = false;
+            const std::string market_item =
+                market_action.item_id ? market_action.item_id : "";
+            switch (market_action.action) {
+            case market_window_action::place_order:
+                market_changed = market_place_order(
+                    market_book_, station_storage_, aurels_,
+                    dock_origin_scene_, market_item.c_str(),
+                    market_action.side, market_action.price,
+                    market_action.quantity);
+                break;
+            case market_window_action::cancel_order:
+                market_changed = market_cancel_order(
+                    market_book_, station_storage_, aurels_,
+                    dock_origin_scene_, market_action.order_id);
+                break;
+            case market_window_action::contract_accept:
+                market_changed = contract_accept(
+                    contracts_, station_storage_, aurels_,
+                    dock_origin_scene_, market_action.contract_index);
+                break;
+            case market_window_action::contract_complete:
+                market_changed = contract_complete(
+                    contracts_, station_storage_, aurels_,
+                    dock_origin_scene_, market_action.contract_index);
+                break;
+            case market_window_action::refine:
+                refinery_refine_all(
+                    station_storage_, dock_origin_scene_,
+                    market_item.c_str());
+                break;
+            case market_window_action::manufacture_start:
+                manufacturing_start(
+                    manufacturing_, station_storage_, dock_origin_scene_,
+                    market_item.c_str());
+                break;
+            case market_window_action::manufacture_claim:
+                manufacturing_claim(
+                    manufacturing_, station_storage_, dock_origin_scene_,
+                    &fleet_);
+                break;
+            case market_window_action::none:
+                break;
+            }
+            if (market_action.action != market_window_action::none
+                || market_changed) {
+                request_save();
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
@@ -2542,7 +2584,7 @@ void game::handle_input() {
         }
 
         if (player_ship_ && !player_ship_->destroyed() && !warp_.active()
-            && !docking_active()
+            && !docking_active() && !market_typing
             && !menu_.get_show_menu() && !anchor_menu_.visible()
             && !ship_menu_.visible() && !station_menu_.visible()) {
             const bool has_target = target_ != nullptr
@@ -2623,6 +2665,12 @@ void game::update(float dt) {
 
 void game::simulate(float dt) {
     manufacturing_update(manufacturing_, dt);
+    const bool market_changed =
+        market_update(market_book_, station_storage_, aurels_, dt);
+    const bool contract_changed = contract_advance(contracts_, dt);
+    if (market_changed || contract_changed) {
+        request_save();
+    }
     if (skill_update(skills_, dt)) {
         apply_skill_bonuses();
         request_save();
@@ -3879,6 +3927,7 @@ void game::render() {
             } else if (layer == &market_) {
                 if (docked && !warp_active && market_.visible()) {
                     market_.draw(station_storage_, manufacturing_,
+                                 market_book_, contracts_,
                                  dock_origin_scene_, aurels_,
                                  station_panel_.bounds());
                 }

@@ -2,8 +2,13 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <vector>
 
+#include "economy/contracts.hpp"
 #include "economy/economy.hpp"
+#include "economy/market.hpp"
+#include "scenes/system_layout.hpp"
 #include "ship/ship_class.hpp"
 #include "ship/station_storage.hpp"
 #include "ui/close_button.hpp"
@@ -11,8 +16,8 @@
 
 namespace {
 
-constexpr float kPanelWidth = 620.0f;
-constexpr float kPanelHeight = 520.0f;
+constexpr float kPanelWidth = 660.0f;
+constexpr float kPanelHeight = 560.0f;
 constexpr float kMargin = 24.0f;
 constexpr float kPanelGap = 16.0f;
 constexpr float kPadding = 14.0f;
@@ -20,7 +25,9 @@ constexpr float kHeaderHeight = 58.0f;
 constexpr float kTabsHeight = 30.0f;
 constexpr float kColumnHeaderHeight = 18.0f;
 constexpr float kRowHeight = 22.0f;
+constexpr float kContractRowHeight = 38.0f;
 constexpr float kActionHeight = 36.0f;
+constexpr float kInputHeight = 28.0f;
 
 const Color kBackground { 10, 14, 20, 230 };
 const Color kHeaderFill { 0, 221, 255, 28 };
@@ -31,6 +38,7 @@ const Color kAccentMuted { 0, 221, 255, 200 };
 const Color kText { 200, 212, 226, 255 };
 const Color kTextBright { 236, 245, 255, 255 };
 const Color kMuted { 128, 140, 154, 255 };
+const Color kReady { 120, 255, 180, 255 };
 const Color kRowHover { 20, 30, 42, 180 };
 const Color kRowActive { 0, 221, 255, 26 };
 const Color kRowStripe { 20, 30, 42, 90 };
@@ -74,6 +82,75 @@ void draw_button(const Rectangle& rect, const char* label, bool enabled,
              enabled ? (hovered ? WHITE : kTextBright) : kMuted);
 }
 
+int parse_positive(const std::string& text) {
+    if (text.empty()) {
+        return 0;
+    }
+    long value = 0;
+    for (char c : text) {
+        if (c < '0' || c > '9') {
+            continue;
+        }
+        value = value * 10 + (c - '0');
+        if (value > 999999999L) {
+            value = 999999999L;
+            break;
+        }
+    }
+    return static_cast<int>(value);
+}
+
+void format_duration(double seconds, char* out, size_t size) {
+    if (seconds < 0.0) {
+        seconds = 0.0;
+    }
+    const int total = static_cast<int>(seconds);
+    const int days = total / 86400;
+    const int hours = (total % 86400) / 3600;
+    const int minutes = (total % 3600) / 60;
+    const int secs = total % 60;
+    if (days > 0) {
+        snprintf(out, size, "%dd %dh", days, hours);
+    } else if (hours > 0) {
+        snprintf(out, size, "%dh %dm", hours, minutes);
+    } else if (minutes > 0) {
+        snprintf(out, size, "%dm %ds", minutes, secs);
+    } else {
+        snprintf(out, size, "%ds", secs);
+    }
+}
+
+std::vector<int> visible_contract_indices(const contract_state& contracts,
+                                          scene_id station) {
+    std::vector<int> rows;
+    const int count = contract_definition_count();
+    for (int i = 0; i < count; i++) {
+        if (contract_visible_at(contracts, station, i)) {
+            rows.push_back(i);
+        }
+    }
+    return rows;
+}
+
+void draw_input_box(const Rectangle& rect, const std::string& text,
+                    bool focused, int font_size) {
+    const float s = ui_metrics_current().hud_scale;
+    DrawRectangleRec(rect, kButton);
+    DrawRectangleLinesEx(rect, 1.0f, focused ? kAccent : kBorder);
+    const int inset = ui_scaled(6, s, 3);
+    const int text_y = int(rect.y + (rect.height - font_size) * 0.5f);
+    const char* shown = text.empty() ? "0" : text.c_str();
+    DrawText(shown, int(rect.x) + inset, text_y, font_size,
+             text.empty() ? kMuted : kTextBright);
+    if (focused && (int(GetTime() * 2.0) % 2) == 0) {
+        const int text_w = text.empty() ? 0 : MeasureText(text.c_str(),
+                                                          font_size);
+        DrawRectangle(int(rect.x) + inset + text_w,
+                      int(rect.y) + ui_scaled(4, s, 2), 1,
+                      int(rect.height) - ui_scaled(8, s, 4), kAccent);
+    }
+}
+
 }
 
 void market_window::open(const Rectangle& avoid) {
@@ -84,6 +161,11 @@ void market_window::open(const Rectangle& avoid) {
     dragging_ = false;
     pressed_kind_ = press_kind::none;
     pressed_index_ = -1;
+    focused_ = input_field::none;
+    price_text_ = "0";
+    quantity_text_ = "1";
+    replace_on_type_ = false;
+    prefill_price_ = true;
     rect_ = compute_layout(avoid).panel;
 }
 
@@ -92,6 +174,8 @@ void market_window::close() {
     dragging_ = false;
     pressed_kind_ = press_kind::none;
     pressed_index_ = -1;
+    focused_ = input_field::none;
+    replace_on_type_ = false;
     rect_ = {};
 }
 
@@ -100,6 +184,15 @@ bool market_window::captures_pointer() const {
         return false;
     }
     return CheckCollisionPointRec(GetMousePosition(), rect_);
+}
+
+bool market_window::on_escape() {
+    if (!visible_ || focused_ == input_field::none) {
+        return false;
+    }
+    focused_ = input_field::none;
+    replace_on_type_ = false;
+    return true;
 }
 
 market_window::layout market_window::compute_layout(
@@ -131,26 +224,38 @@ market_window::layout market_window::layout_for(
     l.header_height = ui_scaled(int(kHeaderHeight), s);
     l.tabs_height = ui_scaled(int(kTabsHeight), s, 18);
     l.column_header_height = ui_scaled(int(kColumnHeaderHeight), s, 12);
-    l.row_height = ui_scaled(int(kRowHeight), s, 13);
+    l.row_height = ui_scaled(
+        int(tab_ == tab::contracts ? kContractRowHeight : kRowHeight),
+        s, 13);
 
     l.close = close_button_rect(l.panel);
 
     const float tab_gap = float(ui_scaled(6, s, 3));
-    const float tab_width =
-        (l.panel.width - 2.0f * l.padding - tab_gap * 2.0f) / 3.0f;
+    constexpr int kTabCount = 5;
+    const float tab_width = (l.panel.width - 2.0f * l.padding
+                             - tab_gap * float(kTabCount - 1))
+        / float(kTabCount);
     l.tabs_top = int(l.panel.y) + l.header_height
         + ui_scaled(int(kPadding), s) / 2;
-    l.tab_market = { l.panel.x + l.padding, float(l.tabs_top),
-                     tab_width, float(l.tabs_height) };
-    l.tab_refinery = { l.panel.x + l.padding + tab_width + tab_gap,
-                       float(l.tabs_top), tab_width, float(l.tabs_height) };
-    l.tab_industry = {
-        l.panel.x + l.padding + 2.0f * (tab_width + tab_gap),
-        float(l.tabs_top), tab_width, float(l.tabs_height) };
+    const float tab_x = l.panel.x + l.padding;
+    const auto tab_rect = [&](int index) {
+        return Rectangle {
+            tab_x + float(index) * (tab_width + tab_gap),
+            float(l.tabs_top),
+            tab_width,
+            float(l.tabs_height)
+        };
+    };
+    l.tab_market = tab_rect(0);
+    l.tab_orders = tab_rect(1);
+    l.tab_contracts = tab_rect(2);
+    l.tab_refinery = tab_rect(3);
+    l.tab_industry = tab_rect(4);
 
     const int action_top = int(l.panel.y + l.panel.height) - l.padding
         - ui_scaled(int(kActionHeight), s, 22);
-    l.action_count = tab_ == tab::market ? 4
+    l.action_count = tab_ == tab::market ? 2
+        : tab_ == tab::contracts ? 2
         : tab_ == tab::industry ? 2 : 1;
     const float action_gap = float(ui_scaled(6, s, 3));
     const float action_width = (l.panel.width - 2.0f * l.padding
@@ -167,16 +272,38 @@ market_window::layout market_window::layout_for(
         };
     }
 
+    l.input_height = ui_scaled(int(kInputHeight), s, 18);
+    l.input_top = action_top - ui_scaled(6, s, 3) - l.input_height;
+    const int label_width = ui_scaled(48, s, 34);
+    const int box_width = ui_scaled(96, s, 64);
+    const int x0 = int(l.panel.x) + l.padding;
+    l.price_label_x = x0;
+    l.price_box = {
+        float(x0 + label_width), float(l.input_top),
+        float(box_width), float(l.input_height)
+    };
+    l.qty_label_x = int(l.price_box.x + l.price_box.width)
+        + ui_scaled(16, s, 8);
+    l.qty_box = {
+        float(l.qty_label_x + label_width), float(l.input_top),
+        float(box_width), float(l.input_height)
+    };
+
     l.rows_top = l.tabs_top + l.tabs_height + l.column_header_height
         + ui_scaled(4, s);
-    const int status_height = tab_ == tab::industry
-        ? ui_scaled(20, s, 12) : 0;
-    l.rows_bottom = action_top - ui_scaled(8, s) - status_height;
+    int rows_bottom = action_top - ui_scaled(8, s);
+    if (tab_ == tab::market) {
+        rows_bottom = l.input_top - ui_scaled(8, s);
+    } else if (tab_ == tab::industry) {
+        rows_bottom = action_top - ui_scaled(8, s) - ui_scaled(20, s, 12);
+    }
+    l.rows_bottom = rows_bottom;
     l.rows_visible = std::max(
         (l.rows_bottom - l.rows_top) / l.row_height, 0);
 
     const int content_right = int(l.panel.x + l.panel.width) - l.padding;
     l.content_right = content_right;
+    l.status_right = content_right - ui_scaled(2, s);
     l.owned_right = content_right - ui_scaled(2, s);
     const int owned_w = ui_scaled(44, s, 26);
     const int sell_w = ui_scaled(46, s, 28);
@@ -207,6 +334,8 @@ int market_window::row_at(const layout& l, Vector2 mouse,
 
 market_window_result market_window::update(const station_storage& storage,
                                            const manufacturing_state& manufacturing,
+                                           const market_state& market,
+                                           const contract_state& contracts,
                                            scene_id station, int aurels,
                                            const Rectangle& avoid) {
     market_window_result result;
@@ -230,10 +359,21 @@ market_window_result market_window::update(const station_storage& storage,
         float(std::max(screen_height - int(rect_.height), 0)));
     layout l = layout_for(rect_);
     const Vector2 mouse = GetMousePosition();
-    const int row_count = tab_ == tab::market
-        ? item_catalog_size()
-        : tab_ == tab::refinery ? refinery_recipe_count()
-                                : blueprint_recipe_count();
+
+    const std::vector<const market_order*> player_orders =
+        market_player_orders(market, station);
+    const std::vector<int> contract_rows =
+        visible_contract_indices(contracts, station);
+    int row_count = 0;
+    switch (tab_) {
+    case tab::market: row_count = item_catalog_size(); break;
+    case tab::orders: row_count = static_cast<int>(player_orders.size()); break;
+    case tab::contracts:
+        row_count = static_cast<int>(contract_rows.size());
+        break;
+    case tab::refinery: row_count = refinery_recipe_count(); break;
+    case tab::industry: row_count = blueprint_recipe_count(); break;
+    }
     if (row_count > 0) {
         selected_ = std::clamp(selected_, 0, row_count - 1);
     } else {
@@ -241,40 +381,92 @@ market_window_result market_window::update(const station_storage& storage,
     }
     const int max_scroll = std::max(row_count - l.rows_visible, 0);
 
+    if (prefill_price_ && tab_ == tab::market && row_count > 0) {
+        const item_def* item = &item_catalog()[selected_];
+        const market_quote quote = market_quote_for(market, station, item->id);
+        price_text_ = std::to_string(
+            quote.ask_price > 0 ? quote.ask_price : item->buy_price);
+        quantity_text_ = "1";
+        prefill_price_ = false;
+    }
+
+    if (focused_ != input_field::none) {
+        std::string& text = focused_ == input_field::price
+            ? price_text_ : quantity_text_;
+        if (IsKeyPressed(KEY_BACKSPACE)) {
+            if (!text.empty()) {
+                text.pop_back();
+            }
+            replace_on_type_ = false;
+        }
+        int ch = 0;
+        while ((ch = GetCharPressed()) > 0) {
+            if (ch >= '0' && ch <= '9' && text.size() < 9) {
+                if (replace_on_type_) {
+                    text.clear();
+                    replace_on_type_ = false;
+                }
+                text.push_back(static_cast<char>(ch));
+            }
+        }
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
+            focused_ = input_field::none;
+            replace_on_type_ = false;
+        }
+    }
+
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
         pressed_kind_ = press_kind::none;
         pressed_index_ = -1;
-        if (CheckCollisionPointRec(mouse, l.close)) {
-            pressed_kind_ = press_kind::close;
-        } else if (CheckCollisionPointRec(mouse, {
-                l.panel.x, l.panel.y, l.panel.width,
-                float(l.header_height) })) {
-            dragging_ = true;
-            drag_offset_ = {
-                mouse.x - rect_.x,
-                mouse.y - rect_.y
-            };
-        } else if (CheckCollisionPointRec(mouse, l.tab_market)) {
-            pressed_kind_ = press_kind::tab_market;
-        } else if (CheckCollisionPointRec(mouse, l.tab_refinery)) {
-            pressed_kind_ = press_kind::tab_refinery;
-        } else if (CheckCollisionPointRec(mouse, l.tab_industry)) {
-            pressed_kind_ = press_kind::tab_industry;
+        const bool on_price = tab_ == tab::market
+            && CheckCollisionPointRec(mouse, l.price_box);
+        const bool on_qty = tab_ == tab::market
+            && CheckCollisionPointRec(mouse, l.qty_box);
+        if (on_price) {
+            focused_ = input_field::price;
+            replace_on_type_ = true;
+        } else if (on_qty) {
+            focused_ = input_field::quantity;
+            replace_on_type_ = true;
         } else {
-            bool action_pressed = false;
-            for (int i = 0; i < l.action_count; i++) {
-                if (CheckCollisionPointRec(mouse, l.actions[i])) {
-                    pressed_kind_ = press_kind::action;
-                    pressed_index_ = i;
-                    action_pressed = true;
-                    break;
+            focused_ = input_field::none;
+            replace_on_type_ = false;
+            if (CheckCollisionPointRec(mouse, l.close)) {
+                pressed_kind_ = press_kind::close;
+            } else if (CheckCollisionPointRec(mouse, {
+                    l.panel.x, l.panel.y, l.panel.width,
+                    float(l.header_height) })) {
+                dragging_ = true;
+                drag_offset_ = {
+                    mouse.x - rect_.x,
+                    mouse.y - rect_.y
+                };
+            } else if (CheckCollisionPointRec(mouse, l.tab_market)) {
+                pressed_kind_ = press_kind::tab_market;
+            } else if (CheckCollisionPointRec(mouse, l.tab_orders)) {
+                pressed_kind_ = press_kind::tab_orders;
+            } else if (CheckCollisionPointRec(mouse, l.tab_contracts)) {
+                pressed_kind_ = press_kind::tab_contracts;
+            } else if (CheckCollisionPointRec(mouse, l.tab_refinery)) {
+                pressed_kind_ = press_kind::tab_refinery;
+            } else if (CheckCollisionPointRec(mouse, l.tab_industry)) {
+                pressed_kind_ = press_kind::tab_industry;
+            } else {
+                bool action_pressed = false;
+                for (int i = 0; i < l.action_count; i++) {
+                    if (CheckCollisionPointRec(mouse, l.actions[i])) {
+                        pressed_kind_ = press_kind::action;
+                        pressed_index_ = i;
+                        action_pressed = true;
+                        break;
+                    }
                 }
-            }
-            if (!action_pressed) {
-                const int row = row_at(l, mouse, row_count);
-                if (row >= 0) {
-                    pressed_kind_ = press_kind::row;
-                    pressed_index_ = row;
+                if (!action_pressed) {
+                    const int row = row_at(l, mouse, row_count);
+                    if (row >= 0) {
+                        pressed_kind_ = press_kind::row;
+                        pressed_index_ = row;
+                    }
                 }
             }
         }
@@ -323,6 +515,21 @@ market_window_result market_window::update(const station_storage& storage,
         tab_ = tab::market;
         selected_ = 0;
         scroll_ = 0;
+        prefill_price_ = true;
+        return result;
+    }
+    if (kind == press_kind::tab_orders
+        && CheckCollisionPointRec(mouse, l.tab_orders)) {
+        tab_ = tab::orders;
+        selected_ = 0;
+        scroll_ = 0;
+        return result;
+    }
+    if (kind == press_kind::tab_contracts
+        && CheckCollisionPointRec(mouse, l.tab_contracts)) {
+        tab_ = tab::contracts;
+        selected_ = 0;
+        scroll_ = 0;
         return result;
     }
     if (kind == press_kind::tab_refinery
@@ -342,6 +549,9 @@ market_window_result market_window::update(const station_storage& storage,
     if (kind == press_kind::row
         && row_at(l, mouse, row_count) == index) {
         selected_ = index;
+        if (tab_ == tab::market) {
+            prefill_price_ = true;
+        }
         return result;
     }
     if (kind != press_kind::action || index < 0
@@ -351,20 +561,56 @@ market_window_result market_window::update(const station_storage& storage,
     }
 
     if (tab_ == tab::market) {
-        const item_def* item = &item_catalog()[selected_];
-        result.item_id = item->id;
-        if (index == 0 || index == 1) {
-            result.action = market_window_action::buy;
-            result.quantity = index == 0 ? 1 : 10;
-        } else {
-            result.action = market_window_action::sell;
-            result.quantity = index == 2
-                ? 1
-                : storage.cargo_count(station, item->id);
+        const int item_count = item_catalog_size();
+        if (item_count <= 0) {
+            return result;
         }
-        if (result.action == market_window_action::sell
-            && result.quantity <= 0) {
-            result = {};
+        const item_def* item =
+            &item_catalog()[std::clamp(selected_, 0, item_count - 1)];
+        const order_side side = index == 0
+            ? order_side::buy : order_side::sell;
+        const int price = parse_positive(price_text_);
+        const int quantity = parse_positive(quantity_text_);
+        if (!market_can_place(market, storage, aurels, station, item->id,
+                              side, price, quantity)) {
+            return result;
+        }
+        result.action = market_window_action::place_order;
+        result.item_id = item->id;
+        result.quantity = quantity;
+        result.price = price;
+        result.side = side;
+        return result;
+    }
+
+    if (tab_ == tab::orders) {
+        if (index == 0 && !player_orders.empty()) {
+            const market_order* order = player_orders[std::clamp(
+                selected_, 0, static_cast<int>(player_orders.size()) - 1)];
+            result.action = market_window_action::cancel_order;
+            result.order_id = order->id;
+        }
+        return result;
+    }
+
+    if (tab_ == tab::contracts) {
+        if (contract_rows.empty()) {
+            return result;
+        }
+        const int contract_index = contract_rows[std::clamp(
+            selected_, 0, static_cast<int>(contract_rows.size()) - 1)];
+        if (index == 0) {
+            if (contract_can_accept(contracts, storage, aurels, station,
+                                    contract_index)) {
+                result.action = market_window_action::contract_accept;
+                result.contract_index = contract_index;
+            }
+        } else if (index == 1) {
+            if (contract_can_complete(contracts, storage, station,
+                                      contract_index)) {
+                result.action = market_window_action::contract_complete;
+                result.contract_index = contract_index;
+            }
         }
         return result;
     }
@@ -391,12 +637,13 @@ market_window_result market_window::update(const station_storage& storage,
         result.action = market_window_action::refine;
         result.item_id = recipe->ore_id;
     }
-    (void)aurels;
     return result;
 }
 
 void market_window::draw(const station_storage& storage,
                          const manufacturing_state& manufacturing,
+                         const market_state& market,
+                         const contract_state& contracts,
                          scene_id station, int aurels,
                          const Rectangle& avoid) const {
     if (!visible_) {
@@ -414,7 +661,7 @@ void market_window::draw(const station_storage& storage,
 
     const int title_font = ui_scaled(18, s, 12);
     const int subtitle_font = ui_scaled(10, s, 8);
-    const int tab_font = ui_scaled(11, s, 8);
+    const int tab_font = ui_scaled(10, s, 8);
     const int column_font = ui_scaled(10, s, 8);
     const int row_font = ui_scaled(12, s, 9);
     const int small_font = ui_scaled(10, s, 8);
@@ -426,58 +673,86 @@ void market_window::draw(const station_storage& storage,
     DrawRectangleLinesEx(l.panel, 1.0f, kBorder);
     DrawRectangle(x, y + l.header_height - 1, width, 1, kDivider);
 
-    DrawText("STATION MARKET", x + l.padding, y + ui_scaled(10, s),
+    DrawText("STATION EXCHANGE", x + l.padding, y + ui_scaled(10, s),
              title_font, kTextBright);
-    char subtitle[64];
-    snprintf(subtitle, sizeof(subtitle), "AURELS %d", aurels);
+    char subtitle[96];
+    snprintf(subtitle, sizeof(subtitle), "AURELS %d   BROKER %d%%   TAX %d%%",
+             aurels, kMarketBrokerFeePercent, kMarketSalesTaxPercent);
     DrawText(subtitle, x + l.padding, y + ui_scaled(34, s),
              subtitle_font, kAccentMuted);
 
     draw_close_button(l.close, CheckCollisionPointRec(mouse, l.close));
 
-    draw_button(l.tab_market, "MARKET", true,
-                tab_ == tab::market
-                    || CheckCollisionPointRec(mouse, l.tab_market),
-                tab_font);
-    draw_button(l.tab_refinery, "REFINERY", true,
-                tab_ == tab::refinery
-                    || CheckCollisionPointRec(mouse, l.tab_refinery),
-                tab_font);
-    draw_button(l.tab_industry, "INDUSTRY", true,
-                tab_ == tab::industry
-                    || CheckCollisionPointRec(mouse, l.tab_industry),
-                tab_font);
-    const Rectangle active_tab = tab_ == tab::market ? l.tab_market
-        : tab_ == tab::refinery ? l.tab_refinery : l.tab_industry;
+    const Rectangle tabs[5] = {
+        l.tab_market, l.tab_orders, l.tab_contracts,
+        l.tab_refinery, l.tab_industry
+    };
+    const char* tab_labels[5] = {
+        "MARKET", "ORDERS", "CONTRACTS", "REFINERY", "INDUSTRY"
+    };
+    const int active_index = static_cast<int>(tab_);
+    for (int i = 0; i < 5; i++) {
+        draw_button(tabs[i], tab_labels[i], true,
+                    i == active_index
+                        || CheckCollisionPointRec(mouse, tabs[i]),
+                    tab_font);
+    }
+    const Rectangle active_tab = tabs[active_index];
     DrawRectangle(int(active_tab.x),
                   int(active_tab.y + active_tab.height) - 2,
                   int(active_tab.width), 2, kAccent);
 
+    const std::vector<const market_order*> player_orders =
+        market_player_orders(market, station);
+    const std::vector<int> contract_rows =
+        visible_contract_indices(contracts, station);
+    int row_count = 0;
+    switch (tab_) {
+    case tab::market: row_count = item_catalog_size(); break;
+    case tab::orders: row_count = static_cast<int>(player_orders.size()); break;
+    case tab::contracts:
+        row_count = static_cast<int>(contract_rows.size());
+        break;
+    case tab::refinery: row_count = refinery_recipe_count(); break;
+    case tab::industry: row_count = blueprint_recipe_count(); break;
+    }
+
     const int column_y = l.tabs_top + l.tabs_height
         + (l.column_header_height - column_font) / 2;
-    DrawText("ITEM", l.item_left, column_y, column_font, kMuted);
     const int bp_right = l.owned_right;
     const int time_right = bp_right - ui_scaled(44, s, 26);
     const int cp_right = time_right - ui_scaled(42, s, 24);
     const int ti_right = cp_right - ui_scaled(38, s, 22);
     const int fe_right = ti_right - ui_scaled(38, s, 22);
     if (tab_ == tab::industry) {
+        DrawText("ITEM", l.item_left, column_y, column_font, kMuted);
         draw_right("FE", fe_right, column_y, column_font, kMuted);
         draw_right("TI", ti_right, column_y, column_font, kMuted);
         draw_right("CP", cp_right, column_y, column_font, kMuted);
         draw_right("TIME", time_right, column_y, column_font, kMuted);
         draw_right("BP", bp_right, column_y, column_font, kMuted);
-    } else {
+    } else if (tab_ == tab::contracts) {
+        DrawText("CONTRACT", l.item_left, column_y, column_font, kMuted);
+        draw_right("STATUS", l.status_right, column_y, column_font, kMuted);
+    } else if (tab_ == tab::orders) {
+        DrawText("ITEM", l.item_left, column_y, column_font, kMuted);
+        draw_right("SIDE", l.type_right, column_y, column_font, kMuted);
+        draw_right("PRICE", l.buy_right, column_y, column_font, kMuted);
+        draw_right("QTY", l.sell_right, column_y, column_font, kMuted);
+        draw_right("TIME", l.owned_right, column_y, column_font, kMuted);
+    } else if (tab_ == tab::market) {
+        DrawText("ITEM", l.item_left, column_y, column_font, kMuted);
         draw_right("TYPE", l.type_right, column_y, column_font, kMuted);
-        draw_right("BUY", l.buy_right, column_y, column_font, kMuted);
-        draw_right("SELL", l.sell_right, column_y, column_font, kMuted);
+        draw_right("BID", l.buy_right, column_y, column_font, kMuted);
+        draw_right("ASK", l.sell_right, column_y, column_font, kMuted);
         draw_right("OWN", l.owned_right, column_y, column_font, kMuted);
+    } else {
+        DrawText("ITEM", l.item_left, column_y, column_font, kMuted);
+        draw_right("TYPE", l.type_right, column_y, column_font, kMuted);
+        draw_right("OWN", l.sell_right, column_y, column_font, kMuted);
+        draw_right("BATCH", l.owned_right, column_y, column_font, kMuted);
     }
 
-    const int row_count = tab_ == tab::market
-        ? item_catalog_size()
-        : tab_ == tab::refinery ? refinery_recipe_count()
-                                : blueprint_recipe_count();
     for (int visible = 0; visible < l.rows_visible; visible++) {
         const int index = scroll_ + visible;
         if (index >= row_count) {
@@ -494,25 +769,117 @@ void market_window::draw(const station_storage& storage,
         } else if ((index % 2) == 1) {
             DrawRectangle(x + 1, row_y, width - 2, l.row_height, kRowStripe);
         }
+
+        if (tab_ == tab::contracts) {
+            const int contract_index = contract_rows[index];
+            const contract_def& def =
+                contract_definitions()[contract_index];
+            const contract_entry& entry =
+                contract_entry_for(contracts, contract_index);
+            const item_def* item = find_item(def.item_id);
+            const char* item_name = item ? item->name : def.item_id;
+            const int line1_y = row_y + ui_scaled(4, s, 2);
+            const int line2_y = row_y + l.row_height - small_font
+                - ui_scaled(4, s, 2);
+            DrawText(def.title, l.item_left, line1_y, row_font,
+                     selected ? WHITE : kTextBright);
+            char status[48];
+            Color status_color = kText;
+            if (entry.status == contract_status::available) {
+                snprintf(status, sizeof(status), "AVAILABLE");
+                status_color = kAccent;
+            } else if (entry.status == contract_status::active) {
+                if (def.destination == station) {
+                    snprintf(status, sizeof(status), "DELIVER");
+                    status_color = kReady;
+                } else {
+                    char remaining[32];
+                    format_duration(entry.remaining, remaining,
+                                    sizeof(remaining));
+                    snprintf(status, sizeof(status), "IN TRANSIT %s",
+                             remaining);
+                    status_color = kAccentMuted;
+                }
+            } else {
+                char remaining[32];
+                format_duration(entry.remaining, remaining,
+                                sizeof(remaining));
+                snprintf(status, sizeof(status), "RESTOCK %s", remaining);
+                status_color = kMuted;
+            }
+            draw_right(status, l.status_right, line1_y, small_font,
+                       status_color);
+
+            char details[160];
+            if (def.kind == contract_kind::item_exchange) {
+                if (def.price > 0) {
+                    snprintf(details, sizeof(details),
+                             "BUY x%d %s FOR %d AURELS",
+                             def.item_count, item_name, def.price);
+                } else {
+                    snprintf(details, sizeof(details),
+                             "SELL x%d %s FOR %d AURELS",
+                             def.item_count, item_name, -def.price);
+                }
+            } else {
+                snprintf(details, sizeof(details),
+                         "HAUL x%d %s TO %s  REWARD %d  COLLATERAL %d",
+                         def.item_count, item_name,
+                         site_label(def.destination), def.reward,
+                         def.collateral);
+            }
+            DrawText(details, l.item_left, line2_y, small_font, kMuted);
+            continue;
+        }
+
         const int text_y = row_y + (l.row_height - row_font) / 2;
 
         if (tab_ == tab::market) {
             const item_def* item = &item_catalog()[index];
+            const market_quote quote =
+                market_quote_for(market, station, item->id);
             const int owned = storage.cargo_count(station, item->id);
-            char buy[24];
-            char sell[24];
+            char bid[24];
+            char ask[24];
             char own[24];
-            snprintf(buy, sizeof(buy), "%d", item->buy_price);
-            snprintf(sell, sizeof(sell), "%d", item->sell_price);
+            if (quote.bid_price > 0) {
+                snprintf(bid, sizeof(bid), "%d", quote.bid_price);
+            } else {
+                snprintf(bid, sizeof(bid), "-");
+            }
+            if (quote.ask_price > 0) {
+                snprintf(ask, sizeof(ask), "%d", quote.ask_price);
+            } else {
+                snprintf(ask, sizeof(ask), "-");
+            }
             snprintf(own, sizeof(own), "x%d", owned);
             DrawText(item->name, l.item_left, text_y, row_font,
                      selected ? WHITE : kTextBright);
             draw_right(item_kind_label(item->kind), l.type_right, text_y,
                        small_font, kMuted);
-            draw_right(buy, l.buy_right, text_y, row_font, kText);
-            draw_right(sell, l.sell_right, text_y, row_font, kText);
+            draw_right(bid, l.buy_right, text_y, row_font, kText);
+            draw_right(ask, l.sell_right, text_y, row_font, kText);
             draw_right(own, l.owned_right, text_y, row_font,
                        owned > 0 ? kText : kMuted);
+        } else if (tab_ == tab::orders) {
+            const market_order* order = player_orders[index];
+            const item_def* item = find_item(order->item_id.c_str());
+            const char* name = item ? item->name : order->item_id.c_str();
+            char price[24];
+            char qty[24];
+            char time[32];
+            snprintf(price, sizeof(price), "%d", order->price);
+            snprintf(qty, sizeof(qty), "x%d", order->quantity);
+            format_duration(order->expires_at - market.clock, time,
+                            sizeof(time));
+            DrawText(name, l.item_left, text_y, row_font,
+                     selected ? WHITE : kTextBright);
+            draw_right(order->side == order_side::buy ? "BUY" : "SELL",
+                       l.type_right, text_y, small_font,
+                       order->side == order_side::buy ? kAccent : kReady);
+            draw_right(price, l.buy_right, text_y, row_font, kText);
+            draw_right(qty, l.sell_right, text_y, row_font, kText);
+            draw_right(time, l.owned_right, text_y, small_font, kMuted);
         } else if (tab_ == tab::refinery) {
             const refinery_recipe& recipe = refinery_recipes()[index];
             const item_def* ore = find_item(recipe.ore_id);
@@ -603,25 +970,49 @@ void market_window::draw(const station_storage& storage,
     }
 
     if (tab_ == tab::market) {
-        const item_def* item = row_count > 0
-            ? &item_catalog()[selected_]
+        const int item_count = item_catalog_size();
+        const item_def* item = item_count > 0
+            ? &item_catalog()[std::clamp(selected_, 0, item_count - 1)]
             : nullptr;
-        const int owned = item
-            ? storage.cargo_count(station, item->id)
-            : 0;
-        const int buy_price = item ? item->buy_price : 0;
-        const bool can_buy1 = item && aurels >= buy_price;
-        const bool can_buy10 = item && aurels >= buy_price * 10;
-        const bool can_sell1 = item && owned >= 1;
-        const bool can_sell_all = item && owned > 0;
-        draw_button(l.actions[0], "BUY 1", can_buy1,
+        const int price = parse_positive(price_text_);
+        const int quantity = parse_positive(quantity_text_);
+        const int label_y = l.input_top
+            + (l.input_height - small_font) / 2;
+        DrawText("PRICE", l.price_label_x, label_y, small_font, kMuted);
+        DrawText("QTY", l.qty_label_x, label_y, small_font, kMuted);
+        draw_input_box(l.price_box, price_text_,
+                       focused_ == input_field::price, row_font);
+        draw_input_box(l.qty_box, quantity_text_,
+                       focused_ == input_field::quantity, row_font);
+        const bool can_buy = item
+            && market_can_place(market, storage, aurels, station, item->id,
+                                order_side::buy, price, quantity);
+        const bool can_sell = item
+            && market_can_place(market, storage, aurels, station, item->id,
+                                order_side::sell, price, quantity);
+        draw_button(l.actions[0], "BUY", can_buy,
                     CheckCollisionPointRec(mouse, l.actions[0]), button_font);
-        draw_button(l.actions[1], "BUY 10", can_buy10,
+        draw_button(l.actions[1], "SELL", can_sell,
                     CheckCollisionPointRec(mouse, l.actions[1]), button_font);
-        draw_button(l.actions[2], "SELL 1", can_sell1,
-                    CheckCollisionPointRec(mouse, l.actions[2]), button_font);
-        draw_button(l.actions[3], "SELL ALL", can_sell_all,
-                    CheckCollisionPointRec(mouse, l.actions[3]), button_font);
+    } else if (tab_ == tab::orders) {
+        const bool can_cancel = !player_orders.empty();
+        draw_button(l.actions[0], "CANCEL ORDER", can_cancel,
+                    CheckCollisionPointRec(mouse, l.actions[0]), button_font);
+    } else if (tab_ == tab::contracts) {
+        bool can_accept = false;
+        bool can_complete = false;
+        if (!contract_rows.empty()) {
+            const int contract_index = contract_rows[std::clamp(
+                selected_, 0, static_cast<int>(contract_rows.size()) - 1)];
+            can_accept = contract_can_accept(
+                contracts, storage, aurels, station, contract_index);
+            can_complete = contract_can_complete(
+                contracts, storage, station, contract_index);
+        }
+        draw_button(l.actions[0], "ACCEPT", can_accept,
+                    CheckCollisionPointRec(mouse, l.actions[0]), button_font);
+        draw_button(l.actions[1], "DELIVER", can_complete,
+                    CheckCollisionPointRec(mouse, l.actions[1]), button_font);
     } else if (tab_ == tab::refinery) {
         const refinery_recipe* recipe = row_count > 0
             ? &refinery_recipes()[selected_]

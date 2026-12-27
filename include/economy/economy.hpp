@@ -42,11 +42,6 @@ int refinery_batches(const station_storage& storage, scene_id station,
 int refinery_refine_all(station_storage& storage, scene_id station,
                         const char* ore_id);
 
-bool market_buy(station_storage& storage, scene_id station, int& aurels,
-                const char* item_id, int quantity);
-bool market_sell(station_storage& storage, scene_id station, int& aurels,
-                 const char* item_id, int quantity);
-
 struct blueprint_recipe {
     const char* blueprint_id;
     const char* output_id;

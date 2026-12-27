@@ -294,39 +294,6 @@ int refinery_refine_all(station_storage& storage, scene_id station,
     return batches;
 }
 
-bool market_buy(station_storage& storage, scene_id station, int& aurels,
-                const char* item_id, int quantity) {
-    const item_def* item = find_item(item_id);
-    if (!item || quantity <= 0) {
-        return false;
-    }
-    const int cost = item->buy_price * quantity;
-    if (aurels < cost) {
-        return false;
-    }
-    if (!storage.add_cargo(station, item->id, quantity)) {
-        return false;
-    }
-    aurels -= cost;
-    return true;
-}
-
-bool market_sell(station_storage& storage, scene_id station, int& aurels,
-                 const char* item_id, int quantity) {
-    const item_def* item = find_item(item_id);
-    if (!item || quantity <= 0) {
-        return false;
-    }
-    if (storage.cargo_count(station, item->id) < quantity) {
-        return false;
-    }
-    if (!storage.remove_cargo(station, item->id, quantity)) {
-        return false;
-    }
-    aurels += item->sell_price * quantity;
-    return true;
-}
-
 const blueprint_recipe* blueprint_recipes() {
     return recipe_holder_instance().recipes.data();
 }

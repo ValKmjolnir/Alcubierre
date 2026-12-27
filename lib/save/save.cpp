@@ -8,7 +8,9 @@
 #include <filesystem>
 #include <fstream>
 
+#include "economy/contracts.hpp"
 #include "economy/economy.hpp"
+#include "economy/market.hpp"
 #include "exploration/anomaly.hpp"
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
@@ -1110,6 +1112,119 @@ bool save_decode_site_states(const save_chunk& chunk,
             }
         }
     }
+    return r.ok();
+}
+
+save_chunk save_encode_market(const market_state& market) {
+    save_writer w;
+    w.f32(static_cast<float>(market.clock));
+    w.f32(static_cast<float>(market.npc_refresh_at));
+    w.u32(market.next_order_id);
+    w.u32(static_cast<uint32_t>(market.seeded_stations.size()));
+    for (scene_id station : market.seeded_stations) {
+        w.u16(static_cast<uint16_t>(station));
+    }
+    w.u32(static_cast<uint32_t>(market.orders.size()));
+    for (const market_order& order : market.orders) {
+        w.u32(order.id);
+        w.boolean(order.npc);
+        w.u8(static_cast<uint8_t>(order.side));
+        w.u16(static_cast<uint16_t>(order.station));
+        w.text(order.item_id);
+        w.i32(order.price);
+        w.i32(order.quantity);
+        w.f32(static_cast<float>(order.expires_at));
+    }
+    return finish_chunk(save_chunk_id::market, w);
+}
+
+bool save_decode_market(const save_chunk& chunk, market_state& market) {
+    if (!chunk_is(chunk, save_chunk_id::market)) {
+        return false;
+    }
+    save_reader r(chunk.payload);
+    market_state decoded;
+    market_state_init(decoded);
+    decoded.clock = std::max(0.0f, r.f32());
+    decoded.npc_refresh_at = std::max(0.0f, r.f32());
+    decoded.next_order_id = r.u32();
+    const uint32_t station_count = r.u32();
+    if (!r.ok() || station_count > 64) {
+        return false;
+    }
+    for (uint32_t i = 0; i < station_count; i++) {
+        const uint16_t station = r.u16();
+        if (!r.ok()
+            || station > static_cast<uint16_t>(scene_id::station_interior)) {
+            return false;
+        }
+        decoded.seeded_stations.push_back(static_cast<scene_id>(station));
+    }
+    const uint32_t order_count = r.u32();
+    if (!r.ok() || order_count > kMaxList) {
+        return false;
+    }
+    decoded.orders.reserve(order_count);
+    for (uint32_t i = 0; i < order_count; i++) {
+        market_order order;
+        order.id = r.u32();
+        order.npc = r.boolean();
+        const uint8_t side = r.u8();
+        const uint16_t station = r.u16();
+        order.item_id = r.text();
+        order.price = r.i32();
+        order.quantity = r.i32();
+        order.expires_at = r.f32();
+        if (!r.ok() || side > 1 || order.price <= 0 || order.quantity <= 0
+            || station > static_cast<uint16_t>(scene_id::station_interior)
+            || !find_item(order.item_id.c_str())) {
+            return false;
+        }
+        order.side = static_cast<order_side>(side);
+        order.station = static_cast<scene_id>(station);
+        if (order.id >= decoded.next_order_id) {
+            decoded.next_order_id = order.id + 1;
+        }
+        decoded.orders.push_back(std::move(order));
+    }
+    market = std::move(decoded);
+    return r.ok();
+}
+
+save_chunk save_encode_contracts(const contract_state& contracts) {
+    save_writer w;
+    w.u32(static_cast<uint32_t>(contracts.entries.size()));
+    for (const contract_entry& entry : contracts.entries) {
+        w.u8(static_cast<uint8_t>(entry.status));
+        w.f32(entry.remaining);
+    }
+    return finish_chunk(save_chunk_id::contracts, w);
+}
+
+bool save_decode_contracts(const save_chunk& chunk, contract_state& contracts) {
+    if (!chunk_is(chunk, save_chunk_id::contracts)) {
+        return false;
+    }
+    save_reader r(chunk.payload);
+    contract_state decoded;
+    contract_state_init(decoded);
+    const uint32_t count = r.u32();
+    if (!r.ok() || count > 256) {
+        return false;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        const uint8_t status = r.u8();
+        const float remaining = r.f32();
+        if (!r.ok() || status > 2) {
+            return false;
+        }
+        if (i < decoded.entries.size()) {
+            decoded.entries[i].status =
+                static_cast<contract_status>(status);
+            decoded.entries[i].remaining = std::max(0.0f, remaining);
+        }
+    }
+    contracts = std::move(decoded);
     return r.ok();
 }
 

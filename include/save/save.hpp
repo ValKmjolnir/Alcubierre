@@ -13,6 +13,8 @@ struct mission_state;
 struct manufacturing_state;
 struct scan_state;
 struct anomaly_state;
+struct market_state;
+struct contract_state;
 
 // Little-endian byte writer with bounds-free append.
 class save_writer {
@@ -99,7 +101,9 @@ enum class save_chunk_id : uint16_t {
     missions = 5,
     manufacturing = 6,
     exploration = 7,
-    site_states = 8
+    site_states = 8,
+    market = 9,
+    contracts = 10
 };
 
 struct save_meta {
@@ -142,6 +146,10 @@ bool save_decode_exploration(const save_chunk& chunk, scan_state& scan,
                              anomaly_state& anomalies);
 save_chunk save_encode_site_states(const site_state_store& store);
 bool save_decode_site_states(const save_chunk& chunk, site_state_store& store);
+save_chunk save_encode_market(const market_state& market);
+bool save_decode_market(const save_chunk& chunk, market_state& market);
+save_chunk save_encode_contracts(const contract_state& contracts);
+bool save_decode_contracts(const save_chunk& chunk, contract_state& contracts);
 
 // Offline time advances training and manufacturing without a cap.
 void save_apply_offline(skill_state& skills, manufacturing_state& manufacturing,

@@ -87,9 +87,6 @@ the test suite on Linux.
 
 ## Todo
 
-- Skills: training queue and prerequisite chains
-- Drones follow-ups: mining drones (mining cycle and ore unload); drone items, market trading and station bay loading
-- Player market orders and contracts (replacing fixed-price instant trades)
 - Factions and reputation: relations affecting missions, markets and hostility
 - Clones and implants tied into the capsule death flow
 - NPC navigation and combat AI
