@@ -132,6 +132,11 @@ void game_scene::apply_reputation(const reputation_state& reputation) {
     }
 }
 
+std::string game_scene::ai_debug_text(const ship* unit) const {
+    (void)unit;
+    return {};
+}
+
 void game_scene::update(float dt) {
     objects_.update_all(dt);
 }

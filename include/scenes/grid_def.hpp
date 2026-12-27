@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "ai/ship_ai.hpp"
 #include "reputation/reputation.hpp"
 #include "scenes/map_marker.hpp"
 #include "scenes/scene_id.hpp"
@@ -88,6 +89,7 @@ struct grid_ship_spec {
     faction_id faction = faction_id::none;
     bool aim_at_player = false;
     bool auto_engage = false;
+    ship_ai_behavior ai_behavior = ship_ai_behavior::orbit;
 
     bool warp_in = false;
     Vector3 warp_in_start {};

@@ -4154,6 +4154,15 @@ void game::render() {
             debug_window_.update(beta, camera_.forward(), timings);
         }
         debug_window_.draw();
+        if (active_scene_ && target_
+            && target_->kind() == target_kind::ship) {
+            const std::string ai_text = active_scene_->ai_debug_text(
+                static_cast<const ship*>(target_));
+            if (!ai_text.empty()) {
+                DrawText(ai_text.c_str(), 18, 18, 14,
+                         Color { 120, 255, 180, 220 });
+            }
+        }
     }
 
     anchor_menu_.draw();

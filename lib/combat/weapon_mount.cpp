@@ -278,6 +278,9 @@ void weapon_mount::report_hit(const combat_damage_roll& roll) const {
     if (!owner_ || (!hit_ship && !hit_drone)) {
         return;
     }
+    if (hit_ship) {
+        hit_ship->record_attacker(owner_);
+    }
     combat_feed& feed = combat_feed::singleton();
     combat_hit hit;
     hit.attacker = owner_;

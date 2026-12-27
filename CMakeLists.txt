@@ -62,6 +62,7 @@ set(SOURCES
     lib/economy/contracts.cpp
     lib/reputation/reputation.cpp
     lib/clone/clone.cpp
+    lib/ai/ship_ai.cpp
     lib/ship/ship.cpp
     lib/ship/shield_bubble.cpp
     lib/ship/explosion_burst.cpp

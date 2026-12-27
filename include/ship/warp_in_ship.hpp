@@ -12,7 +12,7 @@ public:
     ship_runtime_state runtime_state() const override;
     void write_runtime_state(ship_runtime_state& state) const override;
     void restore_runtime_state(const ship_runtime_state& state) override;
-    bool warping() const { return warping_; }
+    bool warping() const override { return warping_; }
 
 private:
     Vector3 start_ {};

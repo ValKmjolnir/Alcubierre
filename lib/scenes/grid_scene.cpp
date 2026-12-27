@@ -4,8 +4,12 @@
 #include <raymath.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 
+#include "ai/ship_ai.hpp"
 #include "combat/loot.hpp"
+#include "combat/weapon_mount.hpp"
 #include "object/asteroid_field.hpp"
 #include "object/black_hole.hpp"
 #include "object/drone.hpp"
@@ -227,6 +231,10 @@ void grid_scene::build(mesh_renderer& renderer) {
 
         ships_.push_back(unit);
         site_ships_.push_back(unit);
+        ship_ai_runtime ai;
+        ai.profile = ship_ai_profile_for(spec.ai_behavior);
+        ai.active = spec.relation != ship_relation::neutral;
+        ship_ai_.push_back(ai);
         ship_index++;
         if (spec.relation == ship_relation::hostile) {
             hostiles_.push_back(unit);
@@ -239,7 +247,7 @@ void grid_scene::build(mesh_renderer& renderer) {
     }
 
     for (ship* unit : engaged_) {
-        if (!unit || unit->destroyed()
+        if (!unit || unit->destroyed() || unit->warping()
             || unit->current_target() != nullptr) {
             continue;
         }
@@ -280,6 +288,41 @@ bool grid_scene::station_capital_berth(Vector3& position,
     return false;
 }
 
+std::string grid_scene::ai_debug_text(const ship* unit) const {
+    if (!unit) {
+        return {};
+    }
+    for (size_t i = 0; i < site_ships_.size() && i < ship_ai_.size(); i++) {
+        if (site_ships_[i] != unit) {
+            continue;
+        }
+        const ship_ai_runtime& runtime = ship_ai_[i];
+        if (!runtime.active) {
+            return "AI: INACTIVE";
+        }
+        const char* behavior = "ORBIT";
+        if (runtime.profile.behavior == ship_ai_behavior::keep_range) {
+            behavior = "KEEP RANGE";
+        } else if (runtime.profile.behavior == ship_ai_behavior::stationary) {
+            behavior = "STATIONARY";
+        }
+        const char* order = "IDLE";
+        switch (runtime.applied_order) {
+        case ship_ai_order::none: order = "IDLE"; break;
+        case ship_ai_order::approach: order = "APPROACH"; break;
+        case ship_ai_order::orbit: order = "ORBIT"; break;
+        case ship_ai_order::keep_range: order = "KEEP RANGE"; break;
+        }
+        char text[128];
+        snprintf(text, sizeof(text), "AI: %s  RANGE %d  ORDER %s",
+                 behavior,
+                 static_cast<int>(runtime.state.preferred_range + 0.5f),
+                 order);
+        return text;
+    }
+    return {};
+}
+
 bool grid_scene::site_complete() const {
     if (!containers_.empty()) {
         for (const relic_container* cache : containers_) {
@@ -300,28 +343,47 @@ bool grid_scene::site_complete() const {
     return false;
 }
 
+bool grid_scene::is_valid_opponent(const ship& seeker,
+                                   const targetable* candidate) const {
+    if (!candidate || candidate == &seeker || candidate->destroyed()) {
+        return false;
+    }
+    if (candidate->kind() == target_kind::ship
+        && static_cast<const ship*>(candidate)->warping()) {
+        return false;
+    }
+    if (seeker.relation() == ship_relation::neutral
+        || candidate->relation() == ship_relation::neutral) {
+        return false;
+    }
+    const bool seeker_hostile = seeker.relation() == ship_relation::hostile;
+    const bool candidate_hostile =
+        candidate->relation() == ship_relation::hostile;
+    return candidate_hostile != seeker_hostile;
+}
+
+float grid_scene::max_weapon_range(const ship& unit) const {
+    float max_range = 0.0f;
+    const int count = unit.hardpoint_count();
+    for (int i = 0; i < count; i++) {
+        const weapon_mount* mount = unit.mount_at(i);
+        if (!mount || mount->def().category != weapon_category::offensive) {
+            continue;
+        }
+        max_range = std::max(max_range, mount->def().range);
+    }
+    return max_range;
+}
+
 targetable* grid_scene::nearest_opponent(const ship& seeker) const {
     if (seeker.relation() == ship_relation::neutral) {
         return nullptr;
     }
-    const bool seeker_hostile = seeker.relation() == ship_relation::hostile;
     targetable* best = nullptr;
     float best_distance = 0.0f;
 
     auto consider = [&](targetable* candidate) {
-        if (!candidate || candidate == &seeker || candidate->destroyed()) {
-            return;
-        }
-        if (candidate->kind() == target_kind::ship
-            && static_cast<ship*>(candidate)->warping()) {
-            return;
-        }
-        if (candidate->relation() == ship_relation::neutral) {
-            return;
-        }
-        const bool candidate_hostile =
-            candidate->relation() == ship_relation::hostile;
-        if (candidate_hostile == seeker_hostile) {
+        if (!is_valid_opponent(seeker, candidate)) {
             return;
         }
         const float distance =
@@ -407,6 +469,12 @@ void grid_scene::update(float dt) {
         unit->halt_navigation();
         unit->set_position(spec.position);
         unit->set_yaw_deg(spec.yaw_deg);
+        if (i < ship_ai_.size()) {
+            ship_ai_[i].state = {};
+            ship_ai_[i].applied_order = ship_ai_order::none;
+            ship_ai_[i].applied_target = nullptr;
+            ship_ai_[i].applied_range = 0.0f;
+        }
         if (spec.aim_at_player && player_ && !player_->destroyed()) {
             unit->aim_at(*player_);
         }
@@ -417,29 +485,103 @@ void grid_scene::update(float dt) {
         }
     }
 
-    for (ship* unit : hostiles_) {
-        if (!unit || unit->destroyed() || unit->current_target() != player_) {
+    for (size_t i = 0; i < site_ships_.size(); i++) {
+        ship* unit = site_ships_[i];
+        if (!unit || unit->destroyed() || i >= ship_ai_.size()) {
             continue;
         }
-        drone* attacker = nullptr;
-        for (drone* candidate : drones_) {
-            if (candidate && candidate->active_combatant()
-                && candidate->engagement_target() == unit) {
-                attacker = candidate;
-                break;
+        ship_ai_runtime& runtime = ship_ai_[i];
+        if (!runtime.active) {
+            continue;
+        }
+        if (unit->warping()) {
+            if (unit->current_target() != nullptr) {
+                unit->clear_targets();
+            }
+            if (runtime.applied_order != ship_ai_order::none) {
+                unit->halt_navigation();
+                runtime.applied_order = ship_ai_order::none;
+                runtime.applied_range = 0.0f;
+            }
+            continue;
+        }
+
+        targetable* current = const_cast<targetable*>(unit->current_target());
+        targetable* desired = nullptr;
+        const targetable* attacker = unit->recent_attacker();
+        if (attacker && is_valid_opponent(*unit, attacker)) {
+            desired = const_cast<targetable*>(attacker);
+        } else {
+            drone* drone_attacker = nullptr;
+            if (current == player_) {
+                for (drone* candidate : drones_) {
+                    if (candidate && candidate->active_combatant()
+                        && candidate->engagement_target() == unit) {
+                        drone_attacker = candidate;
+                        break;
+                    }
+                }
+            }
+            if (drone_attacker) {
+                desired = drone_attacker;
+            } else if (current && is_valid_opponent(*unit, current)) {
+                desired = current;
+            } else if (std::find(engaged_.begin(), engaged_.end(), unit)
+                       != engaged_.end()) {
+                desired = nearest_opponent(*unit);
             }
         }
-        if (attacker) {
-            unit->aim_at(*attacker);
-        }
-    }
 
-    for (ship* unit : engaged_) {
-        if (!unit || unit->destroyed() || unit->current_target() != nullptr) {
+        if (!desired) {
+            if (unit->current_target() != nullptr) {
+                unit->clear_targets();
+            }
+            if (runtime.applied_order != ship_ai_order::none) {
+                unit->halt_navigation();
+            }
+            runtime.state = {};
+            runtime.applied_order = ship_ai_order::none;
+            runtime.applied_target = nullptr;
+            runtime.applied_range = 0.0f;
             continue;
         }
-        if (targetable* next = nearest_opponent(*unit)) {
-            unit->aim_at(*next);
+
+        if (unit->current_target() != desired) {
+            if (unit->current_target() != nullptr) {
+                unit->clear_targets();
+            }
+            unit->aim_at(*desired);
+            runtime.state = {};
+            runtime.applied_order = ship_ai_order::none;
+            runtime.applied_range = 0.0f;
+        }
+        runtime.applied_target = desired;
+
+        const float distance =
+            Vector3Distance(unit->position(), desired->aim_point());
+        const float max_range = max_weapon_range(*unit);
+        const ship_ai_decision decision = ship_ai_update(
+            runtime.profile, runtime.state, max_range,
+            unit->ship_class().length, desired->marker_length(), true,
+            distance);
+        if (decision.order != runtime.applied_order
+            || fabsf(decision.range - runtime.applied_range) > 0.5f) {
+            switch (decision.order) {
+            case ship_ai_order::approach:
+                unit->order_approach(*desired);
+                break;
+            case ship_ai_order::orbit:
+                unit->order_orbit(*desired, decision.range);
+                break;
+            case ship_ai_order::keep_range:
+                unit->order_keep_at_range(*desired, decision.range);
+                break;
+            case ship_ai_order::none:
+                unit->halt_navigation();
+                break;
+            }
+            runtime.applied_order = decision.order;
+            runtime.applied_range = decision.range;
         }
     }
 

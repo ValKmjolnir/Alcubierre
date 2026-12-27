@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "reputation/reputation.hpp"
@@ -67,6 +68,8 @@ public:
     // Re-derive each faction ship's relation from the player's standings and
     // rebuild the hostile/friendly lists used by HUD, picking and AI.
     void apply_reputation(const reputation_state& reputation);
+    // One-line debug summary of the unit's AI state (empty when it has none).
+    virtual std::string ai_debug_text(const ship* unit) const;
     // Every non-player ship, friends and hostiles; brackets and picking use it.
     const std::vector<ship*>& ships() const { return ships_; }
     const std::vector<asteroid_rock*>& asteroids() const { return asteroids_; }

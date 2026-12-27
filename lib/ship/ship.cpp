@@ -166,19 +166,31 @@ void ship::order_approach(const targetable& target) {
 }
 
 void ship::order_orbit(const targetable& target) {
+    order_orbit(target, fmaxf(class_->length, target.marker_length())
+                            * kOrbitRangeScale);
+}
+
+void ship::order_orbit(const targetable& target, float range) {
     nav_ = {};
     nav_.mode = nav_mode::orbit;
     nav_.target = &target;
-    nav_.range = fmaxf(class_->length, target.marker_length())
-        * kOrbitRangeScale;
+    nav_.range = range > 0.0f
+        ? range
+        : fmaxf(class_->length, target.marker_length()) * kOrbitRangeScale;
 }
 
 void ship::order_keep_at_range(const targetable& target) {
+    order_keep_at_range(target, fmaxf(class_->length, target.marker_length())
+                                    * kKeepRangeScale);
+}
+
+void ship::order_keep_at_range(const targetable& target, float range) {
     nav_ = {};
     nav_.mode = nav_mode::keep_range;
     nav_.target = &target;
-    nav_.range = fmaxf(class_->length, target.marker_length())
-        * kKeepRangeScale;
+    nav_.range = range > 0.0f
+        ? range
+        : fmaxf(class_->length, target.marker_length()) * kKeepRangeScale;
 }
 
 void ship::order_align_to(const targetable& target) {
@@ -387,9 +399,26 @@ void ship::deliver_ore(const char* ore_id, int amount) {
     }
 }
 
+void ship::record_attacker(const targetable* attacker) {
+    if (!attacker || attacker == this) {
+        return;
+    }
+    last_attacker_ = attacker;
+    attacker_memory_ = 6.0f;
+}
+
 void ship::update(float dt) {
     if (hull_) {
         hull_->update(dt);
+    }
+
+    if (attacker_memory_ > 0.0f) {
+        attacker_memory_ -= dt;
+        if (attacker_memory_ <= 0.0f
+            || (last_attacker_ && last_attacker_->destroyed())) {
+            attacker_memory_ = 0.0f;
+            last_attacker_ = nullptr;
+        }
     }
 
     update_navigation(dt);

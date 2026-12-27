@@ -6,6 +6,7 @@
 
 #include "test_check.hpp"
 
+#include "ai/ship_ai.hpp"
 #include "camera.hpp"
 #include "clone/clone.hpp"
 #include "combat/loot.hpp"
@@ -1909,6 +1910,62 @@ void test_clones() {
     }
 }
 
+void test_ship_ai() {
+    const ship_ai_profile orbit =
+        ship_ai_profile_for(ship_ai_behavior::orbit);
+    const ship_ai_profile keep =
+        ship_ai_profile_for(ship_ai_behavior::keep_range);
+    const ship_ai_profile stationary =
+        ship_ai_profile_for(ship_ai_behavior::stationary);
+    check(orbit.behavior == ship_ai_behavior::orbit
+              && fabsf(orbit.orbit_factor - 0.6f) < 1e-5f
+              && fabsf(orbit.keep_range_factor - 0.85f) < 1e-5f,
+          "orbit profiles use the 0.6x and 0.85x range factors");
+    check(fabsf(ship_ai_engagement_range(orbit, 1000, 15, 15) - 600.0f)
+              < 0.01f,
+          "orbit engagement range is 60% of the longest weapon range");
+    check(fabsf(ship_ai_engagement_range(keep, 1000, 15, 15) - 850.0f)
+              < 0.01f,
+          "keep-range engagement range is 85% of the longest weapon range");
+    check(fabsf(ship_ai_engagement_range(orbit, 10, 100, 100) - 150.0f)
+              < 0.01f,
+          "engagement range never sits inside the two hulls");
+    check(ship_ai_engagement_range(stationary, 1000, 15, 15) == 0.0f
+              && ship_ai_engagement_range(orbit, 0, 15, 15) == 0.0f,
+          "stationary ships and weaponless ships have no engagement range");
+
+    ship_ai_state state;
+    ship_ai_decision decision =
+        ship_ai_update(orbit, state, 1000, 15, 15, false, 500);
+    check(decision.order == ship_ai_order::none && !state.engaged,
+          "no target leaves the AI idle");
+    decision = ship_ai_update(orbit, state, 1000, 15, 15, true, 2000);
+    check(decision.order == ship_ai_order::approach && !state.engaged
+              && fabsf(state.preferred_range - 600.0f) < 0.01f,
+          "far targets make the ship approach");
+    decision = ship_ai_update(orbit, state, 1000, 15, 15, true, 650);
+    check(decision.order == ship_ai_order::orbit && state.engaged,
+          "entering the engage band switches to orbit");
+    decision = ship_ai_update(orbit, state, 1000, 15, 15, true, 700);
+    check(decision.order == ship_ai_order::orbit && state.engaged,
+          "hysteresis keeps orbiting inside the disengage band");
+    decision = ship_ai_update(orbit, state, 1000, 15, 15, true, 900);
+    check(decision.order == ship_ai_order::approach && !state.engaged,
+          "leaving the disengage band falls back to approach");
+
+    ship_ai_state keep_state;
+    decision = ship_ai_update(keep, keep_state, 1000, 15, 15, true, 500);
+    check(decision.order == ship_ai_order::keep_range && keep_state.engaged
+              && fabsf(decision.range - 850.0f) < 0.01f,
+          "keep-range profiles hold their preferred distance");
+    ship_ai_state stationary_state;
+    decision = ship_ai_update(stationary, stationary_state, 1000, 15, 15,
+                              true, 100);
+    check(decision.order == ship_ai_order::none
+              && !stationary_state.engaged,
+          "stationary profiles never move");
+}
+
 void test_save_system() {
     save_writer writer;
     writer.u8(0x12);
@@ -2328,5 +2385,6 @@ void run_core_tests() {
     test_skills();
     test_drones();
     test_clones();
+    test_ship_ai();
     test_save_system();
 }

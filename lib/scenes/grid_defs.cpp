@@ -186,6 +186,7 @@ grid_def make_fleet() {
     titan.position = { 110.0f, 40.0f, -1500.0f };
     titan.yaw_deg = 105.0f;
     titan.faction = faction_id::marauders;
+    titan.ai_behavior = ship_ai_behavior::keep_range;
     titan.weapons = {
         "spinal_lance_c", "beam_lance_c", "beam_lance_c", "flak_battery_c",
         "flak_battery_c", "point_defence_c", "point_defence_c",
@@ -202,6 +203,7 @@ grid_def make_fleet() {
         incoming_end, Vector3Scale(Vector3Normalize(incoming_end), 8000.0f));
     incoming.warp_in_yaw_deg = atan2f(incoming_end.x, incoming_end.z) * RAD2DEG;
     incoming.faction = faction_id::marauders;
+    incoming.auto_engage = true;
     def.ships.push_back(incoming);
 
     struct duel_spec {

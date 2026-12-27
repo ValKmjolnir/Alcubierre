@@ -260,6 +260,9 @@ void drone::update(float dt) {
                 cooldown_ = def_->cooldown;
                 const combat_damage_roll roll =
                     roll_combat_damage(def_->damage * damage_mult_);
+                if (target_->kind() == target_kind::ship) {
+                    static_cast<ship*>(target_)->record_attacker(this);
+                }
                 target_->take_damage(roll.damage);
                 combat_feed& feed = combat_feed::singleton();
                 combat_hit hit;

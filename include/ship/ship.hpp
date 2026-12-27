@@ -67,7 +67,9 @@ public:
     void order_fly_to(const Vector3& point);
     void order_approach(const targetable& target);
     void order_orbit(const targetable& target);
+    void order_orbit(const targetable& target, float range);
     void order_keep_at_range(const targetable& target);
+    void order_keep_at_range(const targetable& target, float range);
     void order_align_to(const targetable& target);
     void order_stop();
     void halt_navigation();
@@ -81,8 +83,12 @@ public:
     void clear_aim();
     void clear_targets();
     void clear_lock_on(const targetable* target);
+    void record_attacker(const targetable* attacker);
+    const targetable* recent_attacker() const {
+        return attacker_memory_ > 0.0f ? last_attacker_ : nullptr;
+    }
     void set_warping(bool warping) { warping_ = warping; }
-    bool warping() const { return warping_; }
+    virtual bool warping() const { return warping_; }
 
     // Outbound locks: a ship may hold several at once, each acquiring on its
     // own timer. Weapons only open fire on a target whose lock has completed.
@@ -197,6 +203,8 @@ private:
     Vector3 target_ { 0.0f, 0.0f, 0.0f };
     bool has_target_ = false;
     targetable* target_entity_ = nullptr;
+    const targetable* last_attacker_ = nullptr;
+    float attacker_memory_ = 0.0f;
     std::vector<outgoing_lock> locks_;
     bool warping_ = false;
     std::function<void(const char*, int)> ore_callback_;

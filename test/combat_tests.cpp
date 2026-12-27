@@ -1428,6 +1428,55 @@ void test_picket_respawn(null_renderer& renderer) {
           "picket corvette respawns with full durability after 60 seconds");
 }
 
+void test_ship_ai_movement(null_renderer& renderer) {
+    const grid_def& def = grid_def_for(scene_id::cygnus_picket);
+    grid_scene scene(lighting_system::instance(), def);
+    scene.build(renderer);
+    ship* hostile = nullptr;
+    for (ship* unit : scene.ships()) {
+        if (unit && unit->relation() == ship_relation::hostile) {
+            hostile = unit;
+            break;
+        }
+    }
+    ship* player = scene.player();
+    check(hostile != nullptr && player != nullptr,
+          "picket scene builds its hostile and player for AI tests");
+    if (!hostile || !player) {
+        return;
+    }
+    const Vector3 start = hostile->position();
+    scene.update(kStep);
+    check(hostile->navigation_mode() == nav_mode::orbit,
+          "picket AI orders an orbit around its target");
+    for (int i = 0; i < 5 * 60; i++) {
+        scene.update(kStep);
+    }
+    check(Vector3Distance(hostile->position(), start) > 100.0f,
+          "picket moves through the shared navigation system");
+    check(scene.ai_debug_text(hostile).find("AI:") != std::string::npos,
+          "grid scene reports AI debug text for ships");
+
+    const grid_def& fleet = grid_def_for(scene_id::fleet);
+    bool found_titan = false;
+    bool found_incoming = false;
+    for (const grid_ship_spec& spec : fleet.ships) {
+        if (spec.ship_class
+            && TextIsEqual(spec.ship_class, "titan_blockout")) {
+            found_titan = true;
+            check(spec.ai_behavior == ship_ai_behavior::keep_range,
+                  "fleet titan keeps range instead of orbiting");
+        }
+        if (spec.warp_in) {
+            found_incoming = true;
+            check(spec.auto_engage,
+                  "warp-in ship engages through the same AI after arrival");
+        }
+    }
+    check(found_titan && found_incoming,
+          "fleet scene defines the titan and warp-in AI cases");
+}
+
 void run_combat_tests() {
     test_weapon_catalog_contracts();
     test_shield_bubble_lifecycle();
@@ -1455,5 +1504,6 @@ void run_combat_tests() {
     test_drone_combat(*cls, renderer);
     test_mining_drones(*cls, renderer);
     test_picket_respawn(renderer);
+    test_ship_ai_movement(renderer);
     test_model_mesh_picking(renderer);
 }
