@@ -4,6 +4,12 @@
 #include "camera.hpp"
 #include "utils/game_config.hpp"
 
+namespace {
+
+constexpr float kZoomStep = 1.15f;
+
+}
+
 camera_3d::camera_3d() {
     camera_.position = { 5.0f, 5.0f, 5.0f };
     camera_.target = { 0.0f, 0.0f, 0.0f };
@@ -28,7 +34,21 @@ void camera_3d::set_orbit(float distance, float yaw, float pitch) {
     distance_ = distance;
     yaw_ = yaw;
     pitch_ = pitch;
+    zoom_velocity_ = 0.0f;
     initialized_ = true;
+}
+
+void camera_3d::zoom_notches(float notches) {
+    if (notches == 0.0f) {
+        return;
+    }
+    const int inertia = game_config::singleton().get_camera_inertia();
+    if (inertia <= 0) {
+        distance_ *= powf(kZoomStep, -notches);
+        zoom_velocity_ = 0.0f;
+        return;
+    }
+    zoom_velocity_ += -notches * logf(kZoomStep) * float(inertia);
 }
 
 void camera_3d::set_orbit_limits(float min_distance, float max_distance,
@@ -63,6 +83,7 @@ void camera_3d::update(float dt, bool accept_mouse) {
         // the camera does not keep spinning under a menu.
         yaw_velocity_ = 0.0f;
         pitch_velocity_ = 0.0f;
+        zoom_velocity_ = 0.0f;
         reset_drag_history();
     } else if (IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
         Vector2 delta = GetMouseDelta();
@@ -143,8 +164,21 @@ void camera_3d::update(float dt, bool accept_mouse) {
 
     float wheel = accept_mouse ? GetMouseWheelMove() : 0.0f;
     if (wheel != 0.0f) {
-        // Multiplicative so the same notch feels identical at 10 units and 3 km
-        distance_ *= powf(1.15f, -wheel);
+        zoom_notches(wheel);
+    }
+    const int inertia = game_config::singleton().get_camera_inertia();
+    if (inertia <= 0) {
+        zoom_velocity_ = 0.0f;
+    } else if (accept_mouse && zoom_velocity_ != 0.0f && dt > 0.0f) {
+        distance_ *= expf(zoom_velocity_ * dt);
+        zoom_velocity_ *= expf(-float(inertia) * dt);
+        if (fabsf(zoom_velocity_) < inertia_stop_) {
+            zoom_velocity_ = 0.0f;
+        }
+    }
+    if ((distance_ <= min_distance_ && zoom_velocity_ < 0.0f)
+        || (distance_ >= max_distance_ && zoom_velocity_ > 0.0f)) {
+        zoom_velocity_ = 0.0f;
     }
     distance_ = Clamp(distance_, min_distance_, max_distance_);
 

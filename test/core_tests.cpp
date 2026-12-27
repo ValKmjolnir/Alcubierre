@@ -186,6 +186,36 @@ void test_screen_projection() {
           "margin includes a point just outside the viewport");
 }
 
+void test_camera_zoom() {
+    game_config& config = game_config::singleton();
+    const int old_inertia = config.get_camera_inertia();
+    config.set_camera_inertia(10);
+    {
+        camera_3d camera;
+        camera.set_orbit(100.0f, 0.0f, 0.0f);
+        camera.zoom_notches(1.0f);
+        camera.update(0.016f, true);
+        const float first = camera.distance();
+        check(first < 100.0f && first > 100.0f / 1.15f,
+              "zoom glides instead of jumping on a wheel notch");
+        for (int i = 0; i < 120; i++) {
+            camera.update(0.016f, true);
+        }
+        check_near(camera.distance(), 100.0f / 1.15f, 1.0f,
+                   "zoom damps to its target after the wheel stops");
+    }
+    {
+        config.set_camera_inertia(0);
+        camera_3d camera;
+        camera.set_orbit(100.0f, 0.0f, 0.0f);
+        camera.zoom_notches(1.0f);
+        camera.update(0.016f, true);
+        check_near(camera.distance(), 100.0f / 1.15f, 0.01f,
+                   "zoom applies immediately when inertia is disabled");
+    }
+    config.set_camera_inertia(old_inertia);
+}
+
 }
 
 void test_player_fleet() {
@@ -1944,6 +1974,7 @@ void run_core_tests() {
     test_game_config();
     test_scene_rebase();
     test_screen_projection();
+    test_camera_zoom();
     test_player_fleet();
     test_player_fleet_fitting();
     test_player_fleet_cargo();

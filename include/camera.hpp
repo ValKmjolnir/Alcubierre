@@ -20,6 +20,9 @@ private:
     float yaw_velocity_ = 0.0f;
     float pitch_velocity_ = 0.0f;
     float inertia_stop_ = 0.05f;        // rad/s below which velocity is zeroed
+    // Zoom inertia (log-distance per second): wheel notches feed it, then it
+    // decays with the same rate as the orbit velocities.
+    float zoom_velocity_ = 0.0f;
 
     // Sliding window of recent drag frames so the release velocity averages
     // over the last ~100 ms instead of a single (possibly quiet) frame.
@@ -68,6 +71,8 @@ public:
     void set_orbit(float distance, float yaw, float pitch);
     void set_orbit_limits(float min_distance, float max_distance,
                           float min_pitch, float max_pitch);
+    // Adds a number of wheel notches to the zoom inertia.
+    void zoom_notches(float notches);
 
     int projection() const { return camera_.projection; }
     void set_projection(int projection) { camera_.projection = projection; }
