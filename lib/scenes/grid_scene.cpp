@@ -212,6 +212,7 @@ void grid_scene::build(mesh_renderer& renderer) {
                 spec.yaw_deg);
         }
         unit->set_relation(spec.relation);
+        unit->set_faction(spec.faction);
         install_weapons(*unit, spec.weapons);
         if (saved_site && ship_index < saved_site->ships.size()) {
             unit->restore_runtime_state(saved_site->ships[ship_index]);

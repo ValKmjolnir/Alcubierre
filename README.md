@@ -87,7 +87,6 @@ the test suite on Linux.
 
 ## Todo
 
-- Factions and reputation: relations affecting missions, markets and hostility
 - Clones and implants tied into the capsule death flow
 - NPC navigation and combat AI
 - Planetary development and wormholes

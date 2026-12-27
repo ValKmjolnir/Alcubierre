@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 #include "economy/contracts.hpp"
@@ -336,6 +337,7 @@ market_window_result market_window::update(const station_storage& storage,
                                            const manufacturing_state& manufacturing,
                                            const market_state& market,
                                            const contract_state& contracts,
+                                           const reputation_state& reputation,
                                            scene_id station, int aurels,
                                            const Rectangle& avoid) {
     market_window_result result;
@@ -572,7 +574,7 @@ market_window_result market_window::update(const station_storage& storage,
         const int price = parse_positive(price_text_);
         const int quantity = parse_positive(quantity_text_);
         if (!market_can_place(market, storage, aurels, station, item->id,
-                              side, price, quantity)) {
+                              side, price, quantity, reputation)) {
             return result;
         }
         result.action = market_window_action::place_order;
@@ -600,13 +602,13 @@ market_window_result market_window::update(const station_storage& storage,
         const int contract_index = contract_rows[std::clamp(
             selected_, 0, static_cast<int>(contract_rows.size()) - 1)];
         if (index == 0) {
-            if (contract_can_accept(contracts, storage, aurels, station,
-                                    contract_index)) {
+            if (contract_can_accept(contracts, storage, aurels, reputation,
+                                    station, contract_index)) {
                 result.action = market_window_action::contract_accept;
                 result.contract_index = contract_index;
             }
         } else if (index == 1) {
-            if (contract_can_complete(contracts, storage, station,
+            if (contract_can_complete(contracts, storage, reputation, station,
                                       contract_index)) {
                 result.action = market_window_action::contract_complete;
                 result.contract_index = contract_index;
@@ -644,6 +646,7 @@ void market_window::draw(const station_storage& storage,
                          const manufacturing_state& manufacturing,
                          const market_state& market,
                          const contract_state& contracts,
+                         const reputation_state& reputation,
                          scene_id station, int aurels,
                          const Rectangle& avoid) const {
     if (!visible_) {
@@ -675,11 +678,23 @@ void market_window::draw(const station_storage& storage,
 
     DrawText("STATION EXCHANGE", x + l.padding, y + ui_scaled(10, s),
              title_font, kTextBright);
+    const int broker_permille =
+        reputation_broker_fee_permille(reputation, station);
+    const int tax_permille =
+        reputation_sales_tax_permille(reputation, station);
     char subtitle[96];
-    snprintf(subtitle, sizeof(subtitle), "AURELS %d   BROKER %d%%   TAX %d%%",
-             aurels, kMarketBrokerFeePercent, kMarketSalesTaxPercent);
+    snprintf(subtitle, sizeof(subtitle),
+             "AURELS %d   BROKER %.1f%%   TAX %.1f%%",
+             aurels, broker_permille / 10.0, tax_permille / 10.0);
     DrawText(subtitle, x + l.padding, y + ui_scaled(34, s),
              subtitle_font, kAccentMuted);
+    if (reputation_refuses_service(reputation,
+                                   faction_for_station(station))) {
+        draw_right("TRADE DENIED - STANDING TOO LOW",
+                   int(l.panel.x + l.panel.width) - l.padding,
+                   y + ui_scaled(34, s), subtitle_font,
+                   Color { 255, 106, 90, 255 });
+    }
 
     draw_close_button(l.close, CheckCollisionPointRec(mouse, l.close));
 
@@ -786,8 +801,13 @@ void market_window::draw(const station_storage& storage,
             char status[48];
             Color status_color = kText;
             if (entry.status == contract_status::available) {
-                snprintf(status, sizeof(status), "AVAILABLE");
-                status_color = kAccent;
+                if (!contract_unlocked(def, reputation)) {
+                    snprintf(status, sizeof(status), "LOCKED");
+                    status_color = Color { 255, 190, 90, 255 };
+                } else {
+                    snprintf(status, sizeof(status), "AVAILABLE");
+                    status_color = kAccent;
+                }
             } else if (entry.status == contract_status::active) {
                 if (def.destination == station) {
                     snprintf(status, sizeof(status), "DELIVER");
@@ -810,7 +830,7 @@ void market_window::draw(const station_storage& storage,
             draw_right(status, l.status_right, line1_y, small_font,
                        status_color);
 
-            char details[160];
+            char details[192];
             if (def.kind == contract_kind::item_exchange) {
                 if (def.price > 0) {
                     snprintf(details, sizeof(details),
@@ -827,6 +847,13 @@ void market_window::draw(const station_storage& storage,
                          def.item_count, item_name,
                          site_label(def.destination), def.reward,
                          def.collateral);
+            }
+            if (def.min_standing > 0) {
+                const int length = static_cast<int>(strlen(details));
+                snprintf(details + length, sizeof(details) - length,
+                         "  REQ %s %.1f",
+                         faction_short_name(faction_for_station(def.station)),
+                         def.min_standing / 10.0);
             }
             DrawText(details, l.item_left, line2_y, small_font, kMuted);
             continue;
@@ -986,10 +1013,10 @@ void market_window::draw(const station_storage& storage,
                        focused_ == input_field::quantity, row_font);
         const bool can_buy = item
             && market_can_place(market, storage, aurels, station, item->id,
-                                order_side::buy, price, quantity);
+                                order_side::buy, price, quantity, reputation);
         const bool can_sell = item
             && market_can_place(market, storage, aurels, station, item->id,
-                                order_side::sell, price, quantity);
+                                order_side::sell, price, quantity, reputation);
         draw_button(l.actions[0], "BUY", can_buy,
                     CheckCollisionPointRec(mouse, l.actions[0]), button_font);
         draw_button(l.actions[1], "SELL", can_sell,
@@ -1005,9 +1032,10 @@ void market_window::draw(const station_storage& storage,
             const int contract_index = contract_rows[std::clamp(
                 selected_, 0, static_cast<int>(contract_rows.size()) - 1)];
             can_accept = contract_can_accept(
-                contracts, storage, aurels, station, contract_index);
+                contracts, storage, aurels, reputation, station,
+                contract_index);
             can_complete = contract_can_complete(
-                contracts, storage, station, contract_index);
+                contracts, storage, reputation, station, contract_index);
         }
         draw_button(l.actions[0], "ACCEPT", can_accept,
                     CheckCollisionPointRec(mouse, l.actions[0]), button_font);

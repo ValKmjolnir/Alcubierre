@@ -2,6 +2,7 @@
 #include <raymath.h>
 
 #include <cmath>
+#include <cstdio>
 #include <ctime>
 
 #include "game.hpp"
@@ -359,6 +360,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
             }
         });
     }
+    active_scene_->apply_reputation(reputation_);
     hostiles_ = active_scene_->hostiles();
     combat_feed::singleton().clear();
     combat_feed::singleton().set_player(player_ship_);
@@ -386,6 +388,11 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     active_scene_->set_ship_destroyed_callback([this](ship& unit) {
         if (unit.relation() == ship_relation::hostile && active_scene_) {
             mission_on_hostile_destroyed(missions_, active_scene_->id());
+        }
+        if (unit.faction() != faction_id::none) {
+            const reputation_state before = reputation_;
+            reputation_on_ship_destroyed(reputation_, unit.faction());
+            notify_reputation_changes(before);
         }
     });
     apply_skill_bonuses();
@@ -448,6 +455,7 @@ void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_e
     std::unique_ptr<game_scene> next = make_scene(
         destination, carried_state, &site_states_);
     next->build(window_);
+    next->apply_reputation(reputation_);
 
     const Vector3 player_position = next->player()
         ? next->player()->position()
@@ -914,6 +922,65 @@ void game::apply_skill_bonuses() {
     }
 }
 
+void game::push_notice(const std::string& text) {
+    notices_.push_back(notice_line { text, 4.0f });
+    if (notices_.size() > 6) {
+        notices_.erase(notices_.begin());
+    }
+}
+
+void game::refresh_reputation_relations() {
+    if (!active_scene_) {
+        return;
+    }
+    active_scene_->apply_reputation(reputation_);
+    hostiles_ = active_scene_->hostiles();
+}
+
+void game::notify_reputation_changes(const reputation_state& before) {
+    bool any_changed = false;
+    for (int i = 0; i < kFactionCount; i++) {
+        const int delta = reputation_.standing[i] - before.standing[i];
+        if (delta == 0) {
+            continue;
+        }
+        any_changed = true;
+        char text[96];
+        snprintf(text, sizeof(text), "%s STANDING %+.1f",
+                 faction_short_name(static_cast<faction_id>(i)),
+                 delta / 10.0);
+        push_notice(text);
+    }
+    if (any_changed) {
+        refresh_reputation_relations();
+        request_save();
+    }
+}
+
+void game::draw_notices() const {
+    if (notices_.empty()) {
+        return;
+    }
+    const float s = ui_metrics_current().hud_scale;
+    const int font = ui_scaled(14, s, 9);
+    const int line_height = ui_scaled(20, s, 12);
+    int y = ui_scaled(170, s, 70);
+    for (const notice_line& line : notices_) {
+        const float alpha = Clamp(line.remaining / 0.5f, 0.0f, 1.0f);
+        const int width = MeasureText(line.text.c_str(), font);
+        const int x = (window_.width() - width) / 2;
+        const unsigned char shadow_alpha =
+            static_cast<unsigned char>(160.0f * alpha);
+        const unsigned char text_alpha =
+            static_cast<unsigned char>(255.0f * alpha);
+        DrawText(line.text.c_str(), x + 1, y + 1, font,
+                 Color { 0, 0, 0, shadow_alpha });
+        DrawText(line.text.c_str(), x, y, font,
+                 Color { 120, 255, 180, text_alpha });
+        y += line_height;
+    }
+}
+
 float game::drone_control_range() const {
     constexpr float kBaseControlRange = 2000.0f;
     return kBaseControlRange * skill_bonuses_.drone_control_range_mult;
@@ -1288,6 +1355,8 @@ void game::init_fresh_progress() {
     manufacturing_ = {};
     market_state_init(market_book_);
     contract_state_init(contracts_);
+    reputation_state_init(reputation_);
+    notices_.clear();
     mission_state_init(missions_);
     scan_state_init(scan_);
     anomaly_state_init(anomalies_);
@@ -1358,6 +1427,7 @@ bool game::build_save_file(save_file& file) const {
     file.chunks.push_back(save_encode_site_states(site_states_));
     file.chunks.push_back(save_encode_market(market_book_));
     file.chunks.push_back(save_encode_contracts(contracts_));
+    file.chunks.push_back(save_encode_reputation(reputation_));
     return true;
 }
 
@@ -1571,6 +1641,14 @@ bool game::load_saved_game() {
             return false;
         }
     }
+    reputation_state fresh_reputation;
+    reputation_state_init(fresh_reputation);
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::reputation))) {
+        if (!save_decode_reputation(*chunk, fresh_reputation)) {
+            return false;
+        }
+    }
 
     join_save_worker();
     fleet_ = std::move(fresh_fleet);
@@ -1583,6 +1661,8 @@ bool game::load_saved_game() {
     site_states_ = std::move(fresh_sites);
     market_book_ = std::move(fresh_market);
     contracts_ = std::move(fresh_contracts);
+    reputation_ = fresh_reputation;
+    notices_.clear();
     aurels_ = meta.aurels;
     probes_ = {};
     dock_origin_scene_ = static_cast<scene_id>(meta.dock_origin_scene);
@@ -1598,7 +1678,7 @@ bool game::load_saved_game() {
     const uint64_t elapsed = now > file.saved_at ? now - file.saved_at : 0;
     save_apply_offline(skills_, manufacturing_, elapsed);
     save_apply_offline_sites(site_states_, elapsed);
-    market_advance(market_book_, station_storage_, aurels_,
+    market_advance(market_book_, station_storage_, aurels_, reputation_,
                    static_cast<double>(elapsed));
     contract_advance(contracts_, static_cast<float>(elapsed));
     apply_skill_bonuses();
@@ -2372,7 +2452,8 @@ void game::handle_input() {
             && market_.visible() && !docking_active()) {
             const market_window_result market_action = market_.update(
                 station_storage_, manufacturing_, market_book_, contracts_,
-                dock_origin_scene_, aurels_, station_panel_.bounds());
+                reputation_, dock_origin_scene_, aurels_,
+                station_panel_.bounds());
             bool market_changed = false;
             const std::string market_item =
                 market_action.item_id ? market_action.item_id : "";
@@ -2382,7 +2463,7 @@ void game::handle_input() {
                     market_book_, station_storage_, aurels_,
                     dock_origin_scene_, market_item.c_str(),
                     market_action.side, market_action.price,
-                    market_action.quantity);
+                    market_action.quantity, reputation_);
                 break;
             case market_window_action::cancel_order:
                 market_changed = market_cancel_order(
@@ -2391,14 +2472,19 @@ void game::handle_input() {
                 break;
             case market_window_action::contract_accept:
                 market_changed = contract_accept(
-                    contracts_, station_storage_, aurels_,
+                    contracts_, station_storage_, aurels_, reputation_,
                     dock_origin_scene_, market_action.contract_index);
                 break;
-            case market_window_action::contract_complete:
+            case market_window_action::contract_complete: {
+                const reputation_state before = reputation_;
                 market_changed = contract_complete(
-                    contracts_, station_storage_, aurels_,
+                    contracts_, station_storage_, aurels_, reputation_,
                     dock_origin_scene_, market_action.contract_index);
+                if (market_changed) {
+                    notify_reputation_changes(before);
+                }
                 break;
+            }
             case market_window_action::refine:
                 refinery_refine_all(
                     station_storage_, dock_origin_scene_,
@@ -2426,15 +2512,19 @@ void game::handle_input() {
             && !modals_.pointer_claimed_above(mission_ui_)
             && mission_ui_.visible() && !docking_active()) {
             const mission_window_result mission_action = mission_ui_.update(
-                missions_, station_storage_, station_panel_.bounds());
+                missions_, station_storage_, reputation_,
+                station_panel_.bounds());
             if (mission_action.action == mission_window_action::accept) {
-                if (mission_accept(missions_, mission_action.index)) {
+                if (mission_accept(missions_, mission_action.index,
+                                   reputation_)) {
                     request_save();
                 }
             } else if (mission_action.action == mission_window_action::claim) {
+                const reputation_state before = reputation_;
                 if (mission_claim(missions_, mission_action.index,
                                   station_storage_, aurels_,
-                                  dock_origin_scene_)) {
+                                  dock_origin_scene_, reputation_)) {
+                    notify_reputation_changes(before);
                     request_save();
                 }
             }
@@ -2609,6 +2699,14 @@ void game::handle_input() {
 void game::update(float dt) {
     auto& config = game_config::singleton();
     poll_save_worker();
+    for (size_t i = 0; i < notices_.size();) {
+        notices_[i].remaining -= dt;
+        if (notices_[i].remaining <= 0.0f) {
+            notices_.erase(notices_.begin() + i);
+        } else {
+            i++;
+        }
+    }
     if (save_feedback_seconds_ > 0.0f) {
         save_feedback_seconds_ = fmaxf(0.0f, save_feedback_seconds_ - dt);
         if (save_feedback_seconds_ <= 0.0f
@@ -2666,7 +2764,7 @@ void game::update(float dt) {
 void game::simulate(float dt) {
     manufacturing_update(manufacturing_, dt);
     const bool market_changed =
-        market_update(market_book_, station_storage_, aurels_, dt);
+        market_update(market_book_, station_storage_, aurels_, reputation_, dt);
     const bool contract_changed = contract_advance(contracts_, dt);
     if (market_changed || contract_changed) {
         request_save();
@@ -3834,8 +3932,12 @@ void game::render() {
 
     if (!warp_active) {
         if (docked) {
-            station_panel_.draw(active_scene_->region_name(),
-                                active_scene_->system_name(), aurels_);
+            const faction_id station_faction =
+                faction_for_station(dock_origin_scene_);
+            station_panel_.draw(
+                active_scene_->region_name(), active_scene_->system_name(),
+                aurels_, faction_name(station_faction),
+                reputation_standing(reputation_, station_faction));
         } else {
             broadcast_.draw(window_.width(), window_.height(),
                             combat_feed::singleton());
@@ -3927,13 +4029,14 @@ void game::render() {
             } else if (layer == &market_) {
                 if (docked && !warp_active && market_.visible()) {
                     market_.draw(station_storage_, manufacturing_,
-                                 market_book_, contracts_,
+                                 market_book_, contracts_, reputation_,
                                  dock_origin_scene_, aurels_,
                                  station_panel_.bounds());
                 }
             } else if (layer == &mission_ui_) {
                 if (docked && !warp_active && mission_ui_.visible()) {
-                    mission_ui_.draw(missions_, station_storage_);
+                    mission_ui_.draw(missions_, station_storage_,
+                                     reputation_);
                 }
             } else if (layer == &scanner_) {
                 if (!docked && !warp_active && scanner_.visible()
@@ -3970,6 +4073,7 @@ void game::render() {
 
     menu_.draw(route_mouse().menu_input);
 
+    draw_notices();
     draw_save_feedback();
 
     if (show_hud) {

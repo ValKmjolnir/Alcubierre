@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "reputation/reputation.hpp"
 #include "scenes/map_marker.hpp"
 #include "scenes/scene_id.hpp"
 #include "ship/ship_relation.hpp"
@@ -84,6 +85,7 @@ struct grid_ship_spec {
     float yaw_deg = 0.0f;
     std::vector<const char*> weapons;
     ship_relation relation = ship_relation::hostile;
+    faction_id faction = faction_id::none;
     bool aim_at_player = false;
     bool auto_engage = false;
 

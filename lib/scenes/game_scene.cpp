@@ -116,6 +116,22 @@ std::vector<map_marker> game_scene::collect_map_markers() const {
     return markers;
 }
 
+void game_scene::apply_reputation(const reputation_state& reputation) {
+    hostiles_.clear();
+    friendlies_.clear();
+    for (ship* unit : ships_) {
+        if (!unit) {
+            continue;
+        }
+        unit->apply_reputation(reputation);
+        if (unit->relation() == ship_relation::hostile) {
+            hostiles_.push_back(unit);
+        } else if (unit->relation() == ship_relation::friendly) {
+            friendlies_.push_back(unit);
+        }
+    }
+}
+
 void game_scene::update(float dt) {
     objects_.update_all(dt);
 }

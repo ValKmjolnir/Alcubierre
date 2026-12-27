@@ -11,6 +11,7 @@
 #include "object/object.hpp"
 #include "ship/explosion_burst.hpp"
 #include "ship/shield_bubble.hpp"
+#include "reputation/reputation.hpp"
 #include "ship/ship_class.hpp"
 #include "ship/ship_relation.hpp"
 #include "skills/skill.hpp"
@@ -129,7 +130,17 @@ public:
     virtual void restore_runtime_state(const ship_runtime_state& state);
 
     ship_relation relation() const override { return relation_; }
-    void set_relation(ship_relation relation) { relation_ = relation; }
+    void set_relation(ship_relation relation) {
+        base_relation_ = relation;
+        relation_ = relation;
+    }
+    ship_relation base_relation() const { return base_relation_; }
+    faction_id faction() const { return faction_; }
+    void set_faction(faction_id faction) { faction_ = faction; }
+    void apply_reputation(const reputation_state& reputation) {
+        relation_ = reputation_ship_relation(
+            reputation, faction_, base_relation_);
+    }
 
     const targetable* current_target() const { return target_entity_; }
 
@@ -193,6 +204,8 @@ private:
     float capacitor_ = 0.0f;
     skill_bonuses bonuses_;
     ship_relation relation_ = ship_relation::hostile;
+    ship_relation base_relation_ = ship_relation::hostile;
+    faction_id faction_ = faction_id::none;
     unsigned int debris_seed_ = 1;
     death_anim death_;
 };

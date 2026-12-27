@@ -49,12 +49,14 @@ public:
                                 const manufacturing_state& manufacturing,
                                 const market_state& market,
                                 const contract_state& contracts,
+                                const reputation_state& reputation,
                                 scene_id station, int aurels,
                                 const Rectangle& avoid);
     void draw(const station_storage& storage,
               const manufacturing_state& manufacturing,
               const market_state& market,
               const contract_state& contracts,
+              const reputation_state& reputation,
               scene_id station, int aurels,
               const Rectangle& avoid) const;
 

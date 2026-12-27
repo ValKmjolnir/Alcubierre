@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 
+#include "reputation/reputation.hpp"
 #include "scenes/map_marker.hpp"
 #include "scenes/scene.hpp"
 #include "scenes/scene_id.hpp"
@@ -63,6 +64,9 @@ public:
     }
     const std::vector<ship*>& hostiles() const { return hostiles_; }
     const std::vector<ship*>& friendlies() const { return friendlies_; }
+    // Re-derive each faction ship's relation from the player's standings and
+    // rebuild the hostile/friendly lists used by HUD, picking and AI.
+    void apply_reputation(const reputation_state& reputation);
     // Every non-player ship, friends and hostiles; brackets and picking use it.
     const std::vector<ship*>& ships() const { return ships_; }
     const std::vector<asteroid_rock*>& asteroids() const { return asteroids_; }

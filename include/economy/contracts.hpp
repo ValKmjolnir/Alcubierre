@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "reputation/reputation.hpp"
 #include "scenes/scene_id.hpp"
 
 class station_storage;
@@ -30,6 +31,7 @@ struct contract_def {
     int reward;
     int collateral;
     float deadline;
+    int min_standing;
 };
 
 constexpr float kContractRestockSeconds = 3600.0f;
@@ -51,14 +53,20 @@ const contract_entry& contract_entry_for(const contract_state& state,
                                          int index);
 bool contract_visible_at(const contract_state& state, scene_id station,
                          int index);
+bool contract_unlocked(const contract_def& def,
+                       const reputation_state& reputation);
 bool contract_can_accept(const contract_state& state,
                          const station_storage& storage, int aurels,
+                         const reputation_state& reputation,
                          scene_id station, int index);
 bool contract_accept(contract_state& state, station_storage& storage,
-                     int& aurels, scene_id station, int index);
+                     int& aurels, const reputation_state& reputation,
+                     scene_id station, int index);
 bool contract_can_complete(const contract_state& state,
-                           const station_storage& storage, scene_id station,
-                           int index);
+                           const station_storage& storage,
+                           const reputation_state& reputation,
+                           scene_id station, int index);
 bool contract_complete(contract_state& state, station_storage& storage,
-                       int& aurels, scene_id station, int index);
+                       int& aurels, reputation_state& reputation,
+                       scene_id station, int index);
 bool contract_advance(contract_state& state, float dt);

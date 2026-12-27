@@ -6,6 +6,7 @@
 
 class station_storage;
 struct mission_state;
+struct reputation_state;
 
 enum class mission_window_action {
     none,
@@ -29,9 +30,11 @@ public:
 
     mission_window_result update(const mission_state& missions,
                                  const station_storage& storage,
+                                 const reputation_state& reputation,
                                  const Rectangle& avoid);
     void draw(const mission_state& missions,
-              const station_storage& storage) const;
+              const station_storage& storage,
+              const reputation_state& reputation) const;
 
 private:
     struct layout {

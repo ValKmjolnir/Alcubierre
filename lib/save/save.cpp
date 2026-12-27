@@ -11,6 +11,7 @@
 #include "economy/contracts.hpp"
 #include "economy/economy.hpp"
 #include "economy/market.hpp"
+#include "reputation/reputation.hpp"
 #include "exploration/anomaly.hpp"
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
@@ -1225,6 +1226,41 @@ bool save_decode_contracts(const save_chunk& chunk, contract_state& contracts) {
         }
     }
     contracts = std::move(decoded);
+    return r.ok();
+}
+
+save_chunk save_encode_reputation(const reputation_state& reputation) {
+    save_writer w;
+    w.u32(static_cast<uint32_t>(kFactionCount));
+    for (int i = 0; i < kFactionCount; i++) {
+        w.i32(reputation.standing[i]);
+    }
+    return finish_chunk(save_chunk_id::reputation, w);
+}
+
+bool save_decode_reputation(const save_chunk& chunk,
+                            reputation_state& reputation) {
+    if (!chunk_is(chunk, save_chunk_id::reputation)) {
+        return false;
+    }
+    save_reader r(chunk.payload);
+    const uint32_t count = r.u32();
+    if (!r.ok() || count > 64) {
+        return false;
+    }
+    reputation_state decoded;
+    reputation_state_init(decoded);
+    for (uint32_t i = 0; i < count; i++) {
+        const int standing = r.i32();
+        if (!r.ok()) {
+            return false;
+        }
+        if (i < static_cast<uint32_t>(kFactionCount)) {
+            decoded.standing[i] =
+                std::clamp(standing, kReputationMin, kReputationMax);
+        }
+    }
+    reputation = decoded;
     return r.ok();
 }
 

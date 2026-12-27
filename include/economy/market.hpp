@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "reputation/reputation.hpp"
 #include "scenes/scene_id.hpp"
 
 class station_storage;
@@ -44,22 +45,25 @@ constexpr int kMarketSalesTaxPercent = 2;
 constexpr double kMarketOrderLifetimeSeconds = 7.0 * 24.0 * 3600.0;
 constexpr double kNpcQuoteRefreshSeconds = 60.0;
 
-int market_fee(int value);
-int market_tax(int value);
+int market_fee(int value, int fee_permille);
+int market_tax(int value, int tax_permille);
 
 void market_state_init(market_state& state);
 void market_ensure_station(market_state& state, scene_id station);
 bool market_update(market_state& state, station_storage& storage, int& aurels,
-                   double dt);
+                   const reputation_state& reputation, double dt);
 bool market_advance(market_state& state, station_storage& storage,
-                    int& aurels, double seconds);
+                    int& aurels, const reputation_state& reputation,
+                    double seconds);
 
 bool market_can_place(const market_state& state, const station_storage& storage,
                       int aurels, scene_id station, const char* item_id,
-                      order_side side, int price, int quantity);
+                      order_side side, int price, int quantity,
+                      const reputation_state& reputation);
 bool market_place_order(market_state& state, station_storage& storage,
                         int& aurels, scene_id station, const char* item_id,
-                        order_side side, int price, int quantity);
+                        order_side side, int price, int quantity,
+                        const reputation_state& reputation);
 bool market_cancel_order(market_state& state, station_storage& storage,
                          int& aurels, scene_id station, uint32_t order_id);
 

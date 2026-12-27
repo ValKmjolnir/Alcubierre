@@ -168,7 +168,7 @@ int mission_window::row_at(const layout& l, Vector2 mouse,
 
 mission_window_result mission_window::update(
     const mission_state& missions, const station_storage& storage,
-    const Rectangle& avoid) {
+    const reputation_state& reputation, const Rectangle& avoid) {
     mission_window_result result;
     if (!visible_) {
         return result;
@@ -268,7 +268,7 @@ mission_window_result mission_window::update(
     const mission_status status =
         mission_status_for(missions, selected_, storage);
     if (status == mission_status::available
-        && mission_can_accept(missions, selected_)) {
+        && mission_can_accept(missions, selected_, reputation)) {
         result.action = mission_window_action::accept;
         result.index = selected_;
     } else if (status == mission_status::ready) {
@@ -279,7 +279,8 @@ mission_window_result mission_window::update(
 }
 
 void mission_window::draw(const mission_state& missions,
-                          const station_storage& storage) const {
+                          const station_storage& storage,
+                          const reputation_state& reputation) const {
     if (!visible_) {
         return;
     }
@@ -327,31 +328,43 @@ void mission_window::draw(const mission_state& missions,
         const mission_def& def = defs[index];
         const mission_status status =
             mission_status_for(missions, index, storage);
+        const bool unlocked = mission_unlocked(def, reputation);
+        const bool locked = status == mission_status::available && !unlocked;
         const int progress = mission_progress(missions, index, storage);
         const int text_x = int(l.panel.x) + l.padding + 2;
         DrawText(def.title, text_x, row_y + 6, row_title_font,
                  selected ? WHITE : kTextBright);
-        draw_right(status_text(status), right_x, row_y + 7, small_font,
-                   status_color(status));
+        if (locked) {
+            draw_right("LOCKED", right_x, row_y + 7, small_font,
+                       Color { 255, 190, 90, 255 });
+        } else {
+            draw_right(status_text(status), right_x, row_y + 7, small_font,
+                       status_color(status));
+        }
         DrawText(def.description, text_x, row_y + 25, small_font, kText);
 
-        char detail[96];
-        if (def.kind == mission_kind::combat) {
-            snprintf(detail, sizeof(detail), "PROGRESS %d / %d",
-                     progress, def.required_count);
+        char detail[128];
+        const char* faction = faction_short_name(def.faction);
+        if (locked) {
+            snprintf(detail, sizeof(detail), "[%s] NEEDS STANDING %.1f",
+                     faction, def.min_standing / 10.0);
+        } else if (def.kind == mission_kind::combat) {
+            snprintf(detail, sizeof(detail), "[%s] PROGRESS %d / %d",
+                     faction, progress, def.required_count);
         } else {
-            snprintf(detail, sizeof(detail), "DELIVERED %d / %d",
-                     progress, def.required_count);
+            snprintf(detail, sizeof(detail), "[%s] DELIVERED %d / %d",
+                     faction, progress, def.required_count);
         }
-        char reward[128];
+        char reward[160];
+        const int reward_aurels = mission_reward(def, reputation);
         if (def.reward_item && def.reward_item_count > 0) {
             const item_def* reward_item = find_item(def.reward_item);
             snprintf(reward, sizeof(reward), "REWARD %d AURELS + %dx %s",
-                     def.reward_aurels, def.reward_item_count,
+                     reward_aurels, def.reward_item_count,
                      reward_item ? reward_item->name : def.reward_item);
         } else {
             snprintf(reward, sizeof(reward), "REWARD %d AURELS",
-                     def.reward_aurels);
+                     reward_aurels);
         }
         const int detail_y = row_y + 42;
         DrawText(detail, text_x, detail_y, small_font, kMuted);
@@ -359,14 +372,18 @@ void mission_window::draw(const mission_state& missions,
     }
 
     const bool can_act = selected_ >= 0 && selected_ < row_count
-        && (mission_can_accept(missions, selected_)
+        && (mission_can_accept(missions, selected_, reputation)
             || mission_status_for(missions, selected_, storage)
                 == mission_status::ready);
     const char* label = "ACCEPT";
     if (selected_ >= 0 && selected_ < row_count) {
         const mission_status status =
             mission_status_for(missions, selected_, storage);
-        if (status == mission_status::ready) {
+        const bool locked = status == mission_status::available
+            && !mission_unlocked(defs[selected_], reputation);
+        if (locked) {
+            label = "LOCKED";
+        } else if (status == mission_status::ready) {
             label = "CLAIM";
         } else if (status == mission_status::active) {
             label = "IN PROGRESS";

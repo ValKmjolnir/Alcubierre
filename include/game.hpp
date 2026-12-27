@@ -49,6 +49,7 @@ class button;
 #include "economy/economy.hpp"
 #include "economy/market.hpp"
 #include "economy/contracts.hpp"
+#include "reputation/reputation.hpp"
 #include "exploration/anomaly.hpp"
 #include "exploration/probe.hpp"
 #include "exploration/scan.hpp"
@@ -164,6 +165,7 @@ private:
     manufacturing_state manufacturing_;
     market_state market_book_;
     contract_state contracts_;
+    reputation_state reputation_;
     mission_state missions_;
     scan_state scan_;
     anomaly_state anomalies_;
@@ -205,6 +207,11 @@ private:
     relic_container* pending_container_ = nullptr;
     relic_container* hack_container_ = nullptr;
     float hack_remaining_ = 0.0f;
+    struct notice_line {
+        std::string text;
+        float remaining = 0.0f;
+    };
+    std::vector<notice_line> notices_;
     std::vector<deployed_drone> deployed_drones_;
     std::vector<drone*> drone_view_;
     asteroid_rock* pending_mine_target_ = nullptr;
@@ -276,6 +283,10 @@ private:
     void toggle_star_map();
     void refresh_signal_anchors();
     void apply_skill_bonuses();
+    void push_notice(const std::string& text);
+    void notify_reputation_changes(const reputation_state& before);
+    void refresh_reputation_relations();
+    void draw_notices() const;
     void toggle_photo_mode();
     void update(float dt);
     void simulate(float dt);

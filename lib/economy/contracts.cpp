@@ -19,6 +19,7 @@ const contract_def kContracts[] = {
         0,
         0,
         0.0f,
+        10,
     },
     {
         "kepler_salvage_buy",
@@ -33,6 +34,7 @@ const contract_def kContracts[] = {
         0,
         0,
         0.0f,
+        0,
     },
     {
         "kepler_ore_haul",
@@ -47,6 +49,7 @@ const contract_def kContracts[] = {
         300,
         150,
         1800.0f,
+        0,
     },
     {
         "relay_probe_haul",
@@ -61,6 +64,7 @@ const contract_def kContracts[] = {
         400,
         250,
         1800.0f,
+        10,
     },
 };
 
@@ -108,15 +112,25 @@ bool contract_visible_at(const contract_state& state, scene_id station,
         && state.entries[index].status == contract_status::active;
 }
 
+bool contract_unlocked(const contract_def& def,
+                       const reputation_state& reputation) {
+    const faction_id faction = faction_for_station(def.station);
+    return reputation_standing(reputation, faction) >= def.min_standing;
+}
+
 bool contract_can_accept(const contract_state& state,
                          const station_storage& storage, int aurels,
+                         const reputation_state& reputation,
                          scene_id station, int index) {
     if (!valid_index(state, index)) {
         return false;
     }
     const contract_def& def = kContracts[index];
     const contract_entry& entry = state.entries[index];
-    if (entry.status != contract_status::available || def.station != station) {
+    if (entry.status != contract_status::available || def.station != station
+        || !contract_unlocked(def, reputation)
+        || reputation_refuses_service(
+            reputation, faction_for_station(station))) {
         return false;
     }
     if (def.kind == contract_kind::item_exchange) {
@@ -133,8 +147,10 @@ bool contract_can_accept(const contract_state& state,
 }
 
 bool contract_accept(contract_state& state, station_storage& storage,
-                     int& aurels, scene_id station, int index) {
-    if (!contract_can_accept(state, storage, aurels, station, index)) {
+                     int& aurels, const reputation_state& reputation,
+                     scene_id station, int index) {
+    if (!contract_can_accept(state, storage, aurels, reputation, station,
+                             index)) {
         return false;
     }
     const contract_def& def = kContracts[index];
@@ -165,8 +181,9 @@ bool contract_accept(contract_state& state, station_storage& storage,
 }
 
 bool contract_can_complete(const contract_state& state,
-                           const station_storage& storage, scene_id station,
-                           int index) {
+                           const station_storage& storage,
+                           const reputation_state& reputation,
+                           scene_id station, int index) {
     if (!valid_index(state, index)) {
         return false;
     }
@@ -174,15 +191,18 @@ bool contract_can_complete(const contract_state& state,
     const contract_entry& entry = state.entries[index];
     if (def.kind != contract_kind::courier
         || entry.status != contract_status::active
-        || def.destination != station) {
+        || def.destination != station
+        || reputation_refuses_service(
+            reputation, faction_for_station(station))) {
         return false;
     }
     return storage.cargo_count(station, def.item_id) >= def.item_count;
 }
 
 bool contract_complete(contract_state& state, station_storage& storage,
-                       int& aurels, scene_id station, int index) {
-    if (!contract_can_complete(state, storage, station, index)) {
+                       int& aurels, reputation_state& reputation,
+                       scene_id station, int index) {
+    if (!contract_can_complete(state, storage, reputation, station, index)) {
         return false;
     }
     const contract_def& def = kContracts[index];
@@ -191,6 +211,8 @@ bool contract_complete(contract_state& state, station_storage& storage,
         return false;
     }
     aurels += def.reward + def.collateral;
+    reputation_on_contract_completed(reputation,
+                                     faction_for_station(def.station));
     entry.status = contract_status::completed;
     entry.remaining = kContractRestockSeconds;
     return true;

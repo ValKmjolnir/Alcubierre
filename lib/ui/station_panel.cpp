@@ -172,7 +172,8 @@ station_panel_action station_panel::update() {
 }
 
 void station_panel::draw(const char* region, const char* system,
-                         int aurels) const {
+                         int aurels, const char* faction,
+                         int standing_tenths) const {
     if (!visible_) {
         return;
     }
@@ -241,6 +242,23 @@ void station_panel::draw(const char* region, const char* system,
     snprintf(aurels_text, sizeof(aurels_text), "%d", aurels);
     draw_row(panel, top, "AURELS", aurels_text,
              padding, row_label_font, row_value_font);
+    top += row_height;
+    draw_row(panel, top, "FACTION", faction ? faction : "--",
+             padding, row_label_font, row_value_font);
+    top += row_height;
+    char standing_text[32];
+    snprintf(standing_text, sizeof(standing_text), "%+.1f",
+             standing_tenths / 10.0);
+    const Color standing_color = standing_tenths > 0
+        ? Color { 120, 255, 180, 255 }
+        : standing_tenths < 0
+            ? Color { 255, 120, 110, 255 } : kText;
+    DrawText("STANDING", int(panel.x) + padding, top, row_label_font,
+             kMuted);
+    DrawText(standing_text,
+             int(panel.x + panel.width) - padding
+                 - MeasureText(standing_text, row_value_font),
+             top - 1, row_value_font, standing_color);
 
     const Rectangle storage = button_bounds(panel, 0);
     const int button_divider_y = int(storage.y) - ui_scaled(12, s);

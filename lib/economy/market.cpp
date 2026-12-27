@@ -95,7 +95,8 @@ void refund_order(const market_order& order, station_storage& storage,
 }
 
 bool match_book(market_state& state, station_storage& storage, int& aurels,
-                scene_id station, const std::string& item_id) {
+                const reputation_state& reputation, scene_id station,
+                const std::string& item_id) {
     bool traded = false;
     for (int guard = 0; guard < 4096; guard++) {
         int best_buy = -1;
@@ -139,7 +140,9 @@ bool match_book(market_state& state, station_storage& storage, int& aurels,
         }
         if (!sell.npc) {
             const int proceeds = price * quantity;
-            aurels += proceeds - market_tax(proceeds);
+            aurels += proceeds
+                - market_tax(proceeds, reputation_sales_tax_permille(
+                                           reputation, station));
         }
         buy.quantity -= quantity;
         sell.quantity -= quantity;
@@ -167,20 +170,20 @@ bool match_book(market_state& state, station_storage& storage, int& aurels,
 
 }
 
-int market_fee(int value) {
-    if (value <= 0) {
+int market_fee(int value, int fee_permille) {
+    if (value <= 0 || fee_permille <= 0) {
         return 0;
     }
     return static_cast<int>(
-        (static_cast<long long>(value) * kMarketBrokerFeePercent + 50) / 100);
+        (static_cast<long long>(value) * fee_permille + 500) / 1000);
 }
 
-int market_tax(int value) {
-    if (value <= 0) {
+int market_tax(int value, int tax_permille) {
+    if (value <= 0 || tax_permille <= 0) {
         return 0;
     }
     return static_cast<int>(
-        (static_cast<long long>(value) * kMarketSalesTaxPercent + 50) / 100);
+        (static_cast<long long>(value) * tax_permille + 500) / 1000);
 }
 
 void market_state_init(market_state& state) {
@@ -204,12 +207,13 @@ void market_ensure_station(market_state& state, scene_id station) {
 }
 
 bool market_update(market_state& state, station_storage& storage, int& aurels,
-                   double dt) {
-    return market_advance(state, storage, aurels, dt);
+                   const reputation_state& reputation, double dt) {
+    return market_advance(state, storage, aurels, reputation, dt);
 }
 
 bool market_advance(market_state& state, station_storage& storage,
-                    int& aurels, double seconds) {
+                    int& aurels, const reputation_state& reputation,
+                    double seconds) {
     if (seconds <= 0.0) {
         return false;
     }
@@ -246,7 +250,8 @@ bool market_advance(market_state& state, station_storage& storage,
         }
     }
     for (const auto& entry : player_pairs) {
-        if (match_book(state, storage, aurels, entry.first, entry.second)) {
+        if (match_book(state, storage, aurels, reputation, entry.first,
+                       entry.second)) {
             changed = true;
         }
     }
@@ -255,18 +260,23 @@ bool market_advance(market_state& state, station_storage& storage,
 
 bool market_can_place(const market_state& state, const station_storage& storage,
                       int aurels, scene_id station, const char* item_id,
-                      order_side side, int price, int quantity) {
+                      order_side side, int price, int quantity,
+                      const reputation_state& reputation) {
     (void)state;
-    (void)station;
     const item_def* item = find_item(item_id);
     if (!item || price <= 0 || quantity <= 0 || quantity > 1000000) {
+        return false;
+    }
+    if (reputation_refuses_service(reputation, faction_for_station(station))) {
         return false;
     }
     const long long value = static_cast<long long>(price) * quantity;
     if (value > 1000000000LL) {
         return false;
     }
-    const int fee = market_fee(static_cast<int>(value));
+    const int fee = market_fee(
+        static_cast<int>(value),
+        reputation_broker_fee_permille(reputation, station));
     if (aurels < fee) {
         return false;
     }
@@ -278,15 +288,17 @@ bool market_can_place(const market_state& state, const station_storage& storage,
 
 bool market_place_order(market_state& state, station_storage& storage,
                         int& aurels, scene_id station, const char* item_id,
-                        order_side side, int price, int quantity) {
+                        order_side side, int price, int quantity,
+                        const reputation_state& reputation) {
     if (!market_can_place(state, storage, aurels, station, item_id,
-                          side, price, quantity)) {
+                          side, price, quantity, reputation)) {
         return false;
     }
     const item_def* item = find_item(item_id);
     market_ensure_station(state, station);
     const int value = price * quantity;
-    const int fee = market_fee(value);
+    const int fee = market_fee(
+        value, reputation_broker_fee_permille(reputation, station));
     if (side == order_side::buy) {
         aurels -= value + fee;
     } else {
@@ -296,7 +308,7 @@ bool market_place_order(market_state& state, station_storage& storage,
         aurels -= fee;
     }
     push_order(state, false, side, station, item->id, price, quantity);
-    match_book(state, storage, aurels, station, item->id);
+    match_book(state, storage, aurels, reputation, station, item->id);
     return true;
 }
 

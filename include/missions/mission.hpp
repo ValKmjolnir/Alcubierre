@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "reputation/reputation.hpp"
 #include "scenes/scene_id.hpp"
 
 class station_storage;
@@ -30,6 +31,8 @@ struct mission_def {
     int reward_aurels;
     const char* reward_item;
     int reward_item_count;
+    faction_id faction;
+    int min_standing;
 };
 
 const mission_def* mission_definitions();
@@ -49,8 +52,15 @@ mission_status mission_status_for(const mission_state& state, int index,
                                   const station_storage& storage);
 int mission_progress(const mission_state& state, int index,
                      const station_storage& storage);
-bool mission_can_accept(const mission_state& state, int index);
-bool mission_accept(mission_state& state, int index);
+bool mission_unlocked(const mission_def& def,
+                      const reputation_state& reputation);
+int mission_reward(const mission_def& def,
+                   const reputation_state& reputation);
+bool mission_can_accept(const mission_state& state, int index,
+                        const reputation_state& reputation);
+bool mission_accept(mission_state& state, int index,
+                    const reputation_state& reputation);
 void mission_on_hostile_destroyed(mission_state& state, scene_id site);
 bool mission_claim(mission_state& state, int index, station_storage& storage,
-                   int& aurels, scene_id claim_station);
+                   int& aurels, scene_id claim_station,
+                   reputation_state& reputation);

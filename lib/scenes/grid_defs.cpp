@@ -173,6 +173,7 @@ grid_def make_fleet() {
     escort.position = { -46.0f, -4.5f, -40.0f };
     escort.yaw_deg = -60.0f;
     escort.aim_at_player = true;
+    escort.faction = faction_id::marauders;
     for (int i = 0; i < 5; i++) {
         escort.weapons.push_back("pulse_laser_s");
     }
@@ -184,6 +185,7 @@ grid_def make_fleet() {
     titan.ship_class = "titan_blockout";
     titan.position = { 110.0f, 40.0f, -1500.0f };
     titan.yaw_deg = 105.0f;
+    titan.faction = faction_id::marauders;
     titan.weapons = {
         "spinal_lance_c", "beam_lance_c", "beam_lance_c", "flak_battery_c",
         "flak_battery_c", "point_defence_c", "point_defence_c",
@@ -199,6 +201,7 @@ grid_def make_fleet() {
     incoming.warp_in_start = Vector3Add(
         incoming_end, Vector3Scale(Vector3Normalize(incoming_end), 8000.0f));
     incoming.warp_in_yaw_deg = atan2f(incoming_end.x, incoming_end.z) * RAD2DEG;
+    incoming.faction = faction_id::marauders;
     def.ships.push_back(incoming);
 
     struct duel_spec {
@@ -237,6 +240,8 @@ grid_def make_fleet() {
         unit.position = duel.position;
         unit.yaw_deg = duel.yaw;
         unit.relation = duel.relation;
+        unit.faction = duel.relation == ship_relation::friendly
+            ? faction_id::verge : faction_id::marauders;
         unit.auto_engage = true;
         unit.weapons = duel.weapons;
         def.ships.push_back(unit);
@@ -310,6 +315,22 @@ grid_def make_station() {
     def.markers.push_back(site_marker(scene_id::station, scene_id::fleet, "FLEET"));
     def.markers.push_back(site_marker(scene_id::station, scene_id::gate, "GATE"));
     def.markers.push_back(site_marker(scene_id::station, scene_id::belt, "BELT"));
+
+    const Vector3 patrol_positions[] = {
+        { -85.0f, 6.0f, -110.0f },
+        { 70.0f, -5.0f, -150.0f },
+    };
+    for (const Vector3& patrol_position : patrol_positions) {
+        grid_ship_spec patrol;
+        patrol.ship_class = "corvette_glb";
+        patrol.position = patrol_position;
+        patrol.yaw_deg = atan2f(patrol_position.x, patrol_position.z) * RAD2DEG;
+        patrol.relation = ship_relation::friendly;
+        patrol.faction = faction_id::verge;
+        patrol.auto_engage = true;
+        patrol.weapons = { "pulse_laser_s", "pulse_laser_s", "autocannon_s" };
+        def.ships.push_back(patrol);
+    }
     return def;
 }
 
@@ -541,6 +562,7 @@ grid_def make_cygnus_picket() {
     picket.position = patrol_position;
     picket.yaw_deg = atan2f(patrol_position.x, patrol_position.z) * RAD2DEG;
     picket.aim_at_player = true;
+    picket.faction = faction_id::marauders;
     for (int i = 0; i < 5; i++) {
         picket.weapons.push_back("pulse_laser_s");
     }
@@ -662,6 +684,7 @@ grid_def make_kepler_patrol() {
             Vector3 { 0.0f, guard.up, 0.0f });
         unit.yaw_deg = atan2f(unit.position.x, unit.position.z) * RAD2DEG;
         unit.relation = ship_relation::hostile;
+        unit.faction = faction_id::marauders;
         unit.auto_engage = true;
         unit.weapons = { "pulse_laser_s", "pulse_laser_s", "autocannon_s" };
         def.ships.push_back(unit);
@@ -738,6 +761,7 @@ grid_def make_cygnus_combat() {
             Vector3 { 0.0f, guard.up, 0.0f });
         unit.yaw_deg = atan2f(unit.position.x, unit.position.z) * RAD2DEG;
         unit.relation = ship_relation::hostile;
+        unit.faction = faction_id::marauders;
         unit.auto_engage = true;
         unit.weapons = { "pulse_laser_s", "pulse_laser_s", "autocannon_s" };
         def.ships.push_back(unit);

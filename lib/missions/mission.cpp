@@ -18,6 +18,8 @@ const mission_def kMissions[] = {
         1500,
         "damaged_components",
         2,
+        faction_id::verge,
+        0,
     },
     {
         "gate_clear",
@@ -30,6 +32,8 @@ const mission_def kMissions[] = {
         2600,
         "pulse_laser_s",
         2,
+        faction_id::verge,
+        10,
     },
     {
         "iron_supply",
@@ -42,6 +46,8 @@ const mission_def kMissions[] = {
         600,
         "iron_ingot",
         4,
+        faction_id::verge,
+        0,
     },
     {
         "salvage_parts",
@@ -53,6 +59,8 @@ const mission_def kMissions[] = {
         4,
         900,
         nullptr,
+        0,
+        faction_id::verge,
         0,
     },
     {
@@ -66,6 +74,8 @@ const mission_def kMissions[] = {
         2200,
         "pulse_laser_s",
         2,
+        faction_id::cygnus,
+        10,
     },
 };
 
@@ -139,16 +149,37 @@ int mission_progress(const mission_state& state, int index,
     return storage_progress(state, index, storage);
 }
 
-bool mission_can_accept(const mission_state& state, int index) {
+bool mission_unlocked(const mission_def& def,
+                      const reputation_state& reputation) {
+    if (!faction_valid(def.faction)) {
+        return true;
+    }
+    return reputation_standing(reputation, def.faction) >= def.min_standing;
+}
+
+int mission_reward(const mission_def& def,
+                   const reputation_state& reputation) {
+    int bonus_pct = 0;
+    if (faction_valid(def.faction)) {
+        const int standing = reputation_standing(reputation, def.faction);
+        bonus_pct = std::clamp(standing / 2, 0, 25);
+    }
+    return def.reward_aurels * (100 + bonus_pct) / 100;
+}
+
+bool mission_can_accept(const mission_state& state, int index,
+                        const reputation_state& reputation) {
     if (index < 0 || index >= static_cast<int>(state.entries.size())) {
         return false;
     }
     return state.entries[index].status == mission_status::available
-        && !has_active_mission(state);
+        && !has_active_mission(state)
+        && mission_unlocked(kMissions[index], reputation);
 }
 
-bool mission_accept(mission_state& state, int index) {
-    if (!mission_can_accept(state, index)) {
+bool mission_accept(mission_state& state, int index,
+                    const reputation_state& reputation) {
+    if (!mission_can_accept(state, index, reputation)) {
         return false;
     }
     state.entries[index].status = mission_status::active;
@@ -174,7 +205,8 @@ void mission_on_hostile_destroyed(mission_state& state, scene_id site) {
 }
 
 bool mission_claim(mission_state& state, int index, station_storage& storage,
-                   int& aurels, scene_id claim_station) {
+                   int& aurels, scene_id claim_station,
+                   reputation_state& reputation) {
     if (index < 0 || index >= static_cast<int>(state.entries.size())) {
         return false;
     }
@@ -196,7 +228,8 @@ bool mission_claim(mission_state& state, int index, station_storage& storage,
         }
         return false;
     }
-    aurels += def.reward_aurels;
+    aurels += mission_reward(def, reputation);
+    reputation_on_mission_claimed(reputation, def.faction);
     entry.status = mission_status::completed;
     entry.progress = 0;
     return true;

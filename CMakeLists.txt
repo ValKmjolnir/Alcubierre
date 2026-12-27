@@ -60,6 +60,7 @@ set(SOURCES
     lib/economy/economy.cpp
     lib/economy/market.cpp
     lib/economy/contracts.cpp
+    lib/reputation/reputation.cpp
     lib/ship/ship.cpp
     lib/ship/shield_bubble.cpp
     lib/ship/explosion_burst.cpp

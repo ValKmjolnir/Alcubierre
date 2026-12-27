@@ -15,6 +15,7 @@
 #include "economy/market.hpp"
 #include "exploration/anomaly.hpp"
 #include "exploration/probe.hpp"
+#include "reputation/reputation.hpp"
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
 #include "save/save.hpp"
@@ -513,8 +514,10 @@ void test_economy() {
     check(iron_ingot && iron_ingot->sell_price > iron_ore->sell_price,
           "refined metal is worth more than its raw ore");
 
-    check(market_fee(1000) == 30 && market_tax(1000) == 20,
-          "broker fee and sales tax use integer percentages");
+    check(market_fee(1000, 30) == 30 && market_tax(1000, 20) == 20,
+          "broker fee and sales tax use per-mille rates");
+    reputation_state rep;
+    reputation_state_init(rep);
 
     {
         station_storage storage;
@@ -530,21 +533,22 @@ void test_economy() {
         const int cost = ask * 10;
         const int before = aurels;
         check(market_place_order(market, storage, aurels, scene_id::station,
-                                 "iron_ore", order_side::buy, ask, 10),
+                                 "iron_ore", order_side::buy, ask, 10, rep),
               "buy order fills against the market maker ask");
         check(storage.cargo_count(scene_id::station, "iron_ore") == 10
-                  && aurels == before - cost - market_fee(cost)
+                  && aurels == before - cost - market_fee(cost, 30)
                   && market_player_orders(market, scene_id::station).empty(),
               "instant buy pays price plus broker fee and stores the goods");
         const int balance = aurels;
         check(!market_place_order(market, storage, aurels, scene_id::station,
-                                  "iron_ore", order_side::buy, 1000000, 1),
+                                  "iron_ore", order_side::buy, 1000000, 1,
+                                  rep),
               "orders the player cannot fund are rejected");
         check(aurels == balance
                   && storage.cargo_count(scene_id::station, "iron_ore") == 10,
               "rejected orders leave balance and storage unchanged");
         check(!market_can_place(market, storage, aurels, scene_id::station,
-                                "bogus", order_side::buy, 1, 1),
+                                "bogus", order_side::buy, 1, 1, rep),
               "market rejects unknown items");
     }
 
@@ -561,15 +565,15 @@ void test_economy() {
         const int before = aurels;
         const int proceeds = bid * 2;
         check(market_place_order(market, storage, aurels, scene_id::station,
-                                 "iron_ingot", order_side::sell, bid, 2),
+                                 "iron_ingot", order_side::sell, bid, 2, rep),
               "sell order fills against the market maker bid");
-        check(aurels == before - market_fee(proceeds) + proceeds
-                      - market_tax(proceeds)
+        check(aurels == before - market_fee(proceeds, 30) + proceeds
+                      - market_tax(proceeds, 20)
                   && storage.cargo_count(scene_id::station, "iron_ingot") == 1,
               "selling credits aurels minus tax and removes the goods");
         const int balance = aurels;
         check(!market_place_order(market, storage, aurels, scene_id::station,
-                                  "iron_ingot", order_side::sell, bid, 2),
+                                  "iron_ingot", order_side::sell, bid, 2, rep),
               "market rejects selling more than station storage holds");
         check(aurels == balance
                   && storage.cargo_count(scene_id::station, "iron_ingot") == 1,
@@ -587,7 +591,7 @@ void test_economy() {
         const int ask = quote.ask_price;
         const int want = quote.ask_quantity + 10;
         check(market_place_order(market, storage, aurels, scene_id::station,
-                                 "iron_ore", order_side::buy, ask, want),
+                                 "iron_ore", order_side::buy, ask, want, rep),
               "a buy order larger than the best ask level partially fills");
         const std::vector<const market_order*> resting =
             market_player_orders(market, scene_id::station);
@@ -615,16 +619,16 @@ void test_economy() {
             market_quote_for(market, scene_id::station, "iron_ore");
         const int low = std::max(1, quote.bid_price - 5);
         const int value = low * 5;
-        const int fee = market_fee(value);
+        const int fee = market_fee(value, 30);
         const int before = aurels;
         check(market_place_order(market, storage, aurels, scene_id::station,
-                                 "iron_ore", order_side::buy, low, 5)
+                                 "iron_ore", order_side::buy, low, 5, rep)
                   && market_player_orders(market, scene_id::station).size() == 1
                   && aurels == before - value - fee
                   && market_quote_for(market, scene_id::station, "iron_ore")
                          .bid_price == quote.bid_price,
               "a resting buy order escrows aurels without moving the book");
-        market_advance(market, storage, aurels,
+        market_advance(market, storage, aurels, rep,
                        kMarketOrderLifetimeSeconds + 1.0);
         check(market_player_orders(market, scene_id::station).empty()
                   && aurels == before - fee,
@@ -812,13 +816,19 @@ void test_contracts() {
         int aurels = 1000;
         contract_state contracts;
         contract_state_init(contracts);
+        reputation_state rep;
+        reputation_state_init(rep);
         check(contract_visible_at(contracts, scene_id::station, ingot_offer)
                   && !contract_visible_at(
                          contracts, scene_id::cygnus_relay, ingot_offer),
               "item exchange contracts are offered at their station");
-        check(contract_can_accept(contracts, storage, aurels,
+        check(!contract_can_accept(contracts, storage, aurels, rep,
+                                   scene_id::station, ingot_offer),
+              "standing-gated contracts start locked");
+        reputation_add(rep, faction_id::verge, 10);
+        check(contract_can_accept(contracts, storage, aurels, rep,
                                   scene_id::station, ingot_offer)
-                  && contract_accept(contracts, storage, aurels,
+                  && contract_accept(contracts, storage, aurels, rep,
                                      scene_id::station, ingot_offer),
               "item exchange buy contract settles immediately");
         check(aurels == 580
@@ -826,7 +836,7 @@ void test_contracts() {
                   && contract_entry_for(contracts, ingot_offer).status
                       == contract_status::completed,
               "buying via contract delivers items and deducts aurels");
-        check(!contract_can_accept(contracts, storage, aurels,
+        check(!contract_can_accept(contracts, storage, aurels, rep,
                                    scene_id::station, ingot_offer),
               "a completed contract restocks before it can repeat");
         contract_advance(contracts, kContractRestockSeconds + 1.0f);
@@ -841,7 +851,9 @@ void test_contracts() {
         int aurels = 10;
         contract_state contracts;
         contract_state_init(contracts);
-        check(contract_accept(contracts, storage, aurels,
+        reputation_state rep;
+        reputation_state_init(rep);
+        check(contract_accept(contracts, storage, aurels, rep,
                               scene_id::station, salvage_buy)
                   && aurels == 160
                   && storage.cargo_count(
@@ -851,7 +863,7 @@ void test_contracts() {
         contract_state fresh;
         contract_state_init(fresh);
         int broke = 1000;
-        check(!contract_can_accept(fresh, empty, broke,
+        check(!contract_can_accept(fresh, empty, broke, rep,
                                    scene_id::station, salvage_buy),
               "sell contracts require the goods in station storage");
     }
@@ -861,7 +873,9 @@ void test_contracts() {
         int aurels = 1000;
         contract_state contracts;
         contract_state_init(contracts);
-        check(contract_accept(contracts, storage, aurels,
+        reputation_state rep;
+        reputation_state_init(rep);
+        check(contract_accept(contracts, storage, aurels, rep,
                               scene_id::station, ore_haul),
               "courier contract issues cargo and takes collateral");
         check(aurels == 850
@@ -871,21 +885,22 @@ void test_contracts() {
               "courier accept secures collateral and loads the haul");
         check(contract_visible_at(contracts, scene_id::cygnus_relay, ore_haul),
               "active courier contracts appear at their destination");
-        check(!contract_can_complete(contracts, storage,
+        check(!contract_can_complete(contracts, storage, rep,
                                      scene_id::cygnus_relay, ore_haul),
               "courier delivery needs the cargo at the destination");
         storage.add_cargo(scene_id::cygnus_relay, "iron_ore", 10);
-        check(contract_can_complete(contracts, storage,
+        check(contract_can_complete(contracts, storage, rep,
                                     scene_id::cygnus_relay, ore_haul)
-                  && contract_complete(contracts, storage, aurels,
+                  && contract_complete(contracts, storage, aurels, rep,
                                        scene_id::cygnus_relay, ore_haul),
               "courier delivery completes at the destination");
         check(aurels == 1300
                   && storage.cargo_count(scene_id::cygnus_relay, "iron_ore")
                       == 0
                   && contract_entry_for(contracts, ore_haul).status
-                      == contract_status::completed,
-              "courier delivery pays reward and refunds collateral");
+                      == contract_status::completed
+                  && reputation_standing(rep, faction_id::verge) == 3,
+              "courier delivery pays reward, refunds collateral and raises standing");
     }
 
     {
@@ -893,7 +908,9 @@ void test_contracts() {
         int aurels = 1000;
         contract_state contracts;
         contract_state_init(contracts);
-        check(contract_accept(contracts, storage, aurels,
+        reputation_state rep;
+        reputation_state_init(rep);
+        check(contract_accept(contracts, storage, aurels, rep,
                               scene_id::station, ore_haul),
               "a courier contract can be accepted again in a fresh state");
         contract_advance(contracts, 1801.0f);
@@ -906,6 +923,136 @@ void test_contracts() {
                   == contract_status::available,
               "failed courier contracts restock after cooldown");
     }
+}
+
+void test_reputation() {
+    check(faction_count() == 3, "three factions are defined");
+    const faction_def* defs = faction_definitions();
+    bool names_valid = defs != nullptr;
+    for (int i = 0; names_valid && i < faction_count(); i++) {
+        names_valid = defs[i].name && defs[i].name[0] != '\0'
+            && defs[i].short_name && defs[i].short_name[0] != '\0';
+    }
+    check(names_valid, "every faction has a full and short name");
+
+    reputation_state rep;
+    reputation_state_init(rep);
+    check(reputation_standing(rep, faction_id::verge) == 0
+              && reputation_standing(rep, faction_id::cygnus) == 0
+              && reputation_standing(rep, faction_id::marauders) == 0,
+          "standing starts neutral with every faction");
+    check(faction_for_station(scene_id::station) == faction_id::verge
+              && faction_for_station(scene_id::cygnus_relay)
+                  == faction_id::cygnus,
+          "stations belong to their faction");
+    check(faction_for_site(scene_id::fleet) == faction_id::verge
+              && faction_for_site(scene_id::cygnus_relay)
+                  == faction_id::cygnus,
+          "sites map to their system owner");
+
+    check(reputation_add(rep, faction_id::verge, 250)
+              && reputation_standing(rep, faction_id::verge)
+                  == kReputationMax,
+          "standing clamps to the top of the scale");
+    check(!reputation_add(rep, faction_id::verge, 10),
+          "clamped additions report no change");
+    reputation_add(rep, faction_id::marauders, -250);
+    check(reputation_standing(rep, faction_id::marauders)
+              == kReputationMin,
+          "standing clamps to the bottom of the scale");
+
+    reputation_state neutral;
+    reputation_state_init(neutral);
+    check(reputation_ship_relation(neutral, faction_id::verge,
+                                   ship_relation::friendly)
+              == ship_relation::friendly,
+          "neutral standing keeps the ship's base relation");
+    check(reputation_ship_relation(neutral, faction_id::marauders,
+                                   ship_relation::hostile)
+              == ship_relation::hostile,
+          "marauders stay hostile at neutral standing");
+    reputation_state feared;
+    reputation_state_init(feared);
+    reputation_add(feared, faction_id::verge, -50);
+    check(reputation_ship_relation(feared, faction_id::verge,
+                                   ship_relation::friendly)
+              == ship_relation::hostile
+              && reputation_refuses_service(feared, faction_id::verge),
+          "standing at -5.0 turns ships hostile and refuses station service");
+    reputation_add(feared, faction_id::verge, 1);
+    check(reputation_ship_relation(feared, faction_id::verge,
+                                   ship_relation::friendly)
+              == ship_relation::friendly
+              && !reputation_refuses_service(feared, faction_id::verge),
+          "standing just above -5.0 keeps station service open");
+    reputation_state liked;
+    reputation_state_init(liked);
+    reputation_add(liked, faction_id::verge, 50);
+    check(reputation_ship_relation(liked, faction_id::verge,
+                                   ship_relation::neutral)
+              == ship_relation::friendly,
+          "standing at +5.0 makes faction ships friendly");
+
+    check(reputation_broker_fee_permille(neutral, scene_id::station) == 30
+              && reputation_sales_tax_permille(neutral, scene_id::station)
+                  == 20,
+          "neutral standing uses the base broker fee and sales tax");
+    reputation_state high;
+    reputation_state_init(high);
+    reputation_add(high, faction_id::verge, 100);
+    check(reputation_broker_fee_permille(high, scene_id::station) == 10
+              && reputation_sales_tax_permille(high, scene_id::station)
+                  == 10,
+          "top standing lowers broker fee and sales tax to 1%");
+    reputation_state low;
+    reputation_state_init(low);
+    reputation_add(low, faction_id::verge, -100);
+    check(reputation_broker_fee_permille(low, scene_id::station) == 50
+              && reputation_sales_tax_permille(low, scene_id::station)
+                  == 30,
+          "bottom standing raises broker fee and sales tax to 5% and 3%");
+    check(market_fee(1000, 30) == 30 && market_fee(1000, 10) == 10
+              && market_tax(1000, 20) == 20 && market_tax(1000, 30) == 30,
+          "fees apply per-mille rates to trade value");
+
+    reputation_state kills;
+    reputation_state_init(kills);
+    reputation_on_ship_destroyed(kills, faction_id::marauders);
+    check(reputation_standing(kills, faction_id::marauders) == -5
+              && reputation_standing(kills, faction_id::verge) == 1
+              && reputation_standing(kills, faction_id::cygnus) == 1,
+          "killing a marauder raises both system factions");
+    reputation_on_ship_destroyed(kills, faction_id::verge);
+    check(reputation_standing(kills, faction_id::verge) == -4
+              && reputation_standing(kills, faction_id::marauders) == -4,
+          "killing a verge ship lowers verge standing");
+
+    const mission_def* missions = mission_definitions();
+    int gate_clear = -1;
+    for (int i = 0; i < mission_definition_count(); i++) {
+        if (TextIsEqual(missions[i].id, "gate_clear")) {
+            gate_clear = i;
+        }
+    }
+    check(gate_clear >= 0 && !mission_unlocked(missions[gate_clear], neutral)
+              && mission_unlocked(missions[gate_clear], liked),
+          "missions gate on faction standing");
+    check(mission_reward(missions[gate_clear], high)
+              == missions[gate_clear].reward_aurels * 125 / 100,
+          "mission rewards scale up to +25% with standing");
+
+    station_storage storage;
+    int aurels = 1000;
+    market_state market;
+    market_state_init(market);
+    market_ensure_station(market, scene_id::station);
+    reputation_add(feared, faction_id::verge, -1);
+    check(!market_can_place(market, storage, aurels, scene_id::station,
+                            "iron_ore", order_side::buy, 10, 1, feared),
+          "a station at or below -5.0 standing refuses market orders");
+    check(market_can_place(market, storage, aurels, scene_id::station,
+                           "iron_ore", order_side::buy, 10, 1, neutral),
+          "a neutral station accepts market orders");
 }
 
 void test_missions() {
@@ -929,15 +1076,17 @@ void test_missions() {
     mission_state_init(state);
     station_storage storage;
     int aurels = 0;
+    reputation_state rep;
+    reputation_state_init(rep);
 
-    check(mission_can_accept(state, fleet_index),
+    check(mission_can_accept(state, fleet_index, rep),
           "an available mission can be accepted");
-    check(mission_accept(state, fleet_index),
+    check(mission_accept(state, fleet_index, rep),
           "accepting puts a mission into the active slot");
     check(mission_status_for(state, fleet_index, storage)
               == mission_status::active,
           "accepted combat mission starts active");
-    check(!mission_can_accept(state, supply_index),
+    check(!mission_can_accept(state, supply_index, rep),
           "only one mission can be active at a time");
     mission_on_hostile_destroyed(state, scene_id::gate);
     check(mission_progress(state, fleet_index, storage) == 0,
@@ -947,18 +1096,20 @@ void test_missions() {
               == mission_status::ready,
           "kills in the target site ready the combat mission");
     check(mission_claim(state, fleet_index, storage, aurels,
-                        scene_id::station),
+                        scene_id::station, rep),
           "a ready combat mission can be claimed");
     check(aurels == mission_definitions()[fleet_index].reward_aurels
               && mission_status_for(state, fleet_index, storage)
                   == mission_status::completed,
           "claiming a combat mission pays and completes it");
+    check(reputation_standing(rep, faction_id::verge) == 10,
+          "claiming a mission raises standing with its faction");
     check(storage.cargo_count(scene_id::station, "damaged_components")
               == mission_definitions()[fleet_index].reward_item_count,
           "claiming grants the mission reward item");
 
     aurels = 0;
-    check(mission_accept(state, supply_index),
+    check(mission_accept(state, supply_index, rep),
           "another mission can be accepted after claiming");
     storage.add_cargo(scene_id::station, "iron_ore", 10);
     check(mission_status_for(state, supply_index, storage)
@@ -971,29 +1122,37 @@ void test_missions() {
           "supply mission tracks station storage deliveries");
     const int ingots_before =
         storage.cargo_count(scene_id::station, "iron_ingot");
+    const int supply_reward =
+        mission_reward(mission_definitions()[supply_index], rep);
     check(mission_claim(state, supply_index, storage, aurels,
-                        scene_id::station),
+                        scene_id::station, rep),
           "a ready supply mission can be claimed");
     check(storage.cargo_count(scene_id::station, "iron_ore") == 0
               && storage.cargo_count(scene_id::station, "iron_ingot")
                   == ingots_before
                       + mission_definitions()[supply_index].reward_item_count
-              && aurels == mission_definitions()[supply_index].reward_aurels,
+              && aurels == supply_reward,
           "supply claim consumes the delivery and pays the reward");
 
     aurels = 0;
-    check(mission_accept(state, courier_index),
+    check(!mission_can_accept(state, courier_index, rep),
+          "a standing-gated mission is locked at low standing");
+    reputation_add(rep, faction_id::cygnus, 10);
+    check(mission_accept(state, courier_index, rep),
           "courier mission can be accepted");
     storage.add_cargo(scene_id::cygnus_relay, "titanium_ingot", 15);
     check(mission_status_for(state, courier_index, storage)
               == mission_status::ready,
           "courier mission reads the destination station storage");
+    const int courier_reward =
+        mission_reward(mission_definitions()[courier_index], rep);
     check(mission_claim(state, courier_index, storage, aurels,
-                        scene_id::cygnus_relay)
+                        scene_id::cygnus_relay, rep)
               && storage.cargo_count(
                      scene_id::cygnus_relay, "titanium_ingot") == 0
               && storage.cargo_count(
-                     scene_id::cygnus_relay, "pulse_laser_s") == 2,
+                     scene_id::cygnus_relay, "pulse_laser_s") == 2
+              && aurels == courier_reward,
           "courier claim consumes the delivery at the destination");
 }
 
@@ -1768,7 +1927,9 @@ void test_save_system() {
 
     mission_state missions;
     mission_state_init(missions);
-    check(mission_accept(missions, 0),
+    reputation_state mission_rep;
+    reputation_state_init(mission_rep);
+    check(mission_accept(missions, 0, mission_rep),
           "a mission starts for the save round-trip");
     mission_state loaded_missions;
     mission_state_init(loaded_missions);
@@ -1908,6 +2069,19 @@ void test_save_system() {
     check(manufacturing_ready(off_mfg, scene_id::station),
           "offline progress advances manufacturing to ready");
 
+    reputation_state save_rep;
+    reputation_state_init(save_rep);
+    reputation_add(save_rep, faction_id::verge, 15);
+    reputation_add(save_rep, faction_id::cygnus, -20);
+    reputation_state loaded_rep;
+    reputation_state_init(loaded_rep);
+    check(save_decode_reputation(save_encode_reputation(save_rep),
+                                 loaded_rep)
+              && reputation_standing(loaded_rep, faction_id::verge) == 15
+              && reputation_standing(loaded_rep, faction_id::cygnus) == -20
+              && reputation_standing(loaded_rep, faction_id::marauders) == 0,
+          "faction standings round-trip through the save chunk");
+
     market_state market;
     market_state_init(market);
     market_ensure_station(market, scene_id::station);
@@ -1918,7 +2092,7 @@ void test_save_system() {
     const int resting_price = std::max(1, resting_quote.bid_price - 5);
     market_place_order(market, market_storage, market_aurels,
                        scene_id::station, "iron_ore", order_side::buy,
-                       resting_price, 5);
+                       resting_price, 5, save_rep);
     market_state loaded_market;
     market_state_init(loaded_market);
     check(save_decode_market(save_encode_market(market), loaded_market)
@@ -1933,7 +2107,7 @@ void test_save_system() {
 
     contract_state contracts;
     contract_state_init(contracts);
-    contract_accept(contracts, market_storage, market_aurels,
+    contract_accept(contracts, market_storage, market_aurels, save_rep,
                     scene_id::station, 0);
     contract_state loaded_contracts;
     contract_state_init(loaded_contracts);
@@ -1981,6 +2155,7 @@ void run_core_tests() {
     test_wreck_loot();
     test_station_storage();
     test_economy();
+    test_reputation();
     test_contracts();
     test_missions();
     test_exploration();

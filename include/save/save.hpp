@@ -15,6 +15,7 @@ struct scan_state;
 struct anomaly_state;
 struct market_state;
 struct contract_state;
+struct reputation_state;
 
 // Little-endian byte writer with bounds-free append.
 class save_writer {
@@ -103,7 +104,8 @@ enum class save_chunk_id : uint16_t {
     exploration = 7,
     site_states = 8,
     market = 9,
-    contracts = 10
+    contracts = 10,
+    reputation = 11
 };
 
 struct save_meta {
@@ -150,6 +152,9 @@ save_chunk save_encode_market(const market_state& market);
 bool save_decode_market(const save_chunk& chunk, market_state& market);
 save_chunk save_encode_contracts(const contract_state& contracts);
 bool save_decode_contracts(const save_chunk& chunk, contract_state& contracts);
+save_chunk save_encode_reputation(const reputation_state& reputation);
+bool save_decode_reputation(const save_chunk& chunk,
+                            reputation_state& reputation);
 
 // Offline time advances training and manufacturing without a cap.
 void save_apply_offline(skill_state& skills, manufacturing_state& manufacturing,
