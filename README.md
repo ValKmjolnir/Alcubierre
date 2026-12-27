@@ -89,3 +89,9 @@ the test suite on Linux.
 
 - NPC navigation and combat AI
 - Planetary development and wormholes
+
+### Manual testing
+
+- Factions and reputation: standing sources, mission gating and rewards, market fees, service refusal, hostile patrols
+- Clones and implants: clone bay window, clone rebinding, implant install/remove and bonuses, capsule death respawn at clone station
+- Market orders and contracts: partial fills, order expiry, NPC refresh matching, contract delivery and timeout
