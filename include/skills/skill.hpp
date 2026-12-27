@@ -99,6 +99,7 @@ struct skill_bonuses {
     float medium_drone_damage_mult = 1.0f;
     float heavy_drone_damage_mult = 1.0f;
     float mining_drone_yield_mult = 1.0f;
+    float training_speed_mult = 1.0f;
 };
 
 skill_bonuses skill_bonuses_for(const skill_state& state);

@@ -22,6 +22,7 @@ int npc_base_quantity(item_kind kind) {
     case item_kind::artifact: return 5;
     case item_kind::probe: return 20;
     case item_kind::drone: return 5;
+    case item_kind::implant: return 4;
     case item_kind::weapon: return 3;
     case item_kind::blueprint: return 1;
     }

@@ -13,7 +13,8 @@ enum class item_kind {
     salvage,
     artifact,
     probe,
-    drone
+    drone,
+    implant
 };
 
 struct item_def {

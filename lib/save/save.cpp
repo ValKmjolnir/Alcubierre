@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "clone/clone.hpp"
 #include "economy/contracts.hpp"
 #include "economy/economy.hpp"
 #include "economy/market.hpp"
@@ -1264,13 +1265,54 @@ bool save_decode_reputation(const save_chunk& chunk,
     return r.ok();
 }
 
+save_chunk save_encode_clone(const clone_state& clone) {
+    save_writer w;
+    w.u16(static_cast<uint16_t>(clone.home_station));
+    for (int i = 0; i < kImplantSlotCount; i++) {
+        const char* implant_id = clone.implants[i];
+        w.text(implant_id ? implant_id : "");
+    }
+    return finish_chunk(save_chunk_id::clone, w);
+}
+
+bool save_decode_clone(const save_chunk& chunk, clone_state& clone) {
+    if (!chunk_is(chunk, save_chunk_id::clone)) {
+        return false;
+    }
+    save_reader r(chunk.payload);
+    clone_state decoded;
+    clone_state_init(decoded);
+    const uint16_t station = r.u16();
+    if (!r.ok() || !clone_station_valid(static_cast<scene_id>(station))) {
+        return false;
+    }
+    decoded.home_station = static_cast<scene_id>(station);
+    for (int i = 0; i < kImplantSlotCount; i++) {
+        const std::string implant_id = r.text();
+        if (!r.ok()) {
+            return false;
+        }
+        if (implant_id.empty()) {
+            continue;
+        }
+        const implant_def* def = find_implant(implant_id.c_str());
+        if (!def || static_cast<int>(def->slot) != i
+            || !find_item(def->id)) {
+            return false;
+        }
+        decoded.implants[i] = def->id;
+    }
+    clone = decoded;
+    return r.ok();
+}
+
 void save_apply_offline(skill_state& skills, manufacturing_state& manufacturing,
-                        uint64_t elapsed_seconds) {
+                        uint64_t elapsed_seconds, float skill_speed_mult) {
     if (elapsed_seconds == 0) {
         return;
     }
     const float elapsed = static_cast<float>(elapsed_seconds);
-    skill_update(skills, elapsed);
+    skill_update(skills, elapsed * std::max(skill_speed_mult, 0.01f));
     manufacturing_update(manufacturing, elapsed);
 }
 

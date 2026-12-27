@@ -13,6 +13,7 @@ enum class station_panel_action {
     market,
     mission,
     skill,
+    clone,
     undock
 };
 

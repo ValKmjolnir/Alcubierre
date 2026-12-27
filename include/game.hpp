@@ -24,6 +24,7 @@ class button;
 #include "ui/mission_window.hpp"
 #include "ui/scanner_window.hpp"
 #include "ui/skills_window.hpp"
+#include "ui/clone_window.hpp"
 #include "ui/drone_window.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/station_menu.hpp"
@@ -50,6 +51,7 @@ class button;
 #include "economy/market.hpp"
 #include "economy/contracts.hpp"
 #include "reputation/reputation.hpp"
+#include "clone/clone.hpp"
 #include "exploration/anomaly.hpp"
 #include "exploration/probe.hpp"
 #include "exploration/scan.hpp"
@@ -125,6 +127,7 @@ private:
     mission_window mission_ui_;
     scanner_window scanner_;
     skills_window skills_ui_;
+    clone_window clone_ui_;
     drone_window drones_ui_;
     cargo_window ship_hold_;
     cargo_window station_storage_window_;
@@ -166,6 +169,7 @@ private:
     market_state market_book_;
     contract_state contracts_;
     reputation_state reputation_;
+    clone_state clone_;
     mission_state missions_;
     scan_state scan_;
     anomaly_state anomalies_;
@@ -295,7 +299,7 @@ private:
     void update_target_lock();
     void handle_warp_jump();
     void handle_player_ship_destroyed();
-    void respawn_at_nearest_station();
+    void respawn_at_clone_station();
     void ensure_starter_ship();
     void perform_wreck_action(wreck& target, ship_action action);
     void update_wreck_actions(float dt);

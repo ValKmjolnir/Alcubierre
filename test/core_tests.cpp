@@ -7,6 +7,7 @@
 #include "test_check.hpp"
 
 #include "camera.hpp"
+#include "clone/clone.hpp"
 #include "combat/loot.hpp"
 #include "combat/weapon_def.hpp"
 #include "drone/drone.hpp"
@@ -1744,6 +1745,170 @@ void test_drones() {
     }
 }
 
+void test_clones() {
+    check(implant_definition_count()
+              == kImplantSlotCount * kImplantTierCount,
+          "implant catalog defines five slots of three tiers each");
+    bool slots_complete = true;
+    for (int slot = 0; slot < kImplantSlotCount; slot++) {
+        int tier_counts[kImplantTierCount] = { 0, 0, 0 };
+        for (int i = 0; i < implant_definition_count(); i++) {
+            const implant_def& def = implant_definitions()[i];
+            if (static_cast<int>(def.slot) != slot) {
+                continue;
+            }
+            if (def.tier < 1 || def.tier > kImplantTierCount) {
+                slots_complete = false;
+                continue;
+            }
+            tier_counts[def.tier - 1]++;
+            const item_def* item = find_item(def.id);
+            if (!item || item->kind != item_kind::implant) {
+                slots_complete = false;
+            }
+        }
+        slots_complete = slots_complete && tier_counts[0] == 1
+            && tier_counts[1] == 1 && tier_counts[2] == 1;
+    }
+    check(slots_complete,
+          "every slot has three tiered implants listed in the item catalog");
+    const implant_def* weapon_1 = find_implant("weapon_implant_1");
+    const implant_def* weapon_2 = find_implant("weapon_implant_2");
+    const implant_def* weapon_3 = find_implant("weapon_implant_3");
+    check(weapon_1 && weapon_2 && weapon_3
+              && weapon_1->buy_price < weapon_2->buy_price
+              && weapon_2->buy_price < weapon_3->buy_price
+              && fabsf(weapon_1->bonus - 0.05f) < 1e-5f
+              && fabsf(weapon_2->bonus - 0.10f) < 1e-5f
+              && fabsf(weapon_3->bonus - 0.15f) < 1e-5f,
+          "implant tiers scale bonus and price together");
+
+    clone_state clone;
+    clone_state_init(clone);
+    check(clone.home_station == scene_id::station
+              && clone_implant_in_slot(clone, implant_slot::weapon) == nullptr
+              && clone_implant_in_slot(clone, implant_slot::neural) == nullptr,
+          "new games start with a KEPLER medical clone and empty slots");
+
+    {
+        station_storage storage;
+        storage.add_cargo(scene_id::station, "weapon_implant_1", 1);
+        storage.add_cargo(scene_id::station, "weapon_implant_2", 1);
+        check(!clone_can_install(clone, storage, scene_id::station, "bogus"),
+              "unknown implants are rejected");
+        check(!clone_can_install(clone, storage, scene_id::station,
+                                 "mining_implant_1"),
+              "installing needs the implant in station storage");
+        check(clone_install(clone, storage, scene_id::station,
+                            "weapon_implant_2")
+                  && TextIsEqual(
+                      clone_implant_in_slot(clone, implant_slot::weapon),
+                      "weapon_implant_2")
+                  && storage.cargo_count(scene_id::station,
+                                         "weapon_implant_2") == 0,
+              "installing moves an implant from storage into its slot");
+        check(!clone_can_install(clone, storage, scene_id::station,
+                                 "weapon_implant_1")
+                  && !clone_install(clone, storage, scene_id::station,
+                                    "weapon_implant_1")
+                  && storage.cargo_count(scene_id::station,
+                                         "weapon_implant_1") == 1,
+              "an occupied slot rejects a second implant");
+        check(clone_remove(clone, storage, scene_id::station,
+                           implant_slot::weapon)
+                  && clone_implant_in_slot(clone, implant_slot::weapon)
+                      == nullptr
+                  && storage.cargo_count(scene_id::station,
+                                         "weapon_implant_2") == 1,
+              "removing an implant returns it to station storage");
+        check(!clone_remove(clone, storage, scene_id::station,
+                            implant_slot::weapon),
+              "removing an empty slot is rejected");
+    }
+
+    {
+        station_storage storage;
+        storage.add_cargo(scene_id::station, "weapon_implant_2", 1);
+        storage.add_cargo(scene_id::station, "neural_implant_3", 1);
+        storage.add_cargo(scene_id::station, "defense_implant_1", 1);
+        clone_state fitted;
+        clone_state_init(fitted);
+        clone_install(fitted, storage, scene_id::station, "weapon_implant_2");
+        clone_install(fitted, storage, scene_id::station, "neural_implant_3");
+        clone_install(fitted, storage, scene_id::station, "defense_implant_1");
+        const implant_bonuses bonuses = implant_bonuses_for(fitted);
+        check(fabsf(bonuses.weapon_damage_mult - 1.10f) < 1e-4f
+                  && fabsf(bonuses.training_speed_mult - 1.15f) < 1e-4f
+                  && fabsf(bonuses.repair_mult - 1.05f) < 1e-4f
+                  && fabsf(bonuses.mining_yield_mult - 1.0f) < 1e-4f,
+              "installed implants map onto their bonus channels");
+        skill_bonuses merged;
+        merged.weapon_damage_mult = 1.2f;
+        apply_implant_bonuses(fitted, merged);
+        check(fabsf(merged.weapon_damage_mult - 1.2f * 1.10f) < 1e-4f
+                  && fabsf(merged.training_speed_mult - 1.15f) < 1e-4f,
+              "implant bonuses merge multiplicatively with skill bonuses");
+        const int stored_before =
+            storage.cargo_count(scene_id::station, "neural_implant_3");
+        clone_clear_implants(fitted);
+        check(clone_implant_in_slot(fitted, implant_slot::weapon) == nullptr
+                  && clone_implant_in_slot(fitted, implant_slot::neural)
+                      == nullptr
+                  && storage.cargo_count(scene_id::station,
+                                         "neural_implant_3") == stored_before,
+              "destroying implants on death does not return them to storage");
+    }
+
+    {
+        clone_state moving;
+        clone_state_init(moving);
+        int aurels = kCloneUpdateCost - 1;
+        check(!clone_can_update_home(moving, aurels, scene_id::cygnus_relay)
+                  && !clone_update_home(moving, aurels, scene_id::cygnus_relay)
+                  && moving.home_station == scene_id::station,
+              "updating the clone station needs the full fee");
+        aurels = kCloneUpdateCost;
+        check(clone_can_update_home(moving, aurels, scene_id::cygnus_relay)
+                  && clone_update_home(moving, aurels, scene_id::cygnus_relay)
+                  && aurels == 0
+                  && moving.home_station == scene_id::cygnus_relay,
+              "updating the clone binds the medical clone to the current station");
+        check(!clone_can_update_home(moving, 10000, scene_id::cygnus_relay),
+              "a clone already at this station needs no update");
+        check(!clone_can_update_home(moving, 10000, scene_id::belt),
+              "clone stations must be real docking stations");
+    }
+
+    {
+        station_storage storage;
+        storage.add_cargo(scene_id::station, "neural_implant_1", 1);
+        clone_state saved;
+        clone_state_init(saved);
+        saved.home_station = scene_id::cygnus_relay;
+        clone_install(saved, storage, scene_id::station, "neural_implant_1");
+        clone_state loaded;
+        clone_state_init(loaded);
+        check(save_decode_clone(save_encode_clone(saved), loaded)
+                  && loaded.home_station == scene_id::cygnus_relay
+                  && TextIsEqual(
+                      clone_implant_in_slot(loaded, implant_slot::neural),
+                      "neural_implant_1")
+                  && clone_implant_in_slot(loaded, implant_slot::weapon)
+                      == nullptr,
+              "clone station and implants round-trip through the save chunk");
+    }
+
+    {
+        market_state market;
+        market_state_init(market);
+        market_ensure_station(market, scene_id::station);
+        const market_quote quote =
+            market_quote_for(market, scene_id::station, "weapon_implant_1");
+        check(quote.bid_price > 0 && quote.ask_price > quote.bid_price,
+              "market makers quote implant items");
+    }
+}
+
 void test_save_system() {
     save_writer writer;
     writer.u8(0x12);
@@ -2162,5 +2327,6 @@ void run_core_tests() {
     test_probes_and_anomalies();
     test_skills();
     test_drones();
+    test_clones();
     test_save_system();
 }

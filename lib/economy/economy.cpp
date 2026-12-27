@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "clone/clone.hpp"
 #include "combat/weapon_def.hpp"
 #include "drone/drone.hpp"
 #include "ship/player_fleet.hpp"
@@ -116,6 +117,14 @@ const catalog_holder& catalog_holder_instance() {
             h.items.push_back({
                 drones[i].id, drones[i].name, item_kind::drone,
                 buy, buy * 60 / 100
+            });
+        }
+        const implant_def* implants = implant_definitions();
+        const int implant_count = implant_definition_count();
+        for (int i = 0; i < implant_count; i++) {
+            h.items.push_back({
+                implants[i].id, implants[i].name, item_kind::implant,
+                implants[i].buy_price, implants[i].sell_price
             });
         }
         const weapon_def* weapons = weapon_catalog();
@@ -250,6 +259,7 @@ const char* item_kind_label(item_kind kind) {
     case item_kind::artifact: return "ARTIFACT";
     case item_kind::probe: return "PROBE";
     case item_kind::drone: return "DRONE";
+    case item_kind::implant: return "IMPLANT";
     }
     return "--";
 }

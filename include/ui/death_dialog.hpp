@@ -2,6 +2,8 @@
 
 #include <raylib.h>
 
+#include <string>
+
 #include "ui/modal_stack.hpp"
 
 enum class death_dialog_action {
@@ -20,6 +22,7 @@ public:
 
     void open();
     void close();
+    void set_respawn_station(const char* name);
     death_dialog_action update();
     void draw(int width, int height) const;
 
@@ -28,4 +31,5 @@ private:
 
     bool visible_ = false;
     int pressed_ = -1;
+    std::string respawn_station_;
 };

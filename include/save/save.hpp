@@ -16,6 +16,7 @@ struct anomaly_state;
 struct market_state;
 struct contract_state;
 struct reputation_state;
+struct clone_state;
 
 // Little-endian byte writer with bounds-free append.
 class save_writer {
@@ -105,7 +106,8 @@ enum class save_chunk_id : uint16_t {
     site_states = 8,
     market = 9,
     contracts = 10,
-    reputation = 11
+    reputation = 11,
+    clone = 12
 };
 
 struct save_meta {
@@ -155,10 +157,13 @@ bool save_decode_contracts(const save_chunk& chunk, contract_state& contracts);
 save_chunk save_encode_reputation(const reputation_state& reputation);
 bool save_decode_reputation(const save_chunk& chunk,
                             reputation_state& reputation);
+save_chunk save_encode_clone(const clone_state& clone);
+bool save_decode_clone(const save_chunk& chunk, clone_state& clone);
 
 // Offline time advances training and manufacturing without a cap.
 void save_apply_offline(skill_state& skills, manufacturing_state& manufacturing,
-                        uint64_t elapsed_seconds);
+                        uint64_t elapsed_seconds,
+                        float skill_speed_mult = 1.0f);
 // Advances asteroid respawn timers stored in per-site state.
 void save_apply_offline_sites(site_state_store& sites,
                               uint64_t elapsed_seconds);

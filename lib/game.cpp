@@ -234,6 +234,11 @@ float smooth_transition(float t) {
     return t * t * (3.0f - 2.0f * t);
 }
 
+std::string station_display_name(scene_id station) {
+    const grid_def& def = grid_def_for(station);
+    return std::string(def.system) + " " + def.site;
+}
+
 float undock_exit_distance(float t) {
     if (t <= 0.0f) {
         return 0.0f;
@@ -383,6 +388,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     market_.close();
     mission_ui_.close();
     skills_ui_.close();
+    clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
     active_scene_->set_ship_destroyed_callback([this](ship& unit) {
@@ -677,6 +683,7 @@ void game::return_to_title() {
     market_.close();
     mission_ui_.close();
     skills_ui_.close();
+    clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();
@@ -718,6 +725,7 @@ void game::setup_ui() {
     modals_.add(mission_ui_);
     modals_.add(scanner_);
     modals_.add(skills_ui_);
+    modals_.add(clone_ui_);
     modals_.add(drones_ui_);
     modals_.add(ship_hold_);
     modals_.add(station_storage_window_);
@@ -917,6 +925,7 @@ void game::append_signal_map_markers(
 
 void game::apply_skill_bonuses() {
     skill_bonuses_ = skill_bonuses_for(skills_);
+    apply_implant_bonuses(clone_, skill_bonuses_);
     if (player_ship_) {
         player_ship_->set_skill_bonuses(skill_bonuses_);
     }
@@ -1009,7 +1018,7 @@ bool game::can_target_asteroid() const {
 bool game::is_floating_window(const modal_layer* layer) const {
     return layer == &target_list_ || layer == &hangar_ || layer == &market_
         || layer == &mission_ui_ || layer == &scanner_ || layer == &skills_ui_
-        || layer == &drones_ui_ || layer == &ship_hold_
+        || layer == &clone_ui_ || layer == &drones_ui_ || layer == &ship_hold_
         || layer == &station_storage_window_;
 }
 
@@ -1290,6 +1299,7 @@ void game::toggle_star_map() {
     market_.close();
     mission_ui_.close();
     skills_ui_.close();
+    clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
     pick_armed_ = false;
@@ -1356,6 +1366,7 @@ void game::init_fresh_progress() {
     market_state_init(market_book_);
     contract_state_init(contracts_);
     reputation_state_init(reputation_);
+    clone_state_init(clone_);
     notices_.clear();
     mission_state_init(missions_);
     scan_state_init(scan_);
@@ -1428,6 +1439,7 @@ bool game::build_save_file(save_file& file) const {
     file.chunks.push_back(save_encode_market(market_book_));
     file.chunks.push_back(save_encode_contracts(contracts_));
     file.chunks.push_back(save_encode_reputation(reputation_));
+    file.chunks.push_back(save_encode_clone(clone_));
     return true;
 }
 
@@ -1649,6 +1661,14 @@ bool game::load_saved_game() {
             return false;
         }
     }
+    clone_state fresh_clone;
+    clone_state_init(fresh_clone);
+    if (const save_chunk* chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::clone))) {
+        if (!save_decode_clone(*chunk, fresh_clone)) {
+            return false;
+        }
+    }
 
     join_save_worker();
     fleet_ = std::move(fresh_fleet);
@@ -1662,6 +1682,7 @@ bool game::load_saved_game() {
     market_book_ = std::move(fresh_market);
     contracts_ = std::move(fresh_contracts);
     reputation_ = fresh_reputation;
+    clone_ = fresh_clone;
     notices_.clear();
     aurels_ = meta.aurels;
     probes_ = {};
@@ -1676,7 +1697,8 @@ bool game::load_saved_game() {
 
     const uint64_t now = static_cast<uint64_t>(time(nullptr));
     const uint64_t elapsed = now > file.saved_at ? now - file.saved_at : 0;
-    save_apply_offline(skills_, manufacturing_, elapsed);
+    save_apply_offline(skills_, manufacturing_, elapsed,
+                       implant_bonuses_for(clone_).training_speed_mult);
     save_apply_offline_sites(site_states_, elapsed);
     market_advance(market_book_, station_storage_, aurels_, reputation_,
                    static_cast<double>(elapsed));
@@ -1694,6 +1716,7 @@ bool game::load_saved_game() {
     market_.close();
     mission_ui_.close();
     skills_ui_.close();
+    clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();
@@ -1763,6 +1786,7 @@ void game::reset_to_new_game() {
     market_.close();
     mission_ui_.close();
     skills_ui_.close();
+    clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();
@@ -1849,6 +1873,7 @@ void game::handle_player_ship_destroyed() {
     market_.close();
     mission_ui_.close();
     skills_ui_.close();
+    clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();
@@ -1863,11 +1888,14 @@ void game::handle_player_ship_destroyed() {
     TraceLog(LOG_INFO, "player ship destroyed: capsule ejected");
 }
 
-void game::respawn_at_nearest_station() {
+void game::respawn_at_clone_station() {
     if (!active_scene_) {
         return;
     }
-    const scene_id station_scene = nearest_station_for(active_scene_->id());
+    const scene_id station_scene = clone_station_valid(clone_.home_station)
+        ? clone_.home_station
+        : nearest_station_for(active_scene_->id());
+    clone_clear_implants(clone_);
     const grid_def& def = grid_def_for(station_scene);
     dock_origin_scene_ = station_scene;
     dock_origin_region_ = def.region;
@@ -1878,6 +1906,7 @@ void game::respawn_at_nearest_station() {
         state.has_runtime = false;
         state.runtime = {};
     }
+    apply_skill_bonuses();
     in_pod_ = false;
     player_dead_ = false;
     death_elapsed_ = 0.0f;
@@ -2062,7 +2091,7 @@ void game::handle_input() {
     if (player_dead_ || death_dialog_.visible()) {
         const death_dialog_action action = death_dialog_.update();
         if (action == death_dialog_action::respawn) {
-            respawn_at_nearest_station();
+            respawn_at_clone_station();
         } else if (action == death_dialog_action::quit_to_title) {
             death_dialog_.close();
             return_to_title();
@@ -2393,6 +2422,7 @@ void game::handle_input() {
             && !modals_.pointer_claimed_above(station_panel_)
             && !hangar_.visible() && !market_.visible()
             && !mission_ui_.visible() && !skills_ui_.visible()
+            && !clone_ui_.visible()
             && !station_storage_window_.visible()) {
             const station_panel_action panel_action = station_panel_.update();
             if (panel_action == station_panel_action::storage) {
@@ -2415,6 +2445,8 @@ void game::handle_input() {
                 mission_ui_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::skill) {
                 skills_ui_.open(station_panel_.bounds());
+            } else if (panel_action == station_panel_action::clone) {
+                clone_ui_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::undock) {
                 start_undocking();
             }
@@ -2543,6 +2575,31 @@ void game::handle_input() {
                 skills_changed = skill_queue_remove(skills_, skills_action.index);
             }
             if (skills_changed) {
+                request_save();
+            }
+        }
+        if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(clone_ui_)
+            && clone_ui_.visible() && !docking_active()) {
+            const clone_window_result clone_action = clone_ui_.update(
+                clone_, station_storage_, dock_origin_scene_, aurels_,
+                station_panel_.bounds());
+            bool clone_changed = false;
+            if (clone_action.action == clone_window_action::install
+                && clone_action.implant_id) {
+                clone_changed = clone_install(
+                    clone_, station_storage_, dock_origin_scene_,
+                    clone_action.implant_id);
+            } else if (clone_action.action == clone_window_action::remove) {
+                clone_changed = clone_remove(
+                    clone_, station_storage_, dock_origin_scene_,
+                    clone_action.slot);
+            } else if (clone_action.action == clone_window_action::update_home) {
+                clone_changed = clone_update_home(
+                    clone_, aurels_, dock_origin_scene_);
+            }
+            if (clone_changed) {
+                apply_skill_bonuses();
                 request_save();
             }
         }
@@ -2769,7 +2826,7 @@ void game::simulate(float dt) {
     if (market_changed || contract_changed) {
         request_save();
     }
-    if (skill_update(skills_, dt)) {
+    if (skill_update(skills_, dt * skill_bonuses_.training_speed_mult)) {
         apply_skill_bonuses();
         request_save();
     }
@@ -2787,6 +2844,8 @@ void game::simulate(float dt) {
         combat_feed::singleton().update(dt);
         if (!death_dialog_.visible()
             && death_elapsed_ >= kPodDeathSeconds) {
+            death_dialog_.set_respawn_station(
+                station_display_name(clone_.home_station).c_str());
             death_dialog_.open();
         }
         return;
@@ -2805,6 +2864,7 @@ void game::simulate(float dt) {
             market_.close();
             mission_ui_.close();
             skills_ui_.close();
+            clone_ui_.close();
             scanner_.close();
             drones_ui_.close();
             ship_hold_.close();
@@ -2856,6 +2916,7 @@ void game::simulate(float dt) {
             market_.close();
             mission_ui_.close();
             skills_ui_.close();
+            clone_ui_.close();
             scanner_.close();
             drones_ui_.close();
             break;
@@ -3248,6 +3309,7 @@ void game::start_docking_request() {
     market_.close();
     mission_ui_.close();
     skills_ui_.close();
+    clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
     undocking_ = false;
@@ -3274,6 +3336,7 @@ void game::start_undocking() {
     market_.close();
     mission_ui_.close();
     skills_ui_.close();
+    clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();
@@ -4053,6 +4116,11 @@ void game::render() {
             } else if (layer == &skills_ui_) {
                 if (docked && !warp_active && skills_ui_.visible()) {
                     skills_ui_.draw(skills_);
+                }
+            } else if (layer == &clone_ui_) {
+                if (docked && !warp_active && clone_ui_.visible()) {
+                    clone_ui_.draw(clone_, station_storage_,
+                                   dock_origin_scene_, aurels_);
                 }
             } else if (layer == &drones_ui_) {
                 if (!docked && !warp_active && drones_ui_.visible()) {

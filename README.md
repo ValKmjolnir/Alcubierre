@@ -87,6 +87,5 @@ the test suite on Linux.
 
 ## Todo
 
-- Clones and implants tied into the capsule death flow
 - NPC navigation and combat AI
 - Planetary development and wormholes

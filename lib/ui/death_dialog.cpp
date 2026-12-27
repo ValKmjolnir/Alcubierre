@@ -1,6 +1,7 @@
 #include "ui/death_dialog.hpp"
 
 #include <algorithm>
+#include <cstdio>
 
 #include "ui/ui_metrics.hpp"
 
@@ -41,6 +42,10 @@ void death_dialog::open() {
 void death_dialog::close() {
     visible_ = false;
     pressed_ = -1;
+}
+
+void death_dialog::set_respawn_station(const char* name) {
+    respawn_station_ = name ? name : "";
 }
 
 Rectangle death_dialog::button_rect(int width, int height, int index) const {
@@ -122,7 +127,10 @@ void death_dialog::draw(int width, int height) const {
              int(panel.x + (panel.width - MeasureText(title, title_font)) * 0.5f),
              int(panel.y + float(ui_scaled(28, s))),
              title_font, kWarn);
-    const char* body = "Respawn at the nearest station?";
+    char body[128];
+    snprintf(body, sizeof(body), "Respawn at %s?",
+             respawn_station_.empty() ? "your clone station"
+                                      : respawn_station_.c_str());
     DrawText(body,
              int(panel.x + (panel.width - MeasureText(body, body_font)) * 0.5f),
              int(panel.y + float(ui_scaled(76, s))),

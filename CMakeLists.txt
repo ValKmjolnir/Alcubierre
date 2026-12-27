@@ -61,6 +61,7 @@ set(SOURCES
     lib/economy/market.cpp
     lib/economy/contracts.cpp
     lib/reputation/reputation.cpp
+    lib/clone/clone.cpp
     lib/ship/ship.cpp
     lib/ship/shield_bubble.cpp
     lib/ship/explosion_burst.cpp
@@ -80,6 +81,7 @@ set(SOURCES
     lib/ui/mission_window.cpp
     lib/ui/scanner_window.cpp
     lib/ui/skills_window.cpp
+    lib/ui/clone_window.cpp
     lib/ui/drone_window.cpp
     lib/ui/death_dialog.cpp
     lib/ui/ui_theme.cpp
