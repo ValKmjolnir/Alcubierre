@@ -340,7 +340,7 @@ grid_def make_gate() {
     def.anchors.push_back(site_anchor(scene_id::gate, scene_id::belt, "BELT"));
 
     grid_anchor_spec cygnus;
-    cygnus.position = Vector3 { kGatePosition.x, 0.0f, kGatePosition.z };
+    cygnus.position = kGatePosition;
     cygnus.label = "CYGNUS";
     cygnus.destination = scene_id::cygnus_gate;
     cygnus.display_distance_ly = kWarpSystemDistanceLy;
