@@ -107,6 +107,7 @@ constexpr int kMaxSimulationSteps = 2;
 
 constexpr float kDockRequestSeconds = 0.7f;
 constexpr float kDockAcceptedSeconds = 1.0f;
+constexpr float kDockDeniedSeconds = 1.6f;
 constexpr float kDockFadeOutSeconds = 0.7f;
 constexpr float kDockFadeInSeconds = 0.7f;
 
@@ -3083,6 +3084,9 @@ void game::update(float dt) {
             set_save_button_text("save game");
         }
     }
+    if (dock_denied_timer_ > 0.0f) {
+        dock_denied_timer_ = fmaxf(0.0f, dock_denied_timer_ - dt);
+    }
     window_.set_bloom_enabled(config.get_enable_bloom());
     window_.set_fxaa_enabled(config.get_enable_fxaa());
     window_.set_ssaa_factor(config.get_ssaa_scale() / 100.0f);
@@ -3602,6 +3606,11 @@ void game::start_docking_request() {
     Vector3 dock_position {};
     Vector3 dock_forward {};
     if (!active_scene_->station_dock_exit(dock_position, dock_forward)) {
+        return;
+    }
+    if (reputation_refuses_service(
+            reputation_, faction_for_station(active_scene_->id()))) {
+        dock_denied_timer_ = kDockDeniedSeconds;
         return;
     }
     dock_origin_scene_ = active_scene_->id();
@@ -4361,6 +4370,14 @@ void game::render() {
                     * Clamp((kDockAcceptedSeconds - dock_timer_) / 0.15f, 0.0f, 1.0f);
                 dock_status_.draw(window_.width(), window_.height(),
                                   "DOCKING REQUEST ACCEPTED", alpha);
+            }
+            if (dock_denied_timer_ > 0.0f) {
+                const float elapsed = kDockDeniedSeconds - dock_denied_timer_;
+                const float alpha = Clamp(elapsed / 0.12f, 0.0f, 1.0f)
+                    * Clamp(dock_denied_timer_ / 0.15f, 0.0f, 1.0f);
+                dock_status_.draw(
+                    window_.width(), window_.height(),
+                    "DOCKING REQUEST DENIED - STANDING TOO LOW", alpha);
             }
             if (salvage_wreck_ && salvage_remaining_ > 0.0f) {
                 dock_status_.draw(window_.width(), window_.height(),
