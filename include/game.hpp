@@ -31,6 +31,7 @@ class button;
 #include "ui/station_panel.hpp"
 #include "ui/menu.hpp"
 #include "ui/debug_window.hpp"
+#include "ui/dev_panel.hpp"
 #include "ui/death_dialog.hpp"
 #include "ui/side_bar.hpp"
 #include "ui/location_tag.hpp"
@@ -107,6 +108,7 @@ private:
     grid grid_;
     menu menu_;
     debug_window debug_window_;
+    dev_panel dev_panel_;
     start_screen start_screen_;
     ship_status status_;
     side_bar side_bar_;
@@ -283,6 +285,8 @@ private:
     bool station_docked() const { return docked_ != docked_berth::none; }
 
     void sync_player_runtime();
+    dev_panel_context build_dev_context() const;
+    void handle_dev_action(const dev_panel_result& action);
     void handle_input();
     void toggle_star_map();
     void refresh_signal_anchors();

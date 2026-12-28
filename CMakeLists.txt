@@ -89,6 +89,7 @@ set(SOURCES
     lib/ui/ui_metrics.cpp
     lib/ui/modal_stack.cpp
     lib/ui/debug_window.cpp
+    lib/ui/dev_panel.cpp
     lib/ui/side_bar.cpp
     lib/ui/location_tag.cpp
     lib/ui/combat_broadcast.cpp
