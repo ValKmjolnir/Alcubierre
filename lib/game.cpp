@@ -2597,6 +2597,31 @@ void game::handle_input() {
                         asteroid_hit = raycast_asteroid(
                             ray, active_scene_->asteroids());
                     }
+                    if (!wreck_hit && !container_hit && !asteroid_hit
+                        && target_ && !target_->destroyed()
+                        && marker_.contains(
+                            camera_, window_.width(), window_.height(),
+                            *target_,
+                            player_ship_->lock_progress(target_), mouse)) {
+                        switch (target_->kind()) {
+                        case target_kind::ship:
+                            hit = static_cast<ship*>(target_);
+                            break;
+                        case target_kind::wreck:
+                            wreck_hit = static_cast<wreck*>(target_);
+                            break;
+                        case target_kind::container:
+                            container_hit =
+                                static_cast<relic_container*>(target_);
+                            break;
+                        case target_kind::asteroid:
+                            asteroid_hit =
+                                static_cast<asteroid_rock*>(target_);
+                            break;
+                        default:
+                            break;
+                        }
+                    }
                 }
                 if (hit || wreck_hit || container_hit || asteroid_hit) {
                     station_menu_.close();

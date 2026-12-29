@@ -867,6 +867,21 @@ void test_mining_lasers_and_asteroids(const ship_class_def& cls,
     }
     check(reserves_ok, "large asteroids start with finite reserves");
 
+    {
+        const asteroid_rock* rock = rocks[0];
+        const float radius = rock->radius();
+        const Vector3 from {
+            rock->position.x + radius * 1.15f,
+            rock->position.y,
+            rock->position.z - 1000.0f
+        };
+        const Vector3 to {
+            from.x, from.y, rock->position.z + 1000.0f
+        };
+        check(rock->blocks_line(from, to),
+              "asteroid pick sphere covers the rendered rock rim");
+    }
+
     asteroid_field same_seed(renderer, 0x5eed1234u);
     bool deterministic = same_seed.mineable_rocks().size() == rocks.size();
     for (size_t i = 0; deterministic && i < rocks.size(); i++) {

@@ -254,7 +254,9 @@ bool asteroid_rock::blocks_line(const Vector3& from, const Vector3& to) const {
     }
 
     const Vector3 direction = Vector3Scale(delta, 1.0f / length);
-    const float hit_radius = radius();
+    // Render vertices can reach 1.2x the rock scale, so the pick sphere has
+    // to cover the visible silhouette.
+    const float hit_radius = radius() * 1.2f;
     const Vector3 offset = Vector3Subtract(from, position);
     const float b = Vector3DotProduct(offset, direction);
     const float c = Vector3DotProduct(offset, offset) - hit_radius * hit_radius;
