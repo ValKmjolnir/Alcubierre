@@ -114,6 +114,45 @@ void test_navigation(const ship_class_def& cls, null_renderer& renderer) {
     }
 }
 
+void test_repair_cooldown_persists(const ship_class_def& cls,
+                                   null_renderer& renderer) {
+    ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    const weapon_def* restorer = find_weapon("shield_restorer_s");
+    check(restorer != nullptr, "shield restorer is in the weapon catalog");
+    if (!restorer) {
+        return;
+    }
+    check(owner.install_weapon(0, *restorer)
+              && owner.install_weapon(1, *restorer),
+          "two shield restorers fit the corvette");
+    weapon_mount* first = owner.mount_at(0);
+    weapon_mount* second = owner.mount_at(1);
+    if (!first || !second) {
+        return;
+    }
+
+    const float max_shield = owner.max_health().shield;
+    owner.take_damage(100.0f);
+    owner.update(kStep);
+    check_near(owner.health().shield, max_shield, 0.01f,
+               "two shield restorers top off the shield");
+    check(first->cycle_progress() < 0.5f
+              && second->cycle_progress() < 0.5f,
+          "shield restorers enter cooldown after a combined over-heal");
+
+    owner.update(kStep);
+    owner.update(kStep);
+    check(first->cycle_progress() < 0.5f
+              && second->cycle_progress() < 0.5f,
+          "shield restorer cooldown keeps running while the shield is full");
+
+    owner.take_damage(100.0f);
+    const float damaged = owner.health().shield;
+    owner.update(kStep);
+    check_near(owner.health().shield, damaged, 0.01f,
+               "shield restorers stay on cooldown for follow-up damage");
+}
+
 void test_capacitor(const ship_class_def& cls, null_renderer& renderer) {
     ship unit(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
     const float full = unit.capacitor_max();
@@ -329,6 +368,7 @@ int main() {
         test_navigation(*cls, renderer);
         test_capacitor(*cls, renderer);
         test_weapon_cycle(*cls, renderer);
+        test_repair_cooldown_persists(*cls, renderer);
         test_player_loadout(*cls, renderer);
         test_skill_bonuses_on_ship(*cls, renderer);
     }

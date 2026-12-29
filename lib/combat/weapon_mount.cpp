@@ -637,25 +637,17 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
         active = wants && powered;
         cycling = wants;
 
-        if (wants) {
-            if (cooldown_ > 0.0f) {
-                cooldown_ -= dt;
+        cooldown_ = fmaxf(cooldown_ - dt, 0.0f);
+        if (wants && cooldown_ <= 0.0f && powered
+            && owner_->consume_capacitor(cap_cost)) {
+            const float amount = effective_repair();
+            if (def_->repair == repair_layer::shield) {
+                owner_->repair_shield(amount);
+            } else if (def_->repair == repair_layer::armor) {
+                owner_->repair_armor(amount);
             }
-            if (cooldown_ <= 0.0f) {
-                cooldown_ = 0.0f;
-                if (powered && owner_->consume_capacitor(cap_cost)) {
-                    const float amount = effective_repair();
-                    if (def_->repair == repair_layer::shield) {
-                        owner_->repair_shield(amount);
-                    } else if (def_->repair == repair_layer::armor) {
-                        owner_->repair_armor(amount);
-                    }
-                    cooldown_ = effective_cooldown();
-                    cycled = true;
-                }
-            }
-        } else {
-            cooldown_ = 0.0f;
+            cooldown_ = effective_cooldown();
+            cycled = true;
         }
     }
 
