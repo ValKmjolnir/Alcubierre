@@ -398,8 +398,11 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
         }
         if (unit.faction() != faction_id::none) {
             const reputation_state before = reputation_;
-            reputation_on_ship_destroyed(reputation_, unit.faction());
-            notify_reputation_changes(before);
+            if (reputation_on_player_kill(reputation_, unit.faction(),
+                                          unit.recent_attacker(),
+                                          player_ship_)) {
+                notify_reputation_changes(before);
+            }
         }
     });
     apply_skill_bonuses();

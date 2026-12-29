@@ -2,6 +2,10 @@
 
 #include <algorithm>
 
+#include "combat/targetable.hpp"
+#include "object/drone.hpp"
+#include "ship/ship.hpp"
+
 namespace {
 
 constexpr int kBaseBrokerFeePermille = 30;
@@ -184,6 +188,27 @@ void reputation_on_ship_destroyed(reputation_state& state, faction_id victim) {
     default:
         break;
     }
+}
+
+bool reputation_on_player_kill(reputation_state& state, faction_id victim,
+                               const targetable* attacker, const ship* player) {
+    if (!faction_valid(victim) || !attacker || !player) {
+        return false;
+    }
+    const bool player_attacker = attacker == player
+        || (attacker->kind() == target_kind::drone
+            && static_cast<const drone*>(attacker)->owner() == player);
+    if (!player_attacker) {
+        return false;
+    }
+    const reputation_state before = state;
+    reputation_on_ship_destroyed(state, victim);
+    for (int i = 0; i < kFactionCount; i++) {
+        if (state.standing[i] != before.standing[i]) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void reputation_on_mission_claimed(reputation_state& state,

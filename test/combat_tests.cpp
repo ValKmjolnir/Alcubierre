@@ -15,6 +15,7 @@
 #include "object/model_object.hpp"
 #include "object/wreck.hpp"
 #include "rendering/mesh_renderer.hpp"
+#include "reputation/reputation.hpp"
 #include "scenes/grid_def.hpp"
 #include "scenes/grid_scene.hpp"
 #include "ship/ore_def.hpp"
@@ -1477,6 +1478,93 @@ void test_ship_ai_movement(null_renderer& renderer) {
           "fleet scene defines the titan and warp-in AI cases");
 }
 
+void test_reputation_kill_credit(const ship_class_def& cls,
+                                 null_renderer& renderer) {
+    const drone_def* light = find_drone("light_drone");
+    check(light != nullptr,
+          "light drone definition is available for kill credit tests");
+    if (!light) {
+        return;
+    }
+    const ship_durability full {
+        light->shield, light->armor, light->structure
+    };
+
+    ship player(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    ship hostile(renderer, cls, { 0.0f, 0.0f, -100.0f }, 0.0f);
+    ship friendly(renderer, cls, { 0.0f, 0.0f, -200.0f }, 0.0f);
+    hostile.set_faction(faction_id::marauders);
+    friendly.set_faction(faction_id::verge);
+
+    {
+        friendly.record_attacker(&hostile);
+        reputation_state rep;
+        reputation_state_init(rep);
+        check(!reputation_on_player_kill(rep, friendly.faction(),
+                                         friendly.recent_attacker(), &player)
+                  && reputation_standing(rep, faction_id::verge) == 0
+                  && reputation_standing(rep, faction_id::marauders) == 0
+                  && reputation_standing(rep, faction_id::cygnus) == 0,
+              "hostile NPC killing a friendly NPC leaves player standing unchanged");
+    }
+
+    {
+        friendly.record_attacker(&player);
+        reputation_state rep;
+        reputation_state_init(rep);
+        check(reputation_on_player_kill(rep, friendly.faction(),
+                                        friendly.recent_attacker(), &player)
+                  && reputation_standing(rep, faction_id::verge) == -5
+                  && reputation_standing(rep, faction_id::marauders) == 1,
+              "player killing a friendly ship still costs that faction standing");
+    }
+
+    {
+        hostile.record_attacker(&player);
+        reputation_state rep;
+        reputation_state_init(rep);
+        check(reputation_on_player_kill(rep, hostile.faction(),
+                                        hostile.recent_attacker(), &player)
+                  && reputation_standing(rep, faction_id::marauders) == -5
+                  && reputation_standing(rep, faction_id::verge) == 1
+                  && reputation_standing(rep, faction_id::cygnus) == 1,
+              "player killing a hostile ship still earns standings");
+    }
+
+    {
+        drone attacker(renderer, *light, player, { 0.0f, 0.0f, -60.0f }, 0.0f,
+                       full, 1.0f, 1.0f, 1.0f, 0.0f);
+        hostile.record_attacker(&attacker);
+        reputation_state rep;
+        reputation_state_init(rep);
+        check(reputation_on_player_kill(rep, hostile.faction(),
+                                        hostile.recent_attacker(), &player)
+                  && reputation_standing(rep, faction_id::marauders) == -5,
+              "kill by the player's drone is credited to the player");
+    }
+
+    {
+        drone other_drone(renderer, *light, hostile, { 0.0f, 0.0f, -80.0f },
+                          0.0f, full, 1.0f, 1.0f, 1.0f, 0.0f);
+        friendly.record_attacker(&other_drone);
+        reputation_state rep;
+        reputation_state_init(rep);
+        check(!reputation_on_player_kill(rep, friendly.faction(),
+                                         friendly.recent_attacker(), &player)
+                  && reputation_standing(rep, faction_id::verge) == 0,
+              "kill by another ship's drone is not credited to the player");
+    }
+
+    {
+        reputation_state rep;
+        reputation_state_init(rep);
+        check(!reputation_on_player_kill(rep, friendly.faction(), nullptr,
+                                         &player)
+                  && reputation_standing(rep, faction_id::verge) == 0,
+              "kill with no recent attacker is not credited to the player");
+    }
+}
+
 void run_combat_tests() {
     test_weapon_catalog_contracts();
     test_shield_bubble_lifecycle();
@@ -1502,6 +1590,7 @@ void run_combat_tests() {
     test_turret_arc_and_online_gating(*cls, renderer);
     test_mining_lasers_and_asteroids(*cls, renderer);
     test_drone_combat(*cls, renderer);
+    test_reputation_kill_credit(*cls, renderer);
     test_mining_drones(*cls, renderer);
     test_picket_respawn(renderer);
     test_ship_ai_movement(renderer);

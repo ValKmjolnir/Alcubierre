@@ -3,6 +3,9 @@
 #include "scenes/scene_id.hpp"
 #include "ship/ship_relation.hpp"
 
+class ship;
+class targetable;
+
 enum class faction_id : int {
     none = -1,
     verge = 0,
@@ -57,6 +60,8 @@ int reputation_sales_tax_permille_for(const reputation_state& state,
                                       faction_id id);
 
 void reputation_on_ship_destroyed(reputation_state& state, faction_id victim);
+bool reputation_on_player_kill(reputation_state& state, faction_id victim,
+                               const targetable* attacker, const ship* player);
 void reputation_on_mission_claimed(reputation_state& state, faction_id faction);
 void reputation_on_contract_completed(reputation_state& state,
                                       faction_id faction);
