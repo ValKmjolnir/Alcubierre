@@ -2362,6 +2362,47 @@ void game::handle_dev_action(const dev_panel_result& action) {
         }
         break;
     }
+    case dev_panel_action::spawn_friendly_ship:
+    case dev_panel_action::spawn_hostile_ship: {
+        if (!active_scene_ || !player_ship_ || in_pod_ || player_dead_
+            || station_docked()) {
+            return;
+        }
+        grid_scene* grid = dynamic_cast<grid_scene*>(active_scene_.get());
+        if (!grid) {
+            return;
+        }
+        const bool friendly =
+            action.action == dev_panel_action::spawn_friendly_ship;
+        grid_ship_spec spec;
+        spec.ship_class = "corvette_glb";
+        spec.weapons = { "pulse_laser_s", "pulse_laser_s", "autocannon_s" };
+        spec.relation = friendly ? ship_relation::friendly
+                                 : ship_relation::hostile;
+        spec.faction = friendly ? faction_id::verge : faction_id::marauders;
+        spec.auto_engage = true;
+        spec.aim_at_player = !friendly;
+        spec.ai_behavior = ship_ai_behavior::orbit;
+
+        const Vector3 forward = Vector3Transform(
+            Vector3 { 0.0f, 0.0f, -1.0f },
+            MatrixRotateY(player_ship_->yaw_deg() * DEG2RAD));
+        const Vector3 right = Vector3Normalize(
+            Vector3CrossProduct(forward, Vector3 { 0.0f, 1.0f, 0.0f }));
+        const float distance = std::max(
+            300.0f, player_ship_->ship_class().length * 2.0f + 200.0f);
+        const int slot = static_cast<int>(active_scene_->ships().size()) % 5;
+        spec.position = Vector3Add(
+            Vector3Add(player_ship_->position(),
+                       Vector3Scale(forward, distance)),
+            Vector3Scale(right, (slot - 2) * 60.0f));
+        spec.yaw_deg = player_ship_->yaw_deg() + 180.0f;
+        if (!grid->spawn_ship(spec)) {
+            return;
+        }
+        refresh_reputation_relations();
+        break;
+    }
     case dev_panel_action::manual_save: {
         request_manual_save();
         break;

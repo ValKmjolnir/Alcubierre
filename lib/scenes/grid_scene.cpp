@@ -205,45 +205,12 @@ void grid_scene::build(mesh_renderer& renderer) {
     }
     size_t ship_index = 0;
     for (const grid_ship_spec& spec : def_->ships) {
-        ship* unit = nullptr;
-        if (spec.warp_in) {
-            unit = &objects_.add<warp_in_ship>(
-                renderer, ship_class_of(spec.ship_class), spec.warp_in_start,
-                spec.warp_in_end, spec.warp_in_yaw_deg);
-        } else {
-            unit = &objects_.add<ship>(
-                renderer, ship_class_of(spec.ship_class), spec.position,
-                spec.yaw_deg);
-        }
-        unit->set_relation(spec.relation);
-        unit->set_faction(spec.faction);
-        install_weapons(*unit, spec.weapons);
-        if (saved_site && ship_index < saved_site->ships.size()) {
-            unit->restore_runtime_state(saved_site->ships[ship_index]);
-        }
-        if (unit->destroyed()) {
-            wreck_spawned_.push_back(unit);
-        }
-        if (spec.aim_at_player && spec.relation == ship_relation::hostile
-            && !unit->destroyed()) {
-            unit->aim_at(player);
-        }
-
-        ships_.push_back(unit);
-        site_ships_.push_back(unit);
-        ship_ai_runtime ai;
-        ai.profile = ship_ai_profile_for(spec.ai_behavior);
-        ai.active = spec.relation != ship_relation::neutral;
-        ship_ai_.push_back(ai);
+        const ship_runtime_state* saved_runtime =
+            saved_site && ship_index < saved_site->ships.size()
+            ? &saved_site->ships[ship_index]
+            : nullptr;
+        add_ship_unit(spec, saved_runtime, true);
         ship_index++;
-        if (spec.relation == ship_relation::hostile) {
-            hostiles_.push_back(unit);
-        } else if (spec.relation == ship_relation::friendly) {
-            friendlies_.push_back(unit);
-        }
-        if (spec.auto_engage && !unit->destroyed()) {
-            engaged_.push_back(unit);
-        }
     }
 
     for (ship* unit : engaged_) {
@@ -255,7 +222,59 @@ void grid_scene::build(mesh_renderer& renderer) {
             unit->aim_at(*next);
         }
     }
-    ship_respawn_timers_.assign(site_ships_.size(), 0.0f);
+}
+
+ship* grid_scene::add_ship_unit(const grid_ship_spec& spec,
+                                const ship_runtime_state* saved_state,
+                                bool restore_aim) {
+    if (!renderer_) {
+        return nullptr;
+    }
+    ship* unit = nullptr;
+    if (spec.warp_in) {
+        unit = &objects_.add<warp_in_ship>(
+            *renderer_, ship_class_of(spec.ship_class), spec.warp_in_start,
+            spec.warp_in_end, spec.warp_in_yaw_deg);
+    } else {
+        unit = &objects_.add<ship>(
+            *renderer_, ship_class_of(spec.ship_class), spec.position,
+            spec.yaw_deg);
+    }
+    unit->set_relation(spec.relation);
+    unit->set_faction(spec.faction);
+    install_weapons(*unit, spec.weapons);
+    if (saved_state) {
+        unit->restore_runtime_state(*saved_state);
+    }
+    if (unit->destroyed()) {
+        wreck_spawned_.push_back(unit);
+    }
+    if (restore_aim && spec.aim_at_player
+        && spec.relation == ship_relation::hostile
+        && player_ && !unit->destroyed()) {
+        unit->aim_at(*player_);
+    }
+
+    ships_.push_back(unit);
+    site_ships_.push_back(unit);
+    ship_ai_runtime ai;
+    ai.profile = ship_ai_profile_for(spec.ai_behavior);
+    ai.active = unit->relation() != ship_relation::neutral;
+    ship_ai_.push_back(ai);
+    ship_respawn_timers_.push_back(0.0f);
+    if (unit->relation() == ship_relation::hostile) {
+        hostiles_.push_back(unit);
+    } else if (unit->relation() == ship_relation::friendly) {
+        friendlies_.push_back(unit);
+    }
+    if (spec.auto_engage && !unit->destroyed()) {
+        engaged_.push_back(unit);
+    }
+    return unit;
+}
+
+ship* grid_scene::spawn_ship(const grid_ship_spec& spec) {
+    return add_ship_unit(spec, nullptr, true);
 }
 
 bool grid_scene::hits_station(const Ray& ray) const {

@@ -1580,6 +1580,55 @@ void test_reputation_kill_credit(const ship_class_def& cls,
     }
 }
 
+void test_dev_spawn_ship(null_renderer& renderer) {
+    grid_def def;
+    def.id = scene_id::fleet;
+    def.ship_class = "corvette_glb";
+    def.player_weapons = { "pulse_laser_s" };
+    grid_scene scene(lighting_system::instance(), def);
+    scene.build(renderer);
+    reputation_state rep;
+    reputation_state_init(rep);
+
+    grid_ship_spec friendly;
+    friendly.ship_class = "corvette_glb";
+    friendly.weapons = { "pulse_laser_s" };
+    friendly.relation = ship_relation::friendly;
+    friendly.faction = faction_id::verge;
+    friendly.auto_engage = true;
+    friendly.position = { 0.0f, 0.0f, -300.0f };
+    ship* added_friendly = scene.spawn_ship(friendly);
+    check(added_friendly != nullptr && scene.ships().size() == 1
+              && added_friendly->relation() == ship_relation::friendly,
+          "runtime ship spawn adds a non-player ship");
+
+    grid_ship_spec hostile = friendly;
+    hostile.relation = ship_relation::hostile;
+    hostile.faction = faction_id::marauders;
+    hostile.aim_at_player = true;
+    hostile.position = { 0.0f, 0.0f, -400.0f };
+    ship* added_hostile = scene.spawn_ship(hostile);
+    scene.apply_reputation(rep);
+    bool has_friendly = false;
+    bool has_hostile = false;
+    for (ship* unit : scene.friendlies()) {
+        has_friendly = has_friendly || unit == added_friendly;
+    }
+    for (ship* unit : scene.hostiles()) {
+        has_hostile = has_hostile || unit == added_hostile;
+    }
+    check(added_hostile != nullptr && has_friendly && has_hostile,
+          "spawned ships enter the friendly and hostile lists");
+    scene.update(kStep);
+    check(added_hostile && added_hostile->current_target() == scene.player(),
+          "spawned hostile engages the player through the normal AI path");
+
+    added_hostile->take_damage(1000000.0f);
+    scene.update(kStep);
+    check(added_hostile->destroyed(),
+          "runtime spawned ship can be destroyed without disturbing respawn");
+}
+
 void run_combat_tests() {
     test_weapon_catalog_contracts();
     test_shield_bubble_lifecycle();
@@ -1608,6 +1657,7 @@ void run_combat_tests() {
     test_reputation_kill_credit(*cls, renderer);
     test_mining_drones(*cls, renderer);
     test_picket_respawn(renderer);
+    test_dev_spawn_ship(renderer);
     test_ship_ai_movement(renderer);
     test_model_mesh_picking(renderer);
 }

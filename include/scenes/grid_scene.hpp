@@ -26,6 +26,9 @@ public:
     bool station_dock_exit(Vector3& position, Vector3& forward) const override;
     bool station_capital_berth(Vector3& position, Vector3& forward) const override;
 
+    // Runtime spawn used by test/debug tooling; shares the normal ship build path.
+    ship* spawn_ship(const grid_ship_spec& spec);
+
     bool site_complete() const override;
     std::string ai_debug_text(const ship* unit) const override;
     scene_id id() const override { return def_->id; }
@@ -43,6 +46,9 @@ private:
         bool active = false;
     };
 
+    ship* add_ship_unit(const grid_ship_spec& spec,
+                        const ship_runtime_state* saved_state,
+                        bool restore_aim);
     targetable* nearest_opponent(const ship& seeker) const;
     bool is_valid_opponent(const ship& seeker,
                            const targetable* candidate) const;

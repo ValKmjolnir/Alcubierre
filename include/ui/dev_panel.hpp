@@ -21,6 +21,8 @@ enum class dev_panel_action {
     goto_scene,
     reset_scene,
     dock_at,
+    spawn_friendly_ship,
+    spawn_hostile_ship,
     skip_economy,
     step_simulation,
     set_standing,

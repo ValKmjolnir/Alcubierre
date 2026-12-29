@@ -98,6 +98,8 @@ struct world_geom {
     Rectangle save {};
     Rectangle econ[4] {};
     Rectangle sim[2] {};
+    Rectangle spawn_friendly {};
+    Rectangle spawn_hostile {};
 };
 
 struct rep_geom {
@@ -285,7 +287,7 @@ world_geom world_geometry(const content_box& b) {
     const float s = b.s;
     world_geom g;
     g.info_y = b.top;
-    g.list = make_list(b.top + ui_scaled(44, s), b.bottom - ui_scaled(76, s),
+    g.list = make_list(b.top + ui_scaled(44, s), b.bottom - ui_scaled(108, s),
                        s);
     const int gap = ui_scaled(4, s, 2);
     const int by = g.list.bottom + ui_scaled(6, s, 2);
@@ -315,6 +317,14 @@ world_geom world_geometry(const content_box& b) {
     };
     g.sim[1] = {
         float(b.left + 5 * (tw + gap)), float(ty), float(tw), float(bh)
+    };
+    const int sy = ty + bh + gap;
+    const int sw = (b.right - b.left - gap) / 2;
+    g.spawn_friendly = {
+        float(b.left), float(sy), float(sw), float(bh)
+    };
+    g.spawn_hostile = {
+        float(b.left + sw + gap), float(sy), float(sw), float(bh)
     };
     return g;
 }
@@ -732,6 +742,15 @@ dev_panel_result dev_panel::update_world(const layout&,
             return result;
         }
     }
+    const bool can_spawn = can_jump && !ctx.docked && ctx.scene;
+    if (can_spawn && CheckCollisionPointRec(mouse, g.spawn_friendly)) {
+        result.action = dev_panel_action::spawn_friendly_ship;
+        return result;
+    }
+    if (can_spawn && CheckCollisionPointRec(mouse, g.spawn_hostile)) {
+        result.action = dev_panel_action::spawn_hostile_ship;
+        return result;
+    }
     return result;
 }
 
@@ -1129,6 +1148,11 @@ void dev_panel::draw_world(const layout&, const dev_panel_context& ctx) const {
                 CheckCollisionPointRec(mouse, g.sim[0]), button_font);
     draw_button(g.sim[1], "SIM +5s", true,
                 CheckCollisionPointRec(mouse, g.sim[1]), button_font);
+    const bool can_spawn = can_jump && !ctx.docked && ctx.scene;
+    draw_button(g.spawn_friendly, "SPAWN FRIENDLY", can_spawn,
+                CheckCollisionPointRec(mouse, g.spawn_friendly), button_font);
+    draw_button(g.spawn_hostile, "SPAWN HOSTILE", can_spawn,
+                CheckCollisionPointRec(mouse, g.spawn_hostile), button_font);
 }
 
 void dev_panel::draw_reputation(const layout&,
