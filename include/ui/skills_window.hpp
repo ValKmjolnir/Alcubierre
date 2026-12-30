@@ -2,6 +2,8 @@
 
 #include <raylib.h>
 
+#include <vector>
+
 #include "ui/modal_stack.hpp"
 
 struct skill_state;
@@ -18,8 +20,8 @@ struct skills_window_result {
     int index = -1;
 };
 
-// Draggable station window listing the skill catalog, current levels and
-// training progress.
+// Draggable station window presenting the skill catalog as a prerequisite
+// tech tree with training progress.
 class skills_window: public modal_layer {
 public:
     void open(const Rectangle& avoid);
@@ -34,36 +36,53 @@ public:
     void draw(const skill_state& skills) const;
 
 private:
+    struct node_box {
+        int skill = -1;
+        float x = 0.0f;
+        float y = 0.0f;
+    };
+
     struct layout {
         Rectangle panel {};
         Rectangle close {};
+        Rectangle viewport {};
         Rectangle action {};
         Rectangle dequeue {};
         int padding = 0;
         int header_height = 0;
-        int rows_top = 0;
-        int rows_bottom = 0;
-        int row_height = 0;
-        int rows_visible = 0;
+        int detail_height = 0;
+        int action_height = 0;
+        float content_width = 0.0f;
+        float content_height = 0.0f;
+        float node_width = 0.0f;
+        float node_height = 0.0f;
+        std::vector<node_box> nodes;
     };
 
     enum class press_kind {
         none,
         close,
-        row,
+        node,
         action,
-        dequeue
+        dequeue,
+        pan
     };
 
     layout compute_layout(const Rectangle& avoid) const;
     layout layout_for(const Rectangle& panel) const;
-    int row_at(const layout& l, Vector2 mouse, int row_count) const;
+    int node_at(const layout& l, Vector2 mouse) const;
+    Rectangle node_rect(const layout& l, const node_box& box) const;
 
     bool visible_ = false;
     int selected_ = 0;
-    int scroll_ = 0;
+    float scroll_x_ = 0.0f;
+    float scroll_y_ = 0.0f;
     bool dragging_ = false;
+    bool panning_ = false;
     Vector2 drag_offset_ {};
+    Vector2 pan_origin_ {};
+    float pan_scroll_x_ = 0.0f;
+    float pan_scroll_y_ = 0.0f;
     press_kind pressed_kind_ = press_kind::none;
     int pressed_index_ = -1;
     Rectangle rect_ {};
