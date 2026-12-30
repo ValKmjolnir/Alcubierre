@@ -88,10 +88,10 @@ Rectangle station_panel::button_bounds(const Rectangle& panel, int index) const 
     const float gap = ui_scaled(int(kButtonGap), s);
     const float bottom = panel.y + panel.height - padding - button_height;
     const float row_gap = ui_scaled(6, s, 3);
-    if (index >= 4 && index <= 6) {
+    if (index >= 4 && index <= 5) {
         const int slot = index - 4;
         const float slot_width =
-            (panel.width - 2.0f * padding - row_gap * 2.0f) / 3.0f;
+            (panel.width - 2.0f * padding - row_gap) / 2.0f;
         return {
             panel.x + padding + float(slot) * (slot_width + row_gap),
             bottom,
@@ -116,9 +116,8 @@ station_panel_action station_panel::action_for(int index) {
     case 1: return station_panel_action::hangar;
     case 2: return station_panel_action::market;
     case 3: return station_panel_action::mission;
-    case 4: return station_panel_action::skill;
-    case 5: return station_panel_action::clone;
-    case 6: return station_panel_action::undock;
+    case 4: return station_panel_action::clone;
+    case 5: return station_panel_action::undock;
     default: return station_panel_action::none;
     }
 }
@@ -143,7 +142,7 @@ station_panel_action station_panel::update() {
 
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
         pressed_ = -1;
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 6; i++) {
             if (CheckCollisionPointRec(mouse, button_bounds(panel, i))) {
                 pressed_ = i;
                 break;
@@ -166,9 +165,8 @@ station_panel_action station_panel::update() {
     case 1: return station_panel_action::hangar;
     case 2: return station_panel_action::market;
     case 3: return station_panel_action::mission;
-    case 4: return station_panel_action::skill;
-    case 5: return station_panel_action::clone;
-    case 6: return station_panel_action::undock;
+    case 4: return station_panel_action::clone;
+    case 5: return station_panel_action::undock;
     default: return station_panel_action::none;
     }
 }
@@ -268,10 +266,10 @@ void station_panel::draw(const char* region, const char* system,
 
     const char* labels[] = {
         "STORAGE", "HANGAR", "MARKET", "MISSIONS",
-        "SKILLS", "CLONE", "UNDOCK"
+        "CLONE", "UNDOCK"
     };
     const int label_size = ui_scaled(13, s, 9);
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 6; i++) {
         const Rectangle button = button_bounds(panel, i);
         const bool hovered =
             CheckCollisionPointRec(GetMousePosition(), button);

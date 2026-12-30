@@ -12,7 +12,6 @@ enum class station_panel_action {
     hangar,
     market,
     mission,
-    skill,
     clone,
     undock
 };

@@ -1,4 +1,4 @@
-#include "ui/skills_window.hpp"
+#include "ui/skills_tree.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,27 +6,18 @@
 #include <vector>
 
 #include "skills/skill.hpp"
-#include "ui/close_button.hpp"
 #include "ui/ui_metrics.hpp"
 
 namespace {
 
-constexpr float kPanelMinWidth = 420.0f;
 constexpr float kNodeWidth = 176.0f;
-constexpr float kNodeHeight = 48.0f;
+constexpr float kNodeHeight = 46.0f;
 constexpr float kNodeGapX = 32.0f;
-constexpr float kNodeGapY = 10.0f;
-constexpr float kMargin = 24.0f;
-constexpr float kPanelGap = 16.0f;
-constexpr float kPadding = 12.0f;
-constexpr float kHeaderHeight = 48.0f;
+constexpr float kNodeGapY = 8.0f;
 constexpr float kDetailHeight = 22.0f;
 constexpr float kActionHeight = 34.0f;
 
-const Color kBackground { 10, 14, 20, 236 };
-const Color kHeaderFill { 0, 221, 255, 28 };
 const Color kBorder { 0, 221, 255, 110 };
-const Color kDivider { 0, 221, 255, 70 };
 const Color kAccent { 0, 221, 255, 255 };
 const Color kText { 200, 212, 226, 255 };
 const Color kTextBright { 236, 245, 255, 255 };
@@ -44,7 +35,6 @@ const Color kNodeBar { 26, 32, 42, 230 };
 const Color kButton { 12, 18, 26, 230 };
 const Color kButtonHover { 0, 221, 255, 45 };
 const Color kButtonDisabled { 8, 12, 18, 160 };
-const Color kShadow { 0, 0, 0, 110 };
 
 void draw_button(const Rectangle& rect, const char* label, bool enabled,
                  bool hovered, int font_size) {
@@ -98,101 +88,43 @@ void draw_tree_edge(const Rectangle& from, const Rectangle& to, bool met) {
 
 }
 
-void skills_window::open(const Rectangle& avoid) {
-    visible_ = true;
+void skills_tree_view::reset() {
     selected_ = 0;
     scroll_x_ = 0.0f;
     scroll_y_ = 0.0f;
-    dragging_ = false;
     panning_ = false;
     pressed_kind_ = press_kind::none;
     pressed_index_ = -1;
-    rect_ = compute_layout(avoid).panel;
 }
 
-void skills_window::close() {
-    visible_ = false;
-    dragging_ = false;
-    panning_ = false;
-    pressed_kind_ = press_kind::none;
-    pressed_index_ = -1;
-    rect_ = {};
-}
-
-bool skills_window::captures_pointer() const {
-    if (!visible_) {
-        return false;
-    }
-    return CheckCollisionPointRec(GetMousePosition(), rect_);
-}
-
-skills_window::layout skills_window::compute_layout(
-    const Rectangle& avoid) const {
-    const float s = ui_metrics_current().hud_scale;
-    const float margin = float(ui_scaled(int(kMargin), s));
-    const float gap = float(ui_scaled(int(kPanelGap), s));
-    const float screen_height = float(GetScreenHeight());
-    const layout metrics = layout_for({ 0.0f, 0.0f, 0.0f, 0.0f });
-    const float small_gap = float(ui_scaled(6, s, 2));
-    const float chrome_width = float(metrics.padding) * 2.0f;
-    const float chrome_height = float(metrics.header_height)
-        + float(metrics.padding) * 2.0f
-        + float(metrics.detail_height)
-        + float(metrics.action_height)
-        + small_gap * 2.0f;
-    const float desired_width = std::max(
-        metrics.content_width + chrome_width,
-        float(ui_scaled(int(kPanelMinWidth), s)));
-    const float available = avoid.x - gap - margin;
-    const float width = std::max(std::min(desired_width, available), 120.0f);
-    const float max_height = std::max(
-        screen_height - 2.0f * margin, 1.0f);
-    const float min_height = std::min(
-        float(ui_scaled(200, s)), max_height);
-    const float height = std::max(
-        std::min(metrics.content_height + chrome_height, max_height),
-        min_height);
-    return layout_for({
-        margin, (screen_height - height) * 0.5f, width, height
-    });
-}
-
-skills_window::layout skills_window::layout_for(
-    const Rectangle& panel) const {
+skills_tree_view::layout skills_tree_view::layout_for(
+    const Rectangle& area) const {
     const float s = ui_metrics_current().hud_scale;
     layout l;
-    l.panel = panel;
-    l.padding = ui_scaled(int(kPadding), s);
-    l.header_height = ui_scaled(int(kHeaderHeight), s);
-    l.detail_height = ui_scaled(int(kDetailHeight), s);
+    l.detail_height = ui_scaled(int(kDetailHeight), s, 14);
     l.action_height = ui_scaled(int(kActionHeight), s, 22);
-    l.close = close_button_rect(panel);
-
     const int small_gap = ui_scaled(6, s, 2);
-    const int action_top = int(panel.y + panel.height) - l.padding
-        - l.action_height;
-    const int detail_top = action_top - small_gap - l.detail_height;
-    const int viewport_top = int(panel.y) + l.header_height + l.padding;
-    const int viewport_bottom = detail_top - small_gap;
+    const int action_top = int(area.y + area.height) - l.action_height;
+    l.detail_top = action_top - small_gap - l.detail_height;
+    const int viewport_bottom = l.detail_top - small_gap;
     l.viewport = {
-        panel.x + float(l.padding),
-        float(viewport_top),
-        panel.width - 2.0f * float(l.padding),
-        float(std::max(viewport_bottom - viewport_top, 1))
+        area.x,
+        area.y,
+        area.width,
+        float(std::max(viewport_bottom - int(area.y), 1))
     };
 
     const int gap = ui_scaled(8, s, 4);
-    const float content_width = panel.width - 2.0f * float(l.padding);
     float dequeue_width = std::max(
-        float(ui_scaled(140, s, 76)), content_width * 0.26f);
-    if (content_width - dequeue_width - float(gap) < 80.0f) {
+        float(ui_scaled(140, s, 76)), area.width * 0.26f);
+    if (area.width - dequeue_width - float(gap) < 80.0f) {
         dequeue_width = std::max(
-            content_width - float(gap) - 80.0f, 0.0f);
+            area.width - float(gap) - 80.0f, 0.0f);
     }
     l.action = {
-        panel.x + float(l.padding),
+        area.x,
         float(action_top),
-        content_width - dequeue_width - float(gap),
+        area.width - dequeue_width - float(gap),
         float(l.action_height)
     };
     l.dequeue = {
@@ -375,8 +307,8 @@ skills_window::layout skills_window::layout_for(
     return l;
 }
 
-Rectangle skills_window::node_rect(const layout& l,
-                                   const node_box& box) const {
+Rectangle skills_tree_view::node_rect(const layout& l,
+                                      const node_box& box) const {
     return {
         l.viewport.x + box.x - scroll_x_,
         l.viewport.y + box.y - scroll_y_,
@@ -385,7 +317,7 @@ Rectangle skills_window::node_rect(const layout& l,
     };
 }
 
-int skills_window::node_at(const layout& l, Vector2 mouse) const {
+int skills_tree_view::node_at(const layout& l, Vector2 mouse) const {
     if (!CheckCollisionPointRec(mouse, l.viewport)) {
         return -1;
     }
@@ -397,27 +329,10 @@ int skills_window::node_at(const layout& l, Vector2 mouse) const {
     return -1;
 }
 
-skills_window_result skills_window::update(const skill_state& skills,
-                                           const Rectangle& avoid) {
-    skills_window_result result;
-    if (!visible_) {
-        return result;
-    }
-    const layout initial = compute_layout(avoid);
-    const int screen_width = GetScreenWidth();
-    const int screen_height = GetScreenHeight();
-    if (int(rect_.width) != int(initial.panel.width)
-        || int(rect_.height) != int(initial.panel.height)) {
-        rect_ = initial.panel;
-        dragging_ = false;
-    }
-    rect_.x = std::clamp(
-        rect_.x, 0.0f,
-        float(std::max(screen_width - int(rect_.width), 0)));
-    rect_.y = std::clamp(
-        rect_.y, 0.0f,
-        float(std::max(screen_height - int(rect_.height), 0)));
-    layout l = layout_for(rect_);
+skills_tree_result skills_tree_view::update(const skill_state& skills,
+                                            const Rectangle& area) {
+    skills_tree_result result;
+    const layout l = layout_for(area);
     const Vector2 mouse = GetMousePosition();
     const int node_count = int(l.nodes.size());
     if (node_count > 0) {
@@ -434,14 +349,7 @@ skills_window_result skills_window::update(const skill_state& skills,
         pressed_kind_ = press_kind::none;
         pressed_index_ = -1;
         panning_ = false;
-        if (CheckCollisionPointRec(mouse, l.close)) {
-            pressed_kind_ = press_kind::close;
-        } else if (CheckCollisionPointRec(mouse, {
-                l.panel.x, l.panel.y, l.panel.width,
-                float(l.header_height) })) {
-            dragging_ = true;
-            drag_offset_ = { mouse.x - rect_.x, mouse.y - rect_.y };
-        } else if (CheckCollisionPointRec(mouse, l.action)) {
+        if (CheckCollisionPointRec(mouse, l.action)) {
             pressed_kind_ = press_kind::action;
         } else if (CheckCollisionPointRec(mouse, l.dequeue)) {
             pressed_kind_ = press_kind::dequeue;
@@ -460,23 +368,6 @@ skills_window_result skills_window::update(const skill_state& skills,
         }
     }
 
-    if (dragging_) {
-        if (!IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
-            dragging_ = false;
-            pressed_kind_ = press_kind::none;
-            pressed_index_ = -1;
-            return result;
-        }
-        rect_.x = std::clamp(
-            mouse.x - drag_offset_.x, 0.0f,
-            float(std::max(screen_width - int(rect_.width), 0)));
-        rect_.y = std::clamp(
-            mouse.y - drag_offset_.y, 0.0f,
-            float(std::max(screen_height - int(rect_.height), 0)));
-        l = layout_for(rect_);
-        return result;
-    }
-
     if (panning_) {
         if (IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
             scroll_x_ = std::clamp(
@@ -490,7 +381,7 @@ skills_window_result skills_window::update(const skill_state& skills,
         panning_ = false;
     }
 
-    if (CheckCollisionPointRec(mouse, l.panel)) {
+    if (CheckCollisionPointRec(mouse, l.viewport)) {
         const float wheel = GetMouseWheelMove();
         if (wheel != 0.0f) {
             const float step = float(ui_scaled(48,
@@ -515,10 +406,6 @@ skills_window_result skills_window::update(const skill_state& skills,
     pressed_kind_ = press_kind::none;
     pressed_index_ = -1;
 
-    if (kind == press_kind::close && CheckCollisionPointRec(mouse, l.close)) {
-        close();
-        return result;
-    }
     if (kind == press_kind::node) {
         const int node = node_at(l, mouse);
         if (node >= 0 && node == pressed_node) {
@@ -535,7 +422,7 @@ skills_window_result skills_window::update(const skill_state& skills,
     if (kind == press_kind::dequeue) {
         if (CheckCollisionPointRec(mouse, l.dequeue)
             && skill_queued_levels(skills, selected_) > 0) {
-            result.action = skills_window_action::dequeue;
+            result.action = skills_tree_action::dequeue;
             result.index = selected_;
         }
         return result;
@@ -551,75 +438,41 @@ skills_window_result skills_window::update(const skill_state& skills,
     }
     if (active < 0) {
         if (skill_can_train(skills, selected_)) {
-            result.action = skills_window_action::train;
+            result.action = skills_tree_action::train;
             result.index = selected_;
         }
     } else if (skill_can_queue_more(skills, selected_)) {
-        result.action = skills_window_action::queue;
+        result.action = skills_tree_action::queue;
         result.index = selected_;
     }
     return result;
 }
 
-void skills_window::draw(const skill_state& skills) const {
-    if (!visible_) {
-        return;
-    }
+void skills_tree_view::draw(const skill_state& skills,
+                            const Rectangle& area) const {
     const float s = ui_metrics_current().hud_scale;
-    const layout l = layout_for(rect_);
+    const layout l = layout_for(area);
     const Vector2 mouse = GetMousePosition();
-    const int title_font = ui_scaled(18, s, 12);
     const int node_name_font = ui_scaled(12, s, 9);
     const int node_small_font = ui_scaled(10, s, 8);
     const int detail_font = ui_scaled(11, s, 9);
-    const int small_font = ui_scaled(11, s, 9);
-    const int x = int(l.panel.x);
-    const int y = int(l.panel.y);
-    const int width = int(l.panel.width);
-    const int height = int(l.panel.height);
-
-    DrawRectangle(x + 3, y + 3, width, height, kShadow);
-    DrawRectangleRec(l.panel, kBackground);
-    DrawRectangle(x, y, width, l.header_height, kHeaderFill);
-    DrawRectangleLinesEx(l.panel, 1.0f, kBorder);
-    DrawRectangle(x, y + l.header_height - 1, width, 1, kDivider);
-    DrawText("SKILL TREE", x + l.padding,
-             y + (l.header_height - title_font) / 2, title_font,
-             kTextBright);
+    const int x = int(area.x);
+    const int width = int(area.width);
 
     const skill_def* defs = skill_definitions();
     const int row_count = skill_definition_count();
     const int active = skill_active(skills);
-    char header_status[96];
-    Color status_color = kMuted;
-    if (active >= 0 && active < row_count) {
-        const int queued = skill_queue_size(skills);
-        if (queued > 0) {
-            snprintf(header_status, sizeof(header_status),
-                     "TRAINING  %d%%  |  QUEUE %d",
-                     int(skill_progress_fraction(skills, active) * 100.0f),
-                     queued);
-        } else {
-            snprintf(header_status, sizeof(header_status),
-                     "TRAINING  %d%%",
-                     int(skill_progress_fraction(skills, active) * 100.0f));
-        }
-        status_color = kReady;
-    } else {
-        snprintf(header_status, sizeof(header_status), "NO SKILL TRAINING");
-    }
-    draw_right(header_status, int(l.close.x) - ui_scaled(10, s),
-               y + (l.header_height - small_font) / 2, small_font,
-               status_color);
-    draw_close_button(l.close, CheckCollisionPointRec(mouse, l.close));
-
     const int hovered_node = node_at(l, mouse);
     const int inner_pad = ui_scaled(8, s, 4);
     const int bar_height = ui_scaled(3, s, 2);
+
     BeginScissorMode(int(l.viewport.x), int(l.viewport.y),
                      int(l.viewport.width), int(l.viewport.height));
 
     for (const node_box& box : l.nodes) {
+        if (box.skill < 0 || box.skill >= row_count) {
+            continue;
+        }
         const skill_def& def = defs[box.skill];
         const Rectangle child = node_rect(l, box);
         for (int p = 0; p < def.prereq_count; p++) {
@@ -700,7 +553,7 @@ void skills_window::draw(const skill_state& skills) const {
         snprintf(level_text, sizeof(level_text), "LV %d/%d",
                  level, kSkillMaxLevel);
         const int level_width = MeasureText(level_text, node_small_font);
-        const int line_y = int(r.y) + ui_scaled(21, s, 16);
+        const int line_y = int(r.y) + ui_scaled(20, s, 15);
         const Color level_color = locked ? kMuted
             : maxed ? kReady
             : is_active ? kReady
@@ -742,7 +595,7 @@ void skills_window::draw(const skill_state& skills) const {
                           - ui_scaled(6, s, 3), 20),
                       node_small_font, 8, status_text_color);
 
-        const int bar_y = int(r.y + r.height) - ui_scaled(9, s, 6);
+        const int bar_y = int(r.y + r.height) - ui_scaled(8, s, 5);
         const int bar_width = inner_width;
         DrawRectangle(text_x, bar_y, bar_width, bar_height, kNodeBar);
         const int fill_width = int(float(bar_width) * fraction);
@@ -757,12 +610,9 @@ void skills_window::draw(const skill_state& skills) const {
 
     if (selected_ >= 0 && selected_ < row_count) {
         const skill_def& def = defs[selected_];
-        const int detail_top = int(l.viewport.y + l.viewport.height)
-            + ui_scaled(6, s, 2);
-        const int detail_y = detail_top
+        const int detail_y = l.detail_top
             + (l.detail_height - detail_font) / 2;
-        const int detail_x = x + l.padding;
-        const int detail_right = x + width - l.padding - 2;
+        const int detail_right = x + width - 2;
         const bool locked = !skill_prerequisites_met(skills, selected_);
         const int level = skill_level(skills, selected_);
 
@@ -800,8 +650,8 @@ void skills_window::draw(const skill_state& skills) const {
         char left[192];
         snprintf(left, sizeof(left), "%s  -  %s",
                  def.name, def.description);
-        draw_fit_text(left, detail_x, detail_y,
-                      std::max(detail_right - detail_x - right_width, 20),
+        draw_fit_text(left, x, detail_y,
+                      std::max(detail_right - x - right_width, 20),
                       detail_font, 8, locked ? kMuted : kText);
     }
 
@@ -851,7 +701,8 @@ void skills_window::draw(const skill_state& skills) const {
                 CheckCollisionPointRec(mouse, l.action), button_font);
 
     char dequeue_label[48];
-    if (selected_queue_levels > 0 && selected_ >= 0 && selected_ < row_count) {
+    if (selected_queue_levels > 0 && selected_ >= 0
+        && selected_ < row_count) {
         const int last_level = skill_level(skills, selected_)
             + (selected_ == active ? 1 : 0) + selected_queue_levels;
         snprintf(dequeue_label, sizeof(dequeue_label), "REMOVE LV %d",

@@ -81,7 +81,8 @@ set(SOURCES
     lib/ui/close_button.cpp
     lib/ui/mission_window.cpp
     lib/ui/scanner_window.cpp
-    lib/ui/skills_window.cpp
+    lib/ui/skills_tree.cpp
+    lib/ui/player_info_window.cpp
     lib/ui/clone_window.cpp
     lib/ui/drone_window.cpp
     lib/ui/death_dialog.cpp

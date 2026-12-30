@@ -23,7 +23,7 @@ class button;
 #include "ui/market_window.hpp"
 #include "ui/mission_window.hpp"
 #include "ui/scanner_window.hpp"
-#include "ui/skills_window.hpp"
+#include "ui/player_info_window.hpp"
 #include "ui/clone_window.hpp"
 #include "ui/drone_window.hpp"
 #include "ui/ship_menu.hpp"
@@ -128,7 +128,7 @@ private:
     market_window market_;
     mission_window mission_ui_;
     scanner_window scanner_;
-    skills_window skills_ui_;
+    player_info_window player_info_ui_;
     clone_window clone_ui_;
     drone_window drones_ui_;
     cargo_window ship_hold_;
@@ -315,6 +315,7 @@ private:
     bool is_floating_window(const modal_layer* layer) const;
     player_ship_state* current_ship_state();
     drone_window_context make_drone_context();
+    player_info_context player_info_ctx() const;
     void launch_drones();
     void recall_all_drones();
     void mine_drones();

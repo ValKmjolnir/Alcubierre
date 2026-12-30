@@ -13,7 +13,7 @@
 #include "ui/drone_window.hpp"
 #include "ui/modal_stack.hpp"
 #include "ui/side_bar.hpp"
-#include "ui/skills_window.hpp"
+#include "ui/player_info_window.hpp"
 #include "ui/station_panel.hpp"
 #include "ui/text_wrap.hpp"
 #include "ui/ui_metrics.hpp"
@@ -257,16 +257,20 @@ void test_ui_metrics() {
 }
 
 void test_cargo_window() {
-    check(side_bar::action_for(1) == side_bar_action::scan,
+    check(side_bar::action_for(0) == side_bar_action::player_info,
+          "sidebar exposes player information at the top");
+    check(side_bar::action_for(1) == side_bar_action::map,
+          "sidebar keeps the star map after player information");
+    check(side_bar::action_for(2) == side_bar_action::scan,
           "sidebar exposes the probe scanner after the map entry");
-    check(side_bar::action_for(3) == side_bar_action::targets,
+    check(side_bar::action_for(4) == side_bar_action::targets,
           "sidebar keeps targets before the drone entry");
-    check(side_bar::action_for(4) == side_bar_action::drones,
+    check(side_bar::action_for(5) == side_bar_action::drones,
           "sidebar exposes the drone bay after targets");
-    check(side_bar::action_for(5) == side_bar_action::hold,
+    check(side_bar::action_for(6) == side_bar_action::hold,
           "sidebar exposes a hold entry after drones");
-    check(side_bar::action_for(6) == side_bar_action::photo
-              && side_bar::action_for(7) == side_bar_action::menu,
+    check(side_bar::action_for(7) == side_bar_action::photo
+              && side_bar::action_for(8) == side_bar_action::menu,
           "sidebar entries after the hold keep their order");
     check(side_bar::width() > 0, "sidebar width stays positive");
 
@@ -297,28 +301,33 @@ void test_cargo_window() {
     check(!hold.visible(), "closing the cargo window hides it");
 }
 
-void test_skills_window_ui() {
-    check(station_panel::action_for(4) == station_panel_action::skill,
-          "station panel exposes the skills button after missions");
-    check(station_panel::action_for(5) == station_panel_action::clone,
-          "station panel exposes the clone button beside skills");
-    check(station_panel::action_for(6) == station_panel_action::undock,
+void test_player_info_window_ui() {
+    check(station_panel::action_for(4) == station_panel_action::clone,
+          "station panel exposes the clone button after missions");
+    check(station_panel::action_for(5) == station_panel_action::undock,
           "undock stays the last station panel action");
-    check(station_panel::action_for(7) == station_panel_action::none,
+    check(station_panel::action_for(6) == station_panel_action::none,
           "station panel ignores out-of-range buttons");
 
     skill_state skills;
     skill_state_init(skills);
-    skills_window window;
-    check(!window.visible(), "skills window starts hidden");
-    const Rectangle avoid { 320.0f, 20.0f, 300.0f, 160.0f };
-    window.open(avoid);
-    check(window.visible(), "opening the skills window makes it visible");
-    const skills_window_result idle = window.update(skills, avoid);
-    check(idle.action == skills_window_action::none,
-          "skills window idles without clicks");
+    clone_state clone;
+    clone_state_init(clone);
+    player_info_context ctx;
+    ctx.aurels = 1000;
+    ctx.ship_name = "Corvette";
+    ctx.region = "VERGE";
+    ctx.system = "KEPLER";
+    ctx.site = "GRID";
+    player_info_window window;
+    check(!window.visible(), "player info window starts hidden");
+    window.open();
+    check(window.visible(), "opening the player info window makes it visible");
+    const player_info_result idle = window.update(skills, clone, ctx);
+    check(idle.action == player_info_action::none,
+          "player info window idles without clicks");
     window.close();
-    check(!window.visible(), "closing the skills window hides it");
+    check(!window.visible(), "closing the player info window hides it");
 }
 
 void test_drone_window_ui() {
@@ -362,7 +371,7 @@ void run_ui_tests() {
     test_text_wrap();
     test_ui_metrics();
     test_cargo_window();
-    test_skills_window_ui();
+    test_player_info_window_ui();
     test_drone_window_ui();
     test_scanner_window_ui();
 }

@@ -388,7 +388,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     station_storage_window_.close();
     market_.close();
     mission_ui_.close();
-    skills_ui_.close();
+    player_info_ui_.close();
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
@@ -686,7 +686,7 @@ void game::return_to_title() {
     hangar_.close();
     market_.close();
     mission_ui_.close();
-    skills_ui_.close();
+    player_info_ui_.close();
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
@@ -729,7 +729,7 @@ void game::setup_ui() {
     modals_.add(market_);
     modals_.add(mission_ui_);
     modals_.add(scanner_);
-    modals_.add(skills_ui_);
+    modals_.add(player_info_ui_);
     modals_.add(clone_ui_);
     modals_.add(drones_ui_);
     modals_.add(ship_hold_);
@@ -1023,7 +1023,8 @@ bool game::can_target_asteroid() const {
 
 bool game::is_floating_window(const modal_layer* layer) const {
     return layer == &target_list_ || layer == &hangar_ || layer == &market_
-        || layer == &mission_ui_ || layer == &scanner_ || layer == &skills_ui_
+        || layer == &mission_ui_ || layer == &scanner_
+        || layer == &player_info_ui_
         || layer == &clone_ui_ || layer == &drones_ui_ || layer == &ship_hold_
         || layer == &station_storage_window_ || layer == &dev_panel_;
 }
@@ -1063,6 +1064,20 @@ drone_window_context game::make_drone_context() {
         ctx.mine_target_valid = true;
         ctx.mine_target_distance = Vector3Distance(
             player_ship_->position(), target_->aim_point());
+    }
+    return ctx;
+}
+
+player_info_context game::player_info_ctx() const {
+    player_info_context ctx;
+    ctx.aurels = aurels_;
+    ctx.ship_name = player_ship_ && !player_ship_->destroyed()
+        ? player_ship_->ship_class().name : "UNKNOWN";
+    if (active_scene_) {
+        ctx.region = active_scene_->region_name();
+        ctx.system = active_scene_->system_name();
+        ctx.site = station_docked() ? "STATION"
+                                    : active_scene_->site_name();
     }
     return ctx;
 }
@@ -1304,7 +1319,7 @@ void game::toggle_star_map() {
     station_storage_window_.close();
     market_.close();
     mission_ui_.close();
-    skills_ui_.close();
+    player_info_ui_.close();
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
@@ -1721,7 +1736,7 @@ bool game::load_saved_game() {
     hangar_.close();
     market_.close();
     mission_ui_.close();
-    skills_ui_.close();
+    player_info_ui_.close();
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
@@ -1792,7 +1807,7 @@ void game::reset_to_new_game() {
     hangar_.close();
     market_.close();
     mission_ui_.close();
-    skills_ui_.close();
+    player_info_ui_.close();
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
@@ -1880,7 +1895,7 @@ void game::handle_player_ship_destroyed() {
     hangar_.close();
     market_.close();
     mission_ui_.close();
-    skills_ui_.close();
+    player_info_ui_.close();
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
@@ -2546,6 +2561,19 @@ void game::handle_input() {
             }
         }
         switch (side_bar_.update(routing.hud_buttons)) {
+        case side_bar_action::player_info:
+            if (!menu_.get_show_menu()) {
+                if (player_info_ui_.visible()) {
+                    player_info_ui_.close();
+                } else {
+                    player_info_ui_.open();
+                    anchor_menu_.close();
+                    close_ship_menu();
+                    station_menu_.close();
+                }
+                pick_armed_ = false;
+            }
+            break;
         case side_bar_action::map:
             toggle_star_map();
             break;
@@ -2793,7 +2821,7 @@ void game::handle_input() {
         if (station_panel_.visible() && !docking_active()
             && !modals_.pointer_claimed_above(station_panel_)
             && !hangar_.visible() && !market_.visible()
-            && !mission_ui_.visible() && !skills_ui_.visible()
+            && !mission_ui_.visible() && !player_info_ui_.visible()
             && !clone_ui_.visible()
             && !station_storage_window_.visible()) {
             const station_panel_action panel_action = station_panel_.update();
@@ -2815,8 +2843,6 @@ void game::handle_input() {
                 market_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::mission) {
                 mission_ui_.open(station_panel_.bounds());
-            } else if (panel_action == station_panel_action::skill) {
-                skills_ui_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::clone) {
                 clone_ui_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::undock) {
@@ -2934,17 +2960,21 @@ void game::handle_input() {
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
-            && !modals_.pointer_claimed_above(skills_ui_)
-            && skills_ui_.visible() && !docking_active()) {
-            const skills_window_result skills_action =
-                skills_ui_.update(skills_, station_panel_.bounds());
+            && !modals_.pointer_claimed_above(player_info_ui_)
+            && player_info_ui_.visible() && !docking_active()) {
+            const player_info_result info_action = player_info_ui_.update(
+                skills_, clone_, player_info_ctx());
             bool skills_changed = false;
-            if (skills_action.action == skills_window_action::train) {
-                skills_changed = skill_start_training(skills_, skills_action.index);
-            } else if (skills_action.action == skills_window_action::queue) {
-                skills_changed = skill_queue_add(skills_, skills_action.index);
-            } else if (skills_action.action == skills_window_action::dequeue) {
-                skills_changed = skill_queue_remove(skills_, skills_action.index);
+            if (info_action.action == player_info_action::train_skill) {
+                skills_changed = skill_start_training(
+                    skills_, info_action.skill_index);
+            } else if (info_action.action == player_info_action::queue_skill) {
+                skills_changed = skill_queue_add(
+                    skills_, info_action.skill_index);
+            } else if (info_action.action
+                       == player_info_action::dequeue_skill) {
+                skills_changed = skill_queue_remove(
+                    skills_, info_action.skill_index);
             }
             if (skills_changed) {
                 request_save();
@@ -3247,7 +3277,7 @@ void game::simulate(float dt) {
             hangar_.close();
             market_.close();
             mission_ui_.close();
-            skills_ui_.close();
+            player_info_ui_.close();
             clone_ui_.close();
             scanner_.close();
             drones_ui_.close();
@@ -3299,7 +3329,7 @@ void game::simulate(float dt) {
             station_storage_window_.close();
             market_.close();
             mission_ui_.close();
-            skills_ui_.close();
+            player_info_ui_.close();
             clone_ui_.close();
             scanner_.close();
             drones_ui_.close();
@@ -3697,7 +3727,7 @@ void game::start_docking_request() {
     station_storage_window_.close();
     market_.close();
     mission_ui_.close();
-    skills_ui_.close();
+    player_info_ui_.close();
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
@@ -3724,7 +3754,7 @@ void game::start_undocking() {
     hangar_.close();
     market_.close();
     mission_ui_.close();
-    skills_ui_.close();
+    player_info_ui_.close();
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
@@ -4473,7 +4503,7 @@ void game::render() {
                    game_config::singleton().get_enable_target_list(),
                    !docked, ship_hold_.visible(), menu_.get_show_menu(),
                    scanner_.visible(), !docked, drones_ui_.visible(),
-                   !docked && !in_pod_);
+                   !docked && !in_pod_, player_info_ui_.visible());
 
     if (!menu_.get_show_menu()) {
         for (const modal_layer* layer : modals_.layers()) {
@@ -4510,9 +4540,9 @@ void game::render() {
                     scanner_.draw(scan_, anomalies_, probe_info,
                                   active_scene_->system_name());
                 }
-            } else if (layer == &skills_ui_) {
-                if (docked && !warp_active && skills_ui_.visible()) {
-                    skills_ui_.draw(skills_);
+            } else if (layer == &player_info_ui_) {
+                if (!warp_active && player_info_ui_.visible()) {
+                    player_info_ui_.draw(skills_, clone_, player_info_ctx());
                 }
             } else if (layer == &clone_ui_) {
                 if (docked && !warp_active && clone_ui_.visible()) {

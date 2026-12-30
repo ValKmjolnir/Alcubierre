@@ -17,6 +17,7 @@ struct side_bar_item {
 };
 
 constexpr side_bar_item kItems[] = {
+    { "", "PLAYER INFORMATION" },
     { "MAP", "STAR MAP  [M]" },
     { "SCAN", "PROBE SCANNER" },
     { "GRID", "TACTICAL GRID" },
@@ -52,16 +53,26 @@ int top_offset() {
 
 }
 
+void draw_player_icon(const Rectangle& rect, Color color) {
+    const float cx = rect.x + rect.width * 0.5f;
+    const float cy = rect.y + rect.height * 0.5f;
+    const float r = rect.width;
+    DrawCircleV({ cx, cy - r * 0.15f }, r * 0.14f, color);
+    DrawCircleSector({ cx, cy + r * 0.24f }, r * 0.29f, 180.0f, 360.0f,
+                     28, color);
+}
+
 side_bar_action side_bar::action_for(int index) {
     switch (index) {
-    case 0: return side_bar_action::map;
-    case 1: return side_bar_action::scan;
-    case 2: return side_bar_action::grid;
-    case 3: return side_bar_action::targets;
-    case 4: return side_bar_action::drones;
-    case 5: return side_bar_action::hold;
-    case 6: return side_bar_action::photo;
-    case 7: return side_bar_action::menu;
+    case 0: return side_bar_action::player_info;
+    case 1: return side_bar_action::map;
+    case 2: return side_bar_action::scan;
+    case 3: return side_bar_action::grid;
+    case 4: return side_bar_action::targets;
+    case 5: return side_bar_action::drones;
+    case 6: return side_bar_action::hold;
+    case 7: return side_bar_action::photo;
+    case 8: return side_bar_action::menu;
     default: return side_bar_action::none;
     }
 }
@@ -121,7 +132,7 @@ void side_bar::draw(bool grid_on, bool grid_available, bool targets_on,
                     bool targets_available, bool hold_open,
                     bool menu_open, bool scan_open,
                     bool scan_available, bool drone_open,
-                    bool drone_available) const {
+                    bool drone_available, bool player_info_open) const {
     const ui_metrics& m = ui_metrics_current();
     const int bar_width = width();
     const int screen_height = GetScreenHeight();
@@ -134,22 +145,24 @@ void side_bar::draw(bool grid_on, bool grid_available, bool targets_on,
 
     bool active[kItemCount];
     bool enabled[kItemCount];
-    active[0] = false;
-    active[1] = scan_open;
-    active[2] = grid_on && grid_available;
-    active[3] = targets_on && targets_available;
-    active[4] = drone_open;
-    active[5] = hold_open;
-    active[6] = false;
-    active[7] = menu_open;
+    active[0] = player_info_open;
+    active[1] = false;
+    active[2] = scan_open;
+    active[3] = grid_on && grid_available;
+    active[4] = targets_on && targets_available;
+    active[5] = drone_open;
+    active[6] = hold_open;
+    active[7] = false;
+    active[8] = menu_open;
     enabled[0] = true;
-    enabled[1] = scan_available;
-    enabled[2] = grid_available;
-    enabled[3] = targets_available;
-    enabled[4] = drone_available;
-    enabled[5] = true;
+    enabled[1] = true;
+    enabled[2] = scan_available;
+    enabled[3] = grid_available;
+    enabled[4] = targets_available;
+    enabled[5] = drone_available;
     enabled[6] = true;
     enabled[7] = true;
+    enabled[8] = true;
 
     for (int i = 0; i < kItemCount; i++) {
         const Rectangle rect = button_rect(i);
@@ -172,12 +185,16 @@ void side_bar::draw(bool grid_on, bool grid_available, bool targets_on,
         const Color text_color = !enabled[i]
             ? Color { 78, 86, 98, 255 }
             : (active[i] || is_hovered ? kAccent : kText);
-        const char* label = kItems[i].label;
-        const int text_width = MeasureText(label, font_size);
-        DrawText(label,
-                 int(rect.x + (rect.width - text_width) * 0.5f),
-                 int(rect.y + (rect.height - font_size) * 0.5f),
-                 font_size, text_color);
+        if (i == 0) {
+            draw_player_icon(rect, text_color);
+        } else {
+            const char* label = kItems[i].label;
+            const int text_width = MeasureText(label, font_size);
+            DrawText(label,
+                     int(rect.x + (rect.width - text_width) * 0.5f),
+                     int(rect.y + (rect.height - font_size) * 0.5f),
+                     font_size, text_color);
+        }
     }
 
     if (hover < 0 || !enabled[hover]) {

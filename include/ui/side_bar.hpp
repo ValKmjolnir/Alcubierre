@@ -4,6 +4,7 @@
 
 enum class side_bar_action {
     none,
+    player_info,
     map,
     scan,
     grid,
@@ -26,7 +27,7 @@ public:
     void draw(bool grid_on, bool grid_available, bool targets_on,
               bool targets_available, bool hold_open, bool menu_open,
               bool scan_open, bool scan_available, bool drone_open,
-              bool drone_available) const;
+              bool drone_available, bool player_info_open) const;
 
 private:
     static Rectangle button_rect(int index);
