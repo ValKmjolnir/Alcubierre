@@ -132,7 +132,6 @@ private:
     clone_window clone_ui_;
     drone_window drones_ui_;
     cargo_window ship_hold_;
-    cargo_window station_storage_window_;
     dock_status dock_status_;
     death_dialog death_dialog_;
     star_map map_;

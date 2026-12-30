@@ -384,9 +384,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     close_ship_menu();
     station_menu_.close();
     map_.close();
-    ship_hold_.close();
-    station_storage_window_.close();
-    market_.close();
+    ship_hold_.close();    market_.close();
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
@@ -690,9 +688,7 @@ void game::return_to_title() {
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
-    ship_hold_.close();
-    station_storage_window_.close();
-    dev_panel_.close();
+    ship_hold_.close();    dev_panel_.close();
     death_dialog_.close();
     side_bar_.cancel_input();
     pick_armed_ = false;
@@ -733,7 +729,6 @@ void game::setup_ui() {
     modals_.add(clone_ui_);
     modals_.add(drones_ui_);
     modals_.add(ship_hold_);
-    modals_.add(station_storage_window_);
     modals_.add(dev_panel_);
     modals_.add(debug_window_);
     modals_.add(ship_menu_);
@@ -1025,8 +1020,8 @@ bool game::is_floating_window(const modal_layer* layer) const {
     return layer == &target_list_ || layer == &hangar_ || layer == &market_
         || layer == &mission_ui_ || layer == &scanner_
         || layer == &player_info_ui_
-        || layer == &clone_ui_ || layer == &drones_ui_ || layer == &ship_hold_
-        || layer == &station_storage_window_ || layer == &dev_panel_;
+        || layer == &clone_ui_ || layer == &drones_ui_
+        || layer == &ship_hold_ || layer == &dev_panel_;
 }
 
 player_ship_state* game::current_ship_state() {
@@ -1315,9 +1310,7 @@ void game::toggle_star_map() {
     close_ship_menu();
     station_menu_.close();
     hangar_.close();
-    ship_hold_.close();
-    station_storage_window_.close();
-    market_.close();
+    ship_hold_.close();    market_.close();
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
@@ -1740,9 +1733,7 @@ bool game::load_saved_game() {
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
-    ship_hold_.close();
-    station_storage_window_.close();
-    dev_panel_.close();
+    ship_hold_.close();    dev_panel_.close();
     death_dialog_.close();
     side_bar_.cancel_input();
     pick_armed_ = false;
@@ -1811,9 +1802,7 @@ void game::reset_to_new_game() {
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
-    ship_hold_.close();
-    station_storage_window_.close();
-    dev_panel_.close();
+    ship_hold_.close();    dev_panel_.close();
     death_dialog_.close();
     side_bar_.cancel_input();
     pick_armed_ = false;
@@ -1899,9 +1888,7 @@ void game::handle_player_ship_destroyed() {
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
-    ship_hold_.close();
-    station_storage_window_.close();
-    side_bar_.cancel_input();
+    ship_hold_.close();    side_bar_.cancel_input();
     clear_target();
     camera_.set_target(player_ship_->position());
     camera_.set_orbit_limits(
@@ -2618,13 +2605,14 @@ void game::handle_input() {
                 if (ship_hold_.visible()) {
                     ship_hold_.close();
                 } else {
-                    const bool storage_open = station_storage_window_.visible();
                     ship_hold_.open(
-                        "SHIP HOLD",
-                        ship_hold_subtitle(fleet_.active()).c_str(),
-                        storage_open ? cargo_side::left : cargo_side::center);
-                    if (storage_open) {
-                        station_storage_window_.set_side(cargo_side::right);
+                        "INVENTORY",
+                        ship_hold_subtitle(fleet_.active()).c_str());
+                    if (active_scene_) {
+                        const std::string station_sub =
+                            std::string(active_scene_->system_name())
+                            + "  /  " + active_scene_->region_name();
+                        ship_hold_.set_station_subtitle(station_sub.c_str());
                     }
                     anchor_menu_.close();
                     close_ship_menu();
@@ -2822,21 +2810,9 @@ void game::handle_input() {
             && !modals_.pointer_claimed_above(station_panel_)
             && !hangar_.visible() && !market_.visible()
             && !mission_ui_.visible() && !player_info_ui_.visible()
-            && !clone_ui_.visible()
-            && !station_storage_window_.visible()) {
+            && !clone_ui_.visible() && !ship_hold_.visible()) {
             const station_panel_action panel_action = station_panel_.update();
-            if (panel_action == station_panel_action::storage) {
-                const std::string subtitle =
-                    std::string(active_scene_->system_name()) + "  /  "
-                    + active_scene_->region_name();
-                const bool hold_open = ship_hold_.visible();
-                station_storage_window_.open(
-                    "STATION STORAGE", subtitle.c_str(),
-                    hold_open ? cargo_side::right : cargo_side::center);
-                if (hold_open) {
-                    ship_hold_.set_side(cargo_side::left);
-                }
-            } else if (panel_action == station_panel_action::hangar) {
+            if (panel_action == station_panel_action::hangar) {
                 hangar_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::market) {
                 market_ensure_station(market_book_, dock_origin_scene_);
@@ -3066,27 +3042,23 @@ void game::handle_input() {
             && !modals_.pointer_claimed_above(ship_hold_)
             && ship_hold_.visible()
             && !in_pod_ && !fleet_.empty()) {
-            const cargo_window_result hold_action =
-                ship_hold_.update(fleet_.active().cargo, can_transfer);
+            const bool station_open = station_docked();
+            const std::vector<cargo_entry>* station_items = station_open
+                ? &station_storage_.cargo(dock_origin_scene_) : nullptr;
+            const cargo_window_result hold_action = ship_hold_.update(
+                fleet_.active().cargo, station_items, can_transfer);
             if (hold_action.transferred && hold_action.item_id) {
                 const std::string item_id = hold_action.item_id;
-                station_storage_.transfer_from_ship(
-                    dock_origin_scene_, fleet_.active(),
-                    item_id.c_str(), hold_action.count);
-            }
-        }
-        if (!photo_mode_ && !menu_.get_show_menu()
-            && !modals_.pointer_claimed_above(station_storage_window_)
-            && station_storage_window_.visible()) {
-            const cargo_window_result storage_action =
-                station_storage_window_.update(
-                    station_storage_.cargo(dock_origin_scene_),
-                    can_transfer);
-            if (storage_action.transferred && storage_action.item_id) {
-                const std::string item_id = storage_action.item_id;
-                station_storage_.transfer_to_ship(
-                    dock_origin_scene_, fleet_.active(),
-                    item_id.c_str(), storage_action.count);
+                if (hold_action.direction == cargo_transfer::to_station) {
+                    station_storage_.transfer_from_ship(
+                        dock_origin_scene_, fleet_.active(),
+                        item_id.c_str(), hold_action.count);
+                } else if (hold_action.direction
+                           == cargo_transfer::to_ship) {
+                    station_storage_.transfer_to_ship(
+                        dock_origin_scene_, fleet_.active(),
+                        item_id.c_str(), hold_action.count);
+                }
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
@@ -3281,9 +3253,7 @@ void game::simulate(float dt) {
             clone_ui_.close();
             scanner_.close();
             drones_ui_.close();
-            ship_hold_.close();
-            station_storage_window_.close();
-            pending_wreck_ = nullptr;
+            ship_hold_.close();            pending_wreck_ = nullptr;
             pending_wreck_action_ = ship_action::none;
             salvage_wreck_ = nullptr;
             salvage_remaining_ = 0.0f;
@@ -3325,9 +3295,7 @@ void game::simulate(float dt) {
             anchor_menu_.close();
             close_ship_menu();
             station_menu_.close();
-            ship_hold_.close();
-            station_storage_window_.close();
-            market_.close();
+            ship_hold_.close();            market_.close();
             mission_ui_.close();
             player_info_ui_.close();
             clone_ui_.close();
@@ -3723,9 +3691,7 @@ void game::start_docking_request() {
     close_ship_menu();
     station_menu_.close();
     map_.close();
-    ship_hold_.close();
-    station_storage_window_.close();
-    market_.close();
+    ship_hold_.close();    market_.close();
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
@@ -3758,9 +3724,7 @@ void game::start_undocking() {
     clone_ui_.close();
     scanner_.close();
     drones_ui_.close();
-    ship_hold_.close();
-    station_storage_window_.close();
-    player_ship_->halt_navigation();
+    ship_hold_.close();    player_ship_->halt_navigation();
     player_ship_->clear_targets();
     if (docked_ == docked_berth::exterior) {
         docked_ = docked_berth::none;
@@ -4555,12 +4519,12 @@ void game::render() {
                 }
             } else if (layer == &ship_hold_) {
                 if (ship_hold_.visible() && !in_pod_ && !fleet_.empty()) {
-                    ship_hold_.draw(fleet_.active().cargo);
-                }
-            } else if (layer == &station_storage_window_) {
-                if (station_storage_window_.visible()) {
-                    station_storage_window_.draw(
-                        station_storage_.cargo(dock_origin_scene_));
+                    const bool station_open = station_docked();
+                    const std::vector<cargo_entry>* station_items =
+                        station_open
+                        ? &station_storage_.cargo(dock_origin_scene_)
+                        : nullptr;
+                    ship_hold_.draw(fleet_.active().cargo, station_items);
                 }
             } else if (layer == &dev_panel_) {
                 if (dev_panel_.visible()) {

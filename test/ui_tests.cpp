@@ -299,14 +299,27 @@ void test_cargo_window() {
           "cargo window panel stays inside the screen");
     hold.close();
     check(!hold.visible(), "closing the cargo window hides it");
+
+    hold.open("INVENTORY", "Corvette  /  FRIGATE");
+    std::vector<cargo_entry> station_items;
+    station_items.push_back(cargo_entry { "iron_ore", 5 });
+    const cargo_window_result combined =
+        hold.update(corvette.cargo, &station_items, true);
+    check(combined.direction == cargo_transfer::none,
+          "dual cargo window idles without clicks");
+    check(hold.visible() && hold.visible_rows() > 0,
+          "dual cargo window keeps the ship hold pane visible");
+    hold.close();
 }
 
 void test_player_info_window_ui() {
-    check(station_panel::action_for(4) == station_panel_action::clone,
-          "station panel exposes the clone button after missions");
-    check(station_panel::action_for(5) == station_panel_action::undock,
+    check(station_panel::action_for(0) == station_panel_action::hangar,
+          "station panel starts with the hangar button");
+    check(station_panel::action_for(3) == station_panel_action::clone,
+          "clone follows missions on the station panel");
+    check(station_panel::action_for(4) == station_panel_action::undock,
           "undock stays the last station panel action");
-    check(station_panel::action_for(6) == station_panel_action::none,
+    check(station_panel::action_for(5) == station_panel_action::none,
           "station panel ignores out-of-range buttons");
 
     skill_state skills;
