@@ -4600,7 +4600,8 @@ void game::render() {
     side_bar_.draw(game_config::singleton().get_enable_grid_draw(),
                    !docked,
                    game_config::singleton().get_enable_target_list(),
-                   !docked, ship_hold_.visible(), menu_.get_show_menu(),
+                   !docked, ship_hold_.visible(),
+                   !in_pod_ && fleet_.has_active(), menu_.get_show_menu(),
                    scanner_.visible(), !docked, drones_ui_.visible(),
                    !docked && !in_pod_, player_info_ui_.visible());
 

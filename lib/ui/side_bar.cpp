@@ -130,7 +130,7 @@ side_bar_action side_bar::update(bool enabled) {
 
 void side_bar::draw(bool grid_on, bool grid_available, bool targets_on,
                     bool targets_available, bool hold_open,
-                    bool menu_open, bool scan_open,
+                    bool hold_available, bool menu_open, bool scan_open,
                     bool scan_available, bool drone_open,
                     bool drone_available, bool player_info_open) const {
     const ui_metrics& m = ui_metrics_current();
@@ -160,7 +160,7 @@ void side_bar::draw(bool grid_on, bool grid_available, bool targets_on,
     enabled[3] = grid_available;
     enabled[4] = targets_available;
     enabled[5] = drone_available;
-    enabled[6] = true;
+    enabled[6] = hold_available;
     enabled[7] = true;
     enabled[8] = true;
 
