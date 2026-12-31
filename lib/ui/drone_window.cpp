@@ -13,7 +13,7 @@
 
 namespace {
 
-constexpr float kPanelWidth = 520.0f;
+constexpr float kPanelWidth = 440.0f;
 constexpr float kPanelHeight = 440.0f;
 constexpr float kMargin = 24.0f;
 constexpr float kPadding = 14.0f;

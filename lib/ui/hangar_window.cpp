@@ -565,17 +565,8 @@ void hangar_window::draw(const player_fleet& fleet,
             const char* size_text =
                 entry_class ? ship_size_label(entry_class->size) : "";
             const int size_width = MeasureText(size_text, small_font);
-            const int active_width = MeasureText("ACTIVE", small_font);
-            const int status_width = active
-                ? active_width + ui_scaled(10, s)
-                : 0;
-            if (active) {
-                DrawText("ACTIVE", x + width - padding - status_width,
-                         row_y + (l.row_height - small_font) / 2,
-                         small_font, kAccent);
-            }
             DrawText(size_text,
-                     x + width - padding - status_width - size_width,
+                     x + width - padding - size_width,
                      row_y + (l.row_height - small_font) / 2,
                      small_font, kMuted);
         }
