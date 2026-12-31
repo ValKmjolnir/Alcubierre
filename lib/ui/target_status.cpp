@@ -24,6 +24,8 @@ constexpr int kRowHeight = 12;
 constexpr int kRowGap = 5;
 constexpr int kBarsTop = 50;
 constexpr int kStatusBarClearance = 104;
+constexpr int kRelationTagSize = 5;
+constexpr int kRelationTagGap = 5;
 
 constexpr float kGhostHoldSeconds = 0.35f;
 constexpr float kGhostDecayPerSecond = 0.9f;
@@ -158,11 +160,8 @@ void target_status::draw() const {
 
     DrawRectangle(x, y, panel_width, panel_height, kBackground);
     DrawRectangleLines(x, y, panel_width, panel_height, kBorder);
-    DrawRectangle(x, y, ui_scaled(3, s), panel_height,
-                  relation_color(target_->relation()));
 
     const ship_relation relation = target_->relation();
-    const char* label = relation_label(relation);
     const Color label_color = relation_color(relation);
 
     DrawText(target_->target_name(), x + padding,
@@ -174,10 +173,12 @@ void target_status::draw() const {
                y + ui_scaled(9, s), distance_font, kAccent);
 
     const int label_y = y + ui_scaled(27, s);
-    DrawText(label, x + padding, label_y, label_font, label_color);
-    DrawText(target_->target_type(),
-             x + padding + MeasureText(label, label_font) + ui_scaled(8, s),
-             label_y, label_font, kMuted);
+    const int tag_size = ui_scaled(kRelationTagSize, s, 4);
+    const int tag_gap = ui_scaled(kRelationTagGap, s, 4);
+    DrawRectangle(x + padding, label_y + (label_font - tag_size) / 2,
+                  tag_size, tag_size, label_color);
+    const int label_x = x + padding + tag_size + tag_gap;
+    DrawText(target_->target_type(), label_x, label_y, label_font, kMuted);
 
     if (targeting_us_) {
         const float badge_radius = fmaxf(3.0f, 5.0f * s);
