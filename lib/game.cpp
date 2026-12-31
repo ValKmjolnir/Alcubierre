@@ -760,7 +760,6 @@ void game::return_to_title() {
     dock_timer_ = 0.0f;
     transition_amount_ = 0.0f;
     window_.get_transition_renderer().set_amount(0.0f);
-    ensure_starter_ship();
     enter_initial_scene();
 }
 
@@ -1425,14 +1424,10 @@ void game::sync_player_runtime() {
     state.has_runtime = true;
 }
 
-void game::ensure_starter_ship() {
-    if (fleet_.empty()) {
-        fleet_.add_ship("corvette_glb");
-        if (!fleet_.empty()) {
-            fleet_.set_active(fleet_.size() - 1);
-            player_fleet_add_cargo(fleet_.active(), "probe_core",
-                                   kStarterProbes);
-        }
+void game::grant_starter_corvette(scene_id station) {
+    if (fleet_.add_ship("corvette_glb", station)) {
+        fleet_.set_active(fleet_.size() - 1);
+        player_fleet_add_cargo(fleet_.active(), "probe_core", kStarterProbes);
     }
 }
 
@@ -1999,11 +1994,7 @@ void game::respawn_at_clone_station() {
     dock_origin_scene_ = station_scene;
     dock_origin_region_ = def.region;
     dock_origin_system_ = def.system;
-    if (fleet_.empty()) {
-        ensure_starter_ship();
-    } else {
-        fleet_.clear_active();
-    }
+    fleet_.clear_active();
     apply_skill_bonuses();
     in_pod_ = false;
     player_dead_ = false;
@@ -3819,7 +3810,8 @@ void game::start_docking_request() {
 }
 
 void game::start_undocking() {
-    if (station_docked() && !player_ship_ && !fleet_.empty()) {
+    if (station_docked() && !player_ship_
+        && player_fleet_ships_at(fleet_, dock_origin_scene_) > 0) {
         if (!docking_active() && !warp_.active()) {
             hangar_.open(station_panel_.bounds());
         }
@@ -4085,10 +4077,14 @@ bool game::clear_slot(int slot_index) {
 void game::enter_docked_scene() {
     pending_scene_.reset();
     pending_corridor_offset_ = {};
-    ensure_starter_ship();
     in_pod_ = false;
     player_dead_ = false;
     death_elapsed_ = 0.0f;
+    if (fleet_.has_active()) {
+        fleet_.active().station = dock_origin_scene_;
+    } else if (player_fleet_ships_at(fleet_, dock_origin_scene_) == 0) {
+        grant_starter_corvette(dock_origin_scene_);
+    }
     if (!fleet_.has_active()) {
         docked_ = docked_berth::interior;
         enter_scene(make_empty_station_interior_scene(
@@ -4134,6 +4130,10 @@ void game::enter_docked_scene() {
 }
 
 void game::switch_active_ship(int index) {
+    if (index < 0 || index >= fleet_.size()
+        || fleet_.at(index).station != dock_origin_scene_) {
+        return;
+    }
     sync_player_runtime();
     if (!fleet_.set_active(index)) {
         return;

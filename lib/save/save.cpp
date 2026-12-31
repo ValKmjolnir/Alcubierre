@@ -608,6 +608,10 @@ save_chunk save_encode_fleet(const player_fleet& fleet) {
         write_runtime(w, state.runtime);
     }
     w.i32(fleet.active_index());
+    w.u32(static_cast<uint32_t>(ships.size()));
+    for (const player_ship_state& state : ships) {
+        w.u16(static_cast<uint16_t>(state.station));
+    }
     return finish_chunk(save_chunk_id::fleet, w);
 }
 
@@ -659,6 +663,20 @@ bool save_decode_fleet(const save_chunk& chunk, player_fleet& fleet) {
     const int32_t active = r.i32();
     if (!r.ok()) {
         return false;
+    }
+    if (r.remaining() > 0) {
+        const uint32_t station_count = r.u32();
+        if (!r.ok() || station_count != ships.size()) {
+            return false;
+        }
+        for (uint32_t s = 0; s < station_count; s++) {
+            const scene_id station = static_cast<scene_id>(r.u16());
+            if (!r.ok()) {
+                return false;
+            }
+            ships[s].station = ship_station_valid(station)
+                ? station : scene_id::station;
+        }
     }
     fleet.replace_ships(std::move(ships), active);
     return true;

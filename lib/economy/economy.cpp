@@ -407,7 +407,8 @@ int manufacturing_claim(manufacturing_state& state,
     const int count = state.job.output_count;
     const char* output_id = state.job.output_id;
     if (const ship_class_def* cls = find_ship_class(output_id)) {
-        if (!cls->hangar_ship || !fleet || !fleet->add_ship(output_id)) {
+        if (!cls->hangar_ship || !fleet
+            || !fleet->add_ship(output_id, station)) {
             return 0;
         }
         state.job = {};

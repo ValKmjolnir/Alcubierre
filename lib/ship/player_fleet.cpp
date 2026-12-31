@@ -87,6 +87,20 @@ const std::vector<std::string>& corvette_default_loadout() {
 
 } // namespace
 
+bool ship_station_valid(scene_id station) {
+    return station == scene_id::station || station == scene_id::cygnus_relay;
+}
+
+int player_fleet_ships_at(const player_fleet& fleet, scene_id station) {
+    int count = 0;
+    for (int i = 0; i < fleet.size(); i++) {
+        if (fleet.at(i).station == station) {
+            count++;
+        }
+    }
+    return count;
+}
+
 player_fleet::player_fleet() {
     const ship_class_def* classes = ship_class_catalog();
     const int count = ship_class_catalog_size();
@@ -145,13 +159,14 @@ void player_fleet::replace_ships(std::vector<player_ship_state> ships,
     active_ = active;
 }
 
-bool player_fleet::add_ship(const char* class_id) {
+bool player_fleet::add_ship(const char* class_id, scene_id station) {
     const ship_class_def* cls = find_ship_class(class_id);
-    if (!cls || !cls->hangar_ship) {
+    if (!cls || !cls->hangar_ship || !ship_station_valid(station)) {
         return false;
     }
     player_ship_state state;
     state.class_id = cls->id;
+    state.station = station;
     if (state.class_id == "corvette_glb") {
         state.weapons = corvette_default_loadout();
     }

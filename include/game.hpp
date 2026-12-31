@@ -306,7 +306,7 @@ private:
     void handle_warp_jump();
     void handle_player_ship_destroyed();
     void respawn_at_clone_station();
-    void ensure_starter_ship();
+    void grant_starter_corvette(scene_id station);
     void perform_wreck_action(wreck& target, ship_action action);
     void update_wreck_actions(float dt);
     void perform_container_action(relic_container& target);

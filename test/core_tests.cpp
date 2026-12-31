@@ -275,6 +275,25 @@ void test_player_fleet() {
     }
     check(others_empty, "other hangar ships start with empty loadouts");
     check(unique_classes, "hangar ships have distinct class ids");
+    bool all_at_kepler = true;
+    for (int i = 0; i < fleet.size(); i++) {
+        if (fleet.at(i).station != scene_id::station) {
+            all_at_kepler = false;
+        }
+    }
+    check(all_at_kepler,
+          "initial fleet ships are parked at the Kepler station");
+    check(player_fleet_ships_at(fleet, scene_id::station) == fleet.size()
+              && player_fleet_ships_at(fleet, scene_id::cygnus_relay) == 0,
+          "ships are counted only at their parked station");
+    check(fleet.add_ship("corvette_glb", scene_id::cygnus_relay)
+              && fleet.at(fleet.size() - 1).station == scene_id::cygnus_relay
+              && player_fleet_ships_at(fleet, scene_id::cygnus_relay) == 1,
+          "a ship can be added parked at another station");
+    check(!fleet.add_ship("corvette_glb", scene_id::fleet),
+          "non-station scenes cannot park ships");
+    check(fleet.remove(fleet.size() - 1),
+          "the relocated ship can be removed again");
 
     check(!fleet.set_active(-1), "negative active index is rejected");
     check(!fleet.set_active(fleet.size()), "out of range active index is rejected");
@@ -2233,6 +2252,9 @@ void test_save_system() {
     ship.has_runtime = true;
     ship.runtime.capacitor = 123.0f;
     ship.runtime.health.shield = 45.0f;
+    if (fleet.size() > 1) {
+        fleet.at(1).station = scene_id::cygnus_relay;
+    }
     player_fleet loaded_fleet;
     const save_chunk fleet_chunk = save_encode_fleet(fleet);
     check(save_decode_fleet(fleet_chunk, loaded_fleet)
@@ -2246,6 +2268,20 @@ void test_save_system() {
           "fleet round-trips ships, cargo, weapons and runtime");
     check_near(loaded_fleet.active().runtime.capacitor, 123.0f, 1e-5f,
                "fleet runtime capacitor survives a round-trip");
+    check(loaded_fleet.at(0).station == fleet.at(0).station
+              && (fleet.size() <= 1
+                  || loaded_fleet.at(1).station == scene_id::cygnus_relay),
+          "fleet round-trips each ship's parked station");
+    save_chunk legacy_fleet_chunk = fleet_chunk;
+    legacy_fleet_chunk.payload.resize(
+        legacy_fleet_chunk.payload.size() - 4 - 2 * fleet.size());
+    player_fleet legacy_fleet;
+    check(save_decode_fleet(legacy_fleet_chunk, legacy_fleet)
+              && legacy_fleet.size() == fleet.size()
+              && legacy_fleet.at(0).station == scene_id::station
+              && (fleet.size() <= 1
+                  || legacy_fleet.at(1).station == scene_id::station),
+          "fleet saves without a station table default to Kepler");
     player_fleet shipless = fleet;
     shipless.clear_active();
     player_fleet loaded_shipless;

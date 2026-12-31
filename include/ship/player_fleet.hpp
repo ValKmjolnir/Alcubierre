@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "scenes/scene_id.hpp"
 #include "ship/ship_class.hpp"
 
 struct cargo_entry {
@@ -17,7 +18,9 @@ struct player_drone_state {
 
 // Persistent state of one ship owned by the player. `weapons` is indexed by
 // hardpoint slot; an empty string leaves that slot unfitted. `cargo` is this
-// ship's own hold; `drones` are the units stowed in the drone bay.
+// ship's own hold; `drones` are the units stowed in the drone bay. `station`
+// is the station where the ship is parked; it can only be switched between
+// while docked at that station.
 struct player_ship_state {
     std::string class_id;
     std::vector<std::string> weapons;
@@ -25,7 +28,10 @@ struct player_ship_state {
     std::vector<player_drone_state> drones;
     ship_runtime_state runtime;
     bool has_runtime = false;
+    scene_id station = scene_id::station;
 };
+
+bool ship_station_valid(scene_id station);
 
 int player_fleet_drone_count(const player_ship_state& state,
                              const char* drone_id);
@@ -75,7 +81,8 @@ public:
     player_ship_state& at(int index) { return ships_[index]; }
     bool set_active(int index);
     bool remove(int index);
-    bool add_ship(const char* class_id);
+    bool add_ship(const char* class_id,
+                  scene_id station = scene_id::station);
     const std::vector<player_ship_state>& ships() const { return ships_; }
     void replace_ships(std::vector<player_ship_state> ships, int active);
 
@@ -83,3 +90,5 @@ private:
     std::vector<player_ship_state> ships_;
     int active_ = 0;
 };
+
+int player_fleet_ships_at(const player_fleet& fleet, scene_id station);

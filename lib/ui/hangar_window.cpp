@@ -7,6 +7,7 @@
 
 #include "combat/weapon_def.hpp"
 #include "drone/drone.hpp"
+#include "scenes/grid_def.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/ship_class.hpp"
 #include "ship/station_storage.hpp"
@@ -424,6 +425,10 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
 
     if (pressed_kind == press_kind::ship_row
         && row_at(l.slots_area, l, mouse, ship_rows) == pressed_index) {
+        if (pressed_index < 0 || pressed_index >= fleet.size()
+            || fleet.at(pressed_index).station != station) {
+            return result;
+        }
         selected_ = pressed_index;
         selected_slot_ = 0;
         fitting_ = true;
@@ -532,8 +537,10 @@ void hangar_window::draw(const player_fleet& fleet,
         const int rows = std::min(fleet.size(), l.rows_visible);
         for (int i = 0; i < rows; i++) {
             const int row_y = l.rows_top + i * l.row_height;
+            const player_ship_state& entry = fleet.at(i);
+            const bool parked_here = entry.station == station;
             const bool active = i == fleet.active_index();
-            const bool hovered = CheckCollisionPointRec(
+            const bool hovered = parked_here && CheckCollisionPointRec(
                 mouse, { l.slots_area.x, float(row_y),
                          l.slots_area.width, float(l.row_height) });
 
@@ -544,29 +551,37 @@ void hangar_window::draw(const player_fleet& fleet,
                 DrawRectangle(x + 1, row_y, width - 2, l.row_height, kRowHover);
             }
 
-            const player_ship_state& entry = fleet.at(i);
             const ship_class_def* entry_class =
                 find_ship_class(entry.class_id.c_str());
             const std::string name = entry_class
                 ? uppercase(entry_class->name)
                 : uppercase(entry.class_id.c_str());
-            const Color name_color = active ? WHITE : kText;
+            const Color name_color = active
+                ? WHITE
+                : (parked_here ? kText : kMuted);
             if (entry_class) {
                 draw_ship_glyph(
                     { float(x + padding + 6),
                       float(row_y) + l.row_height * 0.5f },
                     entry_class->size, 0.85f,
-                    active ? kAccent : kText);
+                    active ? kAccent : (parked_here ? kText : kMuted));
             }
             DrawText(name.c_str(), x + padding + 24,
                      row_y + (l.row_height - row_font) / 2,
                      row_font, name_color);
 
-            const char* size_text =
-                entry_class ? ship_size_label(entry_class->size) : "";
-            const int size_width = MeasureText(size_text, small_font);
-            DrawText(size_text,
-                     x + width - padding - size_width,
+            char right_text[32];
+            if (parked_here) {
+                snprintf(right_text, sizeof(right_text), "%s",
+                         entry_class ? ship_size_label(entry_class->size)
+                                     : "");
+            } else {
+                snprintf(right_text, sizeof(right_text), "AT %s",
+                         grid_def_for(entry.station).system);
+            }
+            const int right_width = MeasureText(right_text, small_font);
+            DrawText(right_text,
+                     x + width - padding - right_width,
                      row_y + (l.row_height - small_font) / 2,
                      small_font, kMuted);
         }
