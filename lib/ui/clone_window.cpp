@@ -70,6 +70,25 @@ std::string station_display_name(scene_id station) {
     return std::string(def.system) + " " + def.site;
 }
 
+// INSTALL / REMOVE share the row with SET HOME STATION unless the current
+// station already is the clone's home station.
+int action_rects(const Rectangle& panel, int padding, int gap,
+                 const Rectangle& template_rect, bool show_home,
+                 Rectangle out[3]) {
+    const int count = show_home ? 3 : 2;
+    const float width = (panel.width - 2.0f * float(padding)
+                         - float(gap) * float(count - 1)) / float(count);
+    for (int i = 0; i < count; i++) {
+        out[i] = {
+            panel.x + float(padding) + float(i) * (width + float(gap)),
+            template_rect.y,
+            width,
+            template_rect.height,
+        };
+    }
+    return count;
+}
+
 }
 
 void clone_window::open(const Rectangle& avoid) {
@@ -190,6 +209,12 @@ clone_window_result clone_window::update(const clone_state& clone,
         rect_.y, 0.0f,
         float(std::max(screen_height - int(rect_.height), 0)));
     layout l = layout_for(rect_);
+    const float s = ui_metrics_current().hud_scale;
+    const bool at_home = clone.home_station == station;
+    Rectangle actions[3] {};
+    const int action_count = action_rects(
+        l.panel, l.padding, ui_scaled(6, s, 3), l.actions[0], !at_home,
+        actions);
     const Vector2 mouse = GetMousePosition();
     const int row_count = implant_definition_count();
     if (row_count > 0) {
@@ -209,8 +234,8 @@ clone_window_result clone_window::update(const clone_state& clone,
             drag_offset_ = { mouse.x - rect_.x, mouse.y - rect_.y };
         } else {
             bool action_pressed = false;
-            for (int i = 0; i < 3; i++) {
-                if (CheckCollisionPointRec(mouse, l.actions[i])) {
+            for (int i = 0; i < action_count; i++) {
+                if (CheckCollisionPointRec(mouse, actions[i])) {
                     pressed_kind_ = press_kind::action;
                     pressed_index_ = i;
                     action_pressed = true;
@@ -270,12 +295,13 @@ clone_window_result clone_window::update(const clone_state& clone,
         selected_ = index;
         return result;
     }
-    if (kind != press_kind::action || index < 0 || index >= 3
-        || !CheckCollisionPointRec(mouse, l.actions[index])) {
+    if (kind != press_kind::action || index < 0 || index >= action_count
+        || !CheckCollisionPointRec(mouse, actions[index])) {
         return result;
     }
 
-    if (index == 0) {
+    const int logical = at_home ? index + 1 : index;
+    if (logical == 0) {
         if (clone_can_update_home(clone, aurels, station)) {
             result.action = clone_window_action::update_home;
         }
@@ -286,7 +312,7 @@ clone_window_result clone_window::update(const clone_state& clone,
     }
     const implant_def* def =
         &implant_definitions()[std::clamp(selected_, 0, row_count - 1)];
-    if (index == 1) {
+    if (logical == 1) {
         if (clone_can_install(clone, storage, station, def->id)) {
             result.action = clone_window_action::install;
             result.implant_id = def->id;
@@ -330,7 +356,7 @@ void clone_window::draw(const clone_state& clone,
              title_font, kTextBright);
     char subtitle[160];
     snprintf(subtitle, sizeof(subtitle),
-             "CLONE STATION: %s   AURELS %d   UPDATE COST %d",
+             "CLONE STATION: %s   AURELS %d   RELOCATION COST %d",
              station_display_name(clone.home_station).c_str(),
              aurels, kCloneUpdateCost);
     DrawText(subtitle, x + l.padding, y + ui_scaled(34, s),
@@ -426,6 +452,7 @@ void clone_window::draw(const clone_state& clone,
 
     const bool can_update =
         clone_can_update_home(clone, aurels, station);
+    const bool at_home = clone.home_station == station;
     const implant_def* selected_def = row_count > 0
         ? &implant_definitions()[std::clamp(selected_, 0, row_count - 1)]
         : nullptr;
@@ -435,10 +462,18 @@ void clone_window::draw(const clone_state& clone,
         && clone_implant_in_slot(clone, selected_def->slot)
         && TextIsEqual(clone_implant_in_slot(clone, selected_def->slot),
                        selected_def->id);
-    draw_button(l.actions[0], "UPDATE CLONE", can_update,
-                CheckCollisionPointRec(mouse, l.actions[0]), button_font);
-    draw_button(l.actions[1], "INSTALL", can_install,
-                CheckCollisionPointRec(mouse, l.actions[1]), button_font);
-    draw_button(l.actions[2], "REMOVE", can_remove,
-                CheckCollisionPointRec(mouse, l.actions[2]), button_font);
+    Rectangle actions[3] {};
+    action_rects(l.panel, l.padding, ui_scaled(6, s, 3), l.actions[0],
+                 !at_home, actions);
+    int slot = 0;
+    if (!at_home) {
+        draw_button(actions[slot], "SET HOME STATION", can_update,
+                    CheckCollisionPointRec(mouse, actions[slot]), button_font);
+        slot++;
+    }
+    draw_button(actions[slot], "INSTALL", can_install,
+                CheckCollisionPointRec(mouse, actions[slot]), button_font);
+    slot++;
+    draw_button(actions[slot], "REMOVE", can_remove,
+                CheckCollisionPointRec(mouse, actions[slot]), button_font);
 }
