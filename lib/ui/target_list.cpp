@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <string>
 
 #include "combat/targetable.hpp"
 #include "object/asteroid_field.hpp"
@@ -22,8 +23,9 @@ constexpr int kPanelWidth = 340;
 constexpr int kPanelHeightMin = 96;
 constexpr int kPanelHeightMax = 320;
 constexpr int kPadding = 10;
-constexpr int kTypeColumn = 110;
-constexpr int kStatusColumn = 178;
+constexpr int kColumnGap = 8;
+constexpr int kTypeColumn = 148;
+constexpr int kStatusColumn = 246;
 constexpr int kHeaderOffset = ui_window::kTitleHeight + 6;
 constexpr int kRowsTop = kHeaderOffset + 16;
 constexpr int kRowHeight = 18;
@@ -45,6 +47,23 @@ void format_distance(char* out, size_t size, float km) {
     } else {
         snprintf(out, size, "%.1f km", km);
     }
+}
+
+void draw_ellipsized(const char* text, int x, int y, int font_size,
+                     int max_width, Color color) {
+    if (MeasureText(text, font_size) <= max_width) {
+        DrawText(text, x, y, font_size, color);
+        return;
+    }
+    constexpr const char* kEllipsis = "...";
+    std::string trimmed = text;
+    while (!trimmed.empty()
+           && MeasureText((trimmed + kEllipsis).c_str(), font_size)
+               > max_width) {
+        trimmed.pop_back();
+    }
+    const std::string clipped = trimmed + kEllipsis;
+    DrawText(clipped.c_str(), x, y, font_size, color);
 }
 
 }
@@ -251,11 +270,14 @@ void target_list::draw(const targetable* target) {
                 { float(x + kPadding + 7), float(row_y) + kRowHeight * 0.5f - 1.0f },
                 0.85f, icon_color);
         }
-        DrawText(row_target->target_name(),
-                 x + kPadding + 18 + (selected ? 2 : 0), row_y + 3, 12,
-                 name_color);
-        DrawText(row_target->target_type(), x + kTypeColumn, row_y + 4, 10,
-                 kMuted);
+        const int name_x = x + kPadding + 18 + (selected ? 2 : 0);
+        const int name_width = x + kTypeColumn - kColumnGap - name_x;
+        draw_ellipsized(row_target->target_name(), name_x, row_y + 3, 12,
+                        name_width, name_color);
+        const int type_width =
+            x + kStatusColumn - kColumnGap - (x + kTypeColumn);
+        draw_ellipsized(row_target->target_type(), x + kTypeColumn,
+                        row_y + 4, 10, type_width, kMuted);
 
         if (rows_[i].locking || rows_[i].locked) {
             lock_badge::draw(
