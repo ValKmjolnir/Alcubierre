@@ -4,7 +4,9 @@
 #include <raymath.h>
 
 #include <cmath>
+#include <vector>
 
+#include "scenes/grid_def.hpp"
 #include "scenes/system_layout.hpp"
 #include "scenes/warp_path.hpp"
 
@@ -19,6 +21,13 @@ const anomaly_def kAnomalies[] = {
 
 constexpr int kAnomalyCount =
     int(sizeof(kAnomalies) / sizeof(kAnomalies[0]));
+
+// Respawned anomalies must stay readable as separate warp targets from every
+// site in the system: keep both a flat distance and a bearing gap to the
+// normal sites and to each other.
+constexpr float kAnomalyMinSiteDistance = 1500.0f;
+constexpr float kAnomalyMinBearingDeg = 4.0f;
+constexpr int kAnomalyPlaceTries = 128;
 
 const anomaly_def* anomaly_at(int index) {
     if (index < 0 || index >= kAnomalyCount) {
@@ -43,20 +52,6 @@ uint32_t random_bits(anomaly_state& state, int index) {
     return state.spawn_seed;
 }
 
-void respawn_entry(anomaly_state& state, int index) {
-    anomaly_progress& entry = state.entries[static_cast<size_t>(index)];
-    const uint32_t angle_bits = random_bits(state, index);
-    const uint32_t radius_bits = random_bits(state, index);
-    const float angle_unit =
-        float(angle_bits & 0xffffffu) / float(0x1000000u);
-    const float radius_unit =
-        float(radius_bits & 0xffffu) / float(0xffffu);
-    entry.completed = false;
-    entry.respawn_remaining = 0.0f;
-    entry.bearing_offset = angle_unit * 2.0f * PI - PI;
-    entry.radius_scale = 0.75f + radius_unit * 0.55f;
-}
-
 Vector3 anomaly_map_position(const anomaly_state& state, int index) {
     const anomaly_def* def = anomaly_at(index);
     if (!def) {
@@ -77,6 +72,108 @@ Vector3 anomaly_map_position(const anomaly_state& state, int index) {
         base.y,
         cosf(angle) * radius * radius_scale
     };
+}
+
+void collect_placement_points(const anomaly_state& state, int self_index,
+                              std::vector<Vector3>& out) {
+    const anomaly_def* def = anomaly_at(self_index);
+    if (!def) {
+        return;
+    }
+    for (int raw = 0; raw <= static_cast<int>(scene_id::station_interior);
+         raw++) {
+        const scene_id id = static_cast<scene_id>(raw);
+        if (id == scene_id::station_interior || anomaly_for_site(id) >= 0) {
+            continue;
+        }
+        const grid_def& grid = grid_def_for(id);
+        if (!TextIsEqual(grid.system, def->system)) {
+            continue;
+        }
+        out.push_back(site_map_coordinate(id));
+    }
+    for (int i = 0; i < kAnomalyCount; i++) {
+        if (i == self_index || !anomaly_can_warp(state, i)) {
+            continue;
+        }
+        const anomaly_def* other = anomaly_at(i);
+        if (!other || !TextIsEqual(other->system, def->system)) {
+            continue;
+        }
+        out.push_back(anomaly_map_position(state, i));
+    }
+}
+
+// >= 1.0 means the candidate keeps both the distance and the bearing gap from
+// every observer to every other point; otherwise it is the worst ratio.
+float placement_score(const std::vector<Vector3>& points,
+                      const Vector3& candidate) {
+    float score = 1.0e9f;
+    for (size_t observer = 0; observer < points.size(); observer++) {
+        const Vector3& origin = points[observer];
+        const float dx = candidate.x - origin.x;
+        const float dz = candidate.z - origin.z;
+        const float distance = sqrtf(dx * dx + dz * dz);
+        score = fminf(score, distance / kAnomalyMinSiteDistance);
+        for (size_t other = 0; other < points.size(); other++) {
+            if (other == observer) {
+                continue;
+            }
+            const float ox = points[other].x - origin.x;
+            const float oz = points[other].z - origin.z;
+            if (sqrtf(ox * ox + oz * oz) < 0.001f) {
+                continue;
+            }
+            const float bearing = atan2f(fabsf(dx * oz - dz * ox),
+                                         dx * ox + dz * oz) * RAD2DEG;
+            score = fminf(score, bearing / kAnomalyMinBearingDeg);
+        }
+    }
+    return score;
+}
+
+void respawn_entry(anomaly_state& state, int index) {
+    const anomaly_def* def = anomaly_at(index);
+    const Vector3 base =
+        def ? site_map_coordinate(def->site) : Vector3 { 0.0f, 0.0f, 0.0f };
+    const float base_radius = sqrtf(base.x * base.x + base.z * base.z);
+    const float base_angle = atan2f(base.x, base.z);
+    std::vector<Vector3> points;
+    collect_placement_points(state, index, points);
+
+    float best_score = -1.0f;
+    float best_bearing = 0.0f;
+    float best_scale = 1.0f;
+    for (int attempt = 0; attempt < kAnomalyPlaceTries; attempt++) {
+        const uint32_t angle_bits = random_bits(state, index);
+        const uint32_t radius_bits = random_bits(state, index);
+        const float angle_unit =
+            float(angle_bits & 0xffffffu) / float(0x1000000u);
+        const float radius_unit =
+            float(radius_bits & 0xffffu) / float(0xffffu);
+        const float bearing = angle_unit * 2.0f * PI - PI;
+        const float scale = 0.75f + radius_unit * 0.55f;
+        const float angle = base_angle + bearing;
+        const float radius = base_radius * scale;
+        const Vector3 candidate {
+            sinf(angle) * radius, base.y, cosf(angle) * radius
+        };
+        const float score = placement_score(points, candidate);
+        if (score > best_score) {
+            best_score = score;
+            best_bearing = bearing;
+            best_scale = scale;
+        }
+        if (score >= 1.0f) {
+            break;
+        }
+    }
+
+    anomaly_progress& entry = state.entries[static_cast<size_t>(index)];
+    entry.completed = false;
+    entry.respawn_remaining = 0.0f;
+    entry.bearing_offset = best_bearing;
+    entry.radius_scale = best_scale;
 }
 
 }

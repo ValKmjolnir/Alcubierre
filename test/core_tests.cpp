@@ -23,6 +23,7 @@
 #include "save/save.hpp"
 #include "scenes/grid_def.hpp"
 #include "scenes/site_state.hpp"
+#include "scenes/system_layout.hpp"
 #include "skills/skill.hpp"
 #include "scenes/scene_rebase.hpp"
 #include "scenes/scene_id.hpp"
@@ -1489,6 +1490,48 @@ void test_probes_and_anomalies() {
     check(!anomaly_can_warp(anomalies, -1)
               && !anomaly_can_warp(anomalies, count),
           "invalid anomaly indices are rejected");
+
+    bool respawns_clear = true;
+    for (int ai = 0; ai < count; ai++) {
+        const char* system = anomaly_definitions()[ai].system;
+        for (int round = 0; round < 12; round++) {
+            anomaly_complete(anomalies, ai);
+            anomaly_advance(anomalies, kAnomalyRespawnSeconds);
+            for (int raw = 0;
+                 raw <= static_cast<int>(scene_id::station_interior); raw++) {
+                const scene_id observer = static_cast<scene_id>(raw);
+                if (observer == scene_id::station_interior
+                    || anomaly_for_site(observer) >= 0
+                    || !TextIsEqual(grid_def_for(observer).system, system)) {
+                    continue;
+                }
+                const Vector3 to_anomaly =
+                    anomaly_direction(anomalies, ai, observer);
+                for (int raw_other = 0;
+                     raw_other <= static_cast<int>(scene_id::station_interior);
+                     raw_other++) {
+                    const scene_id other = static_cast<scene_id>(raw_other);
+                    if (other == observer
+                        || other == scene_id::station_interior
+                        || anomaly_for_site(other) >= 0
+                        || !TextIsEqual(grid_def_for(other).system, system)) {
+                        continue;
+                    }
+                    const Vector3 to_other = site_direction(observer, other);
+                    const float bearing = atan2f(
+                        fabsf(to_anomaly.x * to_other.z
+                              - to_anomaly.z * to_other.x),
+                        to_anomaly.x * to_other.x
+                            + to_anomaly.z * to_other.z) * RAD2DEG;
+                    if (bearing < 4.0f - 0.01f) {
+                        respawns_clear = false;
+                    }
+                }
+            }
+        }
+    }
+    check(respawns_clear,
+          "respawned anomalies keep clear of normal site bearings");
 }
 
 void test_skills() {
