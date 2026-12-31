@@ -2898,10 +2898,7 @@ void game::handle_input() {
         }
 
         if (station_panel_.visible() && !docking_active()
-            && !modals_.pointer_claimed_above(station_panel_)
-            && !hangar_.visible() && !market_.visible()
-            && !mission_ui_.visible() && !player_info_ui_.visible()
-            && !clone_ui_.visible() && !ship_hold_.visible()) {
+            && !modals_.pointer_claimed_above(station_panel_)) {
             const station_panel_action panel_action = station_panel_.update();
             if (panel_action == station_panel_action::hangar) {
                 hangar_.open(station_panel_.bounds());
