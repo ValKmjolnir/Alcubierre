@@ -41,11 +41,13 @@ const dock_light_spec kDockLights[] = {
 station_interior_scene::station_interior_scene(lighting_system& lights,
                                                const player_ship_state& player_state,
                                                const std::string& region,
-                                               const std::string& system)
+                                               const std::string& system,
+                                               bool with_player_ship)
     : game_scene(lights)
     , player_state_(player_state)
     , region_(region)
-    , system_(system) {}
+    , system_(system)
+    , with_player_ship_(with_player_ship) {}
 
 void station_interior_scene::build(mesh_renderer& renderer) {
     objects_.add<model_object>(
@@ -54,6 +56,10 @@ void station_interior_scene::build(mesh_renderer& renderer) {
 
     for (const dock_light_spec& spec : kDockLights) {
         add_light<point_light>(spec.position, spec.color, spec.intensity);
+    }
+
+    if (!with_player_ship_) {
+        return;
     }
 
     const ship_class_def* ship_class =

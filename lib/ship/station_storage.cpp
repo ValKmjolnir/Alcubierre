@@ -122,7 +122,7 @@ bool station_storage::transfer_drones_to_bay(scene_id station,
                                              const char* drone_id,
                                              int count) {
     const drone_def* def = find_drone(drone_id);
-    if (!def || count <= 0 || fleet.empty()) {
+    if (!def || count <= 0 || !fleet.has_active()) {
         return false;
     }
     if (cargo_count(station, drone_id) < count) {
@@ -152,7 +152,7 @@ bool station_storage::transfer_drones_from_bay(scene_id station,
                                                player_fleet& fleet,
                                                const char* drone_id,
                                                int count) {
-    if (!find_drone(drone_id) || count <= 0 || fleet.empty()) {
+    if (!find_drone(drone_id) || count <= 0 || !fleet.has_active()) {
         return false;
     }
     player_ship_state& ship = fleet.active();

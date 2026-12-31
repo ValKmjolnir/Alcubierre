@@ -294,6 +294,26 @@ void test_player_fleet() {
           "a replacement hangar ship can be added");
     check(!fleet.add_ship("capsule"),
           "non-hangar classes cannot enter the fleet");
+    check(fleet.has_active() && fleet.active_index() == 0,
+          "removing a lower-index ship keeps the active ship selected");
+
+    player_fleet cleared;
+    check(cleared.set_active(1), "a second ship can become active");
+    check(cleared.remove(1), "an active ship can be removed");
+    check(!cleared.has_active() && cleared.active_index() == -1,
+          "removing the active ship leaves no ship selected");
+    check(cleared.size() > 0 && cleared.remove(0),
+          "a further removal succeeds with no active ship");
+    check(!cleared.has_active(),
+          "removing a ship while none is selected keeps none selected");
+
+    player_fleet restored;
+    restored.replace_ships(cleared.ships(), -1);
+    check(!restored.has_active(),
+          "replace_ships accepts the no-active sentinel");
+    restored.replace_ships(cleared.ships(), 0);
+    check(restored.has_active() && restored.active_index() == 0,
+          "replace_ships restores a valid active index");
 }
 
 void test_wreck_loot() {
@@ -2183,6 +2203,13 @@ void test_save_system() {
           "fleet round-trips ships, cargo, weapons and runtime");
     check_near(loaded_fleet.active().runtime.capacitor, 123.0f, 1e-5f,
                "fleet runtime capacitor survives a round-trip");
+    player_fleet shipless = fleet;
+    shipless.clear_active();
+    player_fleet loaded_shipless;
+    check(save_decode_fleet(save_encode_fleet(shipless), loaded_shipless)
+              && loaded_shipless.size() == shipless.size()
+              && !loaded_shipless.has_active(),
+          "fleet round-trips a cleared active ship");
 
     station_storage storage;
     storage.add_cargo(scene_id::station, "iron_ore", 12);

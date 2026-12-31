@@ -65,6 +65,10 @@ public:
     int size() const { return static_cast<int>(ships_.size()); }
     bool empty() const { return ships_.empty(); }
     int active_index() const { return active_; }
+    bool has_active() const {
+        return active_ >= 0 && active_ < static_cast<int>(ships_.size());
+    }
+    void clear_active() { active_ = -1; }
     const player_ship_state& active() const { return ships_[active_]; }
     player_ship_state& active() { return ships_[active_]; }
     const player_ship_state& at(int index) const { return ships_[index]; }

@@ -839,7 +839,7 @@ dev_panel_result dev_panel::update_resources(
             return result;
         }
     }
-    if (ctx.fleet && !ctx.fleet->empty()) {
+    if (ctx.fleet && ctx.fleet->has_active()) {
         if (CheckCollisionPointRec(mouse, g.drone_buttons[0])) {
             result.action = dev_panel_action::add_drone;
             result.item_id = "light_drone";
@@ -1238,7 +1238,7 @@ void dev_panel::draw_resources(const layout&,
     }
 
     if (item_count > 0) {
-        const int ship_index = ctx.fleet && !ctx.fleet->empty()
+        const int ship_index = ctx.fleet && ctx.fleet->has_active()
             ? ctx.fleet->active_index()
             : -1;
         const player_ship_state* ship_state = nullptr;
@@ -1297,7 +1297,7 @@ void dev_panel::draw_resources(const layout&,
 
     int light_drones = 0;
     int mining_drones = 0;
-    if (ctx.fleet && !ctx.fleet->empty()) {
+    if (ctx.fleet && ctx.fleet->has_active()) {
         light_drones =
             player_fleet_drone_count(ctx.fleet->active(), "light_drone");
         mining_drones =
@@ -1306,9 +1306,11 @@ void dev_panel::draw_resources(const layout&,
     snprintf(line, sizeof(line), "SHIP BAY: LIGHT DRONE x%d   MINING DRONE x%d",
              light_drones, mining_drones);
     DrawText(line, b.left, g.drone_y + ui_scaled(5, s), row_font, kText);
-    draw_button(g.drone_buttons[0], "+ LIGHT", ctx.fleet && !ctx.fleet->empty(),
+    draw_button(g.drone_buttons[0], "+ LIGHT",
+                ctx.fleet && ctx.fleet->has_active(),
                 CheckCollisionPointRec(mouse, g.drone_buttons[0]), button_font);
-    draw_button(g.drone_buttons[1], "+ MINING", ctx.fleet && !ctx.fleet->empty(),
+    draw_button(g.drone_buttons[1], "+ MINING",
+                ctx.fleet && ctx.fleet->has_active(),
                 CheckCollisionPointRec(mouse, g.drone_buttons[1]), button_font);
 
     if (skill_definition_count() > 0) {

@@ -269,8 +269,11 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
         float(std::max(screen_height - int(rect_.height), 0)));
     layout l = layout_for(rect_);
     const Vector2 mouse = GetMousePosition();
-    const player_ship_state& state = fleet.active();
-    const ship_class_def* cls = find_ship_class(state.class_id.c_str());
+    const player_ship_state* active_state =
+        fleet.has_active() ? &fleet.active() : nullptr;
+    const ship_class_def* cls = active_state
+        ? find_ship_class(active_state->class_id.c_str())
+        : nullptr;
     const int slot_count = (fitting_ && cls)
         ? static_cast<int>(cls->hardpoints.size())
         : 0;
@@ -288,8 +291,8 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
     const int ship_rows = fitting_ ? 0 : fleet.size();
     const drone_def* bay_defs[32];
     int bay_def_count = 0;
-    if (fitting_ && drone_page_) {
-        bay_def_count = bay_drone_defs(state, bay_defs, 32);
+    if (fitting_ && drone_page_ && active_state) {
+        bay_def_count = bay_drone_defs(*active_state, bay_defs, 32);
     }
     const int drone_station_count =
         (fitting_ && drone_page_) ? drone_definition_count() : 0;
@@ -409,8 +412,9 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
                    && pressed_index >= 0
                    && pressed_index < drone_station_count) {
             const drone_def& def = drone_definitions()[pressed_index];
-            if (storage.cargo_count(station, def.id) > 0
-                && player_fleet_can_add_drone(state, def.id)) {
+            if (active_state
+                && storage.cargo_count(station, def.id) > 0
+                && player_fleet_can_add_drone(*active_state, def.id)) {
                 result.action = hangar_window_action::load_drone;
                 result.drone_id = def.id;
             }
@@ -443,8 +447,9 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
             result.action = hangar_window_action::clear_slot;
         } else {
             const weapon_def* candidate = candidates[pressed_index - 1];
-            const std::string current_id =
-                equipped_weapon_id(state, selected_slot_);
+            const std::string current_id = active_state
+                ? equipped_weapon_id(*active_state, selected_slot_)
+                : std::string();
             const bool owned =
                 storage.cargo_count(station, candidate->id) > 0;
             if (owned || current_id == candidate->id) {
@@ -485,16 +490,20 @@ void hangar_window::draw(const player_fleet& fleet,
     DrawRectangleLinesEx(l.panel, 1.0f, kBorder);
     DrawRectangle(x, y + l.header_height - 1, width, 1, kDivider);
 
-    const player_ship_state& state = fleet.active();
-    const ship_class_def* cls = find_ship_class(state.class_id.c_str());
+    const player_ship_state* active_state =
+        fleet.has_active() ? &fleet.active() : nullptr;
+    const ship_class_def* cls = active_state
+        ? find_ship_class(active_state->class_id.c_str())
+        : nullptr;
 
     const char* title = fitting_
         ? (drone_page_ ? "DRONE BAY" : "FITTING")
         : "SHIP HANGAR";
     DrawText(title, x + padding, y + ui_scaled(10, s), title_font, kTextBright);
     std::string subtitle;
-    if (fitting_) {
-        subtitle = cls ? uppercase(cls->name) : uppercase(state.class_id.c_str());
+    if (fitting_ && active_state) {
+        subtitle = cls ? uppercase(cls->name)
+                       : uppercase(active_state->class_id.c_str());
         if (drone_page_) {
             subtitle += "  DRONE BAY";
         } else if (cls) {
@@ -574,7 +583,7 @@ void hangar_window::draw(const player_fleet& fleet,
         const int column_y = y + l.header_height + ui_scaled(4, s);
         char bay_header[64];
         snprintf(bay_header, sizeof(bay_header), "BAY %.0f / %.0f m3",
-                 player_fleet_drone_bay_used(state), cls->drone_bay);
+                 player_fleet_drone_bay_used(*active_state), cls->drone_bay);
         DrawText(bay_header, int(l.slots_area.x), column_y,
                  column_font, kAccent);
         DrawText("STATION", int(l.weapons_area.x), column_y,
@@ -587,7 +596,7 @@ void hangar_window::draw(const player_fleet& fleet,
                       kDivider);
 
         const drone_def* bay_defs[32];
-        const int bay_count = bay_drone_defs(state, bay_defs, 32);
+        const int bay_count = bay_drone_defs(*active_state, bay_defs, 32);
         const int bay_rows = std::min(bay_count, l.rows_visible);
         for (int i = 0; i < bay_rows; i++) {
             const int row_y = l.rows_top + i * l.row_height;
@@ -609,7 +618,7 @@ void hangar_window::draw(const player_fleet& fleet,
                      row_font, kText);
             char count_text[16];
             snprintf(count_text, sizeof(count_text), "x%d",
-                     player_fleet_drone_count(state, def.id));
+                     player_fleet_drone_count(*active_state, def.id));
             const int count_width = MeasureText(count_text, small_font);
             DrawText(count_text,
                      int(l.slots_area.x + l.slots_area.width)
@@ -631,7 +640,8 @@ void hangar_window::draw(const player_fleet& fleet,
             const drone_def& def = defs[i];
             const int owned = storage.cargo_count(station, def.id);
             const bool can_load =
-                owned > 0 && player_fleet_can_add_drone(state, def.id);
+                owned > 0
+                && player_fleet_can_add_drone(*active_state, def.id);
             const bool hovered = CheckCollisionPointRec(
                 mouse, { l.weapons_area.x, float(row_y),
                          l.weapons_area.width, float(l.row_height) });
@@ -695,7 +705,7 @@ void hangar_window::draw(const player_fleet& fleet,
             char slot_text[32];
             snprintf(slot_text, sizeof(slot_text), "%02d  %s", i + 1,
                      weapon_size_label(cls->hardpoints[i].size));
-            const std::string fitted = equipped_weapon_id(state, i);
+            const std::string fitted = equipped_weapon_id(*active_state, i);
             const bool has_weapon = !fitted.empty()
                 && find_weapon(fitted.c_str()) != nullptr;
             DrawText(slot_text, int(l.slots_area.x) + ui_scaled(8, s),
@@ -717,7 +727,7 @@ void hangar_window::draw(const player_fleet& fleet,
                   cls->hardpoints[slot].size, candidates, 64)
             : 0;
         const int weapon_rows = slot_count > 0 ? 1 + weapon_count : 0;
-        const std::string current_id = equipped_weapon_id(state, slot);
+        const std::string current_id = equipped_weapon_id(*active_state, slot);
         const int visible_weapon_rows = std::min(weapon_rows, l.rows_visible);
         for (int i = 0; i < visible_weapon_rows; i++) {
             const int row_y = l.rows_top + i * l.row_height;

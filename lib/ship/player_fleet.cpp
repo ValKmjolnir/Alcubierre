@@ -116,15 +116,13 @@ bool player_fleet::remove(int index) {
         return false;
     }
     ships_.erase(ships_.begin() + index);
-    if (ships_.empty()) {
-        active_ = 0;
-    } else {
-        if (active_ > index) {
-            active_--;
-        }
-        if (active_ >= static_cast<int>(ships_.size())) {
-            active_ = static_cast<int>(ships_.size()) - 1;
-        }
+    if (active_ > index) {
+        active_--;
+    } else if (active_ == index) {
+        active_ = -1;
+    }
+    if (active_ >= static_cast<int>(ships_.size())) {
+        active_ = -1;
     }
     return true;
 }
@@ -133,7 +131,11 @@ void player_fleet::replace_ships(std::vector<player_ship_state> ships,
                                  int active) {
     ships_ = std::move(ships);
     if (ships_.empty()) {
-        active_ = 0;
+        active_ = -1;
+        return;
+    }
+    if (active == -1) {
+        active_ = -1;
         return;
     }
     if (active < 0 || active >= static_cast<int>(ships_.size())) {

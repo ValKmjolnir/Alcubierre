@@ -232,6 +232,14 @@ std::unique_ptr<game_scene> make_station_interior_scene(
         lighting_system::instance(), player_state, region, system);
 }
 
+std::unique_ptr<game_scene> make_empty_station_interior_scene(
+    const std::string& region,
+    const std::string& system) {
+    return std::make_unique<station_interior_scene>(
+        lighting_system::instance(), player_ship_state {}, region, system,
+        false);
+}
+
 float smooth_transition(float t) {
     t = Clamp(t, 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
@@ -387,7 +395,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     }
 
     player_ship_ = active_scene_->player();
-    player_ship_fleet_index_ = fleet_.empty() ? -1 : fleet_.active_index();
+    player_ship_fleet_index_ = fleet_.active_index();
     if (player_ship_) {
         player_ship_->set_ore_callback([this](const char* ore_id, int amount) {
             if (!in_pod_ && !fleet_.empty()) {
@@ -480,6 +488,16 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
                 kDefaultCameraMaxDistance,
                 kDefaultCameraMinPitch, kDefaultCameraMaxPitch);
         }
+        camera_.update(0.0f, false);
+    } else if (station_interior) {
+        camera_ = camera_3d(
+            Vector3 { 8.0f, 10.0f, 38.0f },
+            Vector3 { 0.0f, -30.0f, 0.0f },
+            Vector3 { 0.0f, 1.0f, 0.0f },
+            45.0f);
+        camera_.set_orbit_limits(12.0f, 180.0f, -0.06f, 0.80f);
+        camera_.set_orbit(38.0f, 0.25f, 0.16f);
+        camera_.set_target(Vector3 { 0.0f, -30.0f, 0.0f });
         camera_.update(0.0f, false);
     }
 }
@@ -690,6 +708,9 @@ void game::open_settings(settings_context context) {
 }
 
 void game::return_to_title() {
+    if (player_dead_ || death_dialog_.visible()) {
+        respawn_at_clone_station();
+    }
     if (can_save()) {
         poll_save_worker();
         if (save_thread_.joinable()) {
@@ -1408,6 +1429,7 @@ void game::ensure_starter_ship() {
     if (fleet_.empty()) {
         fleet_.add_ship("corvette_glb");
         if (!fleet_.empty()) {
+            fleet_.set_active(fleet_.size() - 1);
             player_fleet_add_cargo(fleet_.active(), "probe_core",
                                    kStarterProbes);
         }
@@ -1455,7 +1477,8 @@ void game::init_fresh_progress() {
 
 bool game::can_save() const {
     return started_ && !in_pod_ && !player_dead_ && !death_dialog_.visible()
-        && active_scene_ && player_ship_ && !warp_.active();
+        && active_scene_ && !warp_.active()
+        && (player_ship_ || station_docked());
 }
 
 bool game::build_save_file(save_file& file) const {
@@ -1487,7 +1510,7 @@ bool game::build_save_file(save_file& file) const {
     file.chunks.clear();
     file.chunks.push_back(save_encode_meta(meta));
     player_fleet save_fleet = fleet_;
-    if (!save_fleet.empty()) {
+    if (save_fleet.has_active()) {
         player_ship_state& active_ship = save_fleet.active();
         for (const deployed_drone& entry : deployed_drones_) {
             if (!entry.entity || entry.entity->destroyed()
@@ -1763,6 +1786,9 @@ bool game::load_saved_game() {
     player_dead_ = false;
     death_elapsed_ = 0.0f;
     fleet_.set_active(static_cast<int>(meta.active_ship));
+    if (!meta.docked && !fleet_.has_active() && !fleet_.empty()) {
+        fleet_.set_active(0);
+    }
     apply_skill_bonuses();
 
     const uint64_t now = static_cast<uint64_t>(time(nullptr));
@@ -1973,11 +1999,10 @@ void game::respawn_at_clone_station() {
     dock_origin_scene_ = station_scene;
     dock_origin_region_ = def.region;
     dock_origin_system_ = def.system;
-    ensure_starter_ship();
-    if (!fleet_.empty()) {
-        player_ship_state& state = fleet_.active();
-        state.has_runtime = false;
-        state.runtime = {};
+    if (fleet_.empty()) {
+        ensure_starter_ship();
+    } else {
+        fleet_.clear_active();
     }
     apply_skill_bonuses();
     in_pod_ = false;
@@ -2173,7 +2198,8 @@ void game::handle_dev_action(const dev_panel_result& action) {
     switch (action.action) {
     case dev_panel_action::goto_scene: {
         if (in_pod_ || player_dead_ || death_dialog_.visible()
-            || fleet_.empty() || action.scene == scene_id::station_interior) {
+            || !fleet_.has_active()
+            || action.scene == scene_id::station_interior) {
             return;
         }
         pending_scene_.reset();
@@ -2188,7 +2214,7 @@ void game::handle_dev_action(const dev_panel_result& action) {
     }
     case dev_panel_action::reset_scene: {
         if (in_pod_ || player_dead_ || death_dialog_.visible()
-            || fleet_.empty() || !active_scene_) {
+            || !fleet_.has_active() || !active_scene_) {
             return;
         }
         const scene_id current = active_scene_->id();
@@ -2298,7 +2324,7 @@ void game::handle_dev_action(const dev_panel_result& action) {
     }
     case dev_panel_action::add_ship_item: {
         if (!action.item_id || !find_item(action.item_id)
-            || action.amount <= 0 || fleet_.empty()) {
+            || action.amount <= 0 || !fleet_.has_active()) {
             return;
         }
         if (player_fleet_add_cargo(fleet_.active(), action.item_id,
@@ -2308,7 +2334,7 @@ void game::handle_dev_action(const dev_panel_result& action) {
         break;
     }
     case dev_panel_action::add_drone: {
-        if (!action.item_id || fleet_.empty()) {
+        if (!action.item_id || !fleet_.has_active()) {
             return;
         }
         if (player_fleet_add_drone(fleet_.active(), action.item_id)) {
@@ -2665,7 +2691,7 @@ void game::handle_input() {
             }
             break;
         case side_bar_action::hold:
-            if (!menu_.get_show_menu() && !in_pod_ && !fleet_.empty()) {
+            if (!menu_.get_show_menu() && !in_pod_ && fleet_.has_active()) {
                 if (ship_hold_.visible()) {
                     ship_hold_.close();
                 } else {
@@ -3112,7 +3138,7 @@ void game::handle_input() {
         if (!photo_mode_ && !menu_.get_show_menu()
             && !modals_.pointer_claimed_above(ship_hold_)
             && ship_hold_.visible()
-            && !in_pod_ && !fleet_.empty()) {
+            && !in_pod_ && fleet_.has_active()) {
             const bool station_open = station_docked();
             const std::vector<cargo_entry>* station_items = station_open
                 ? &station_storage_.cargo(dock_origin_scene_) : nullptr;
@@ -3796,6 +3822,12 @@ void game::start_docking_request() {
 }
 
 void game::start_undocking() {
+    if (station_docked() && !player_ship_ && !fleet_.empty()) {
+        if (!docking_active() && !warp_.active()) {
+            hangar_.open(station_panel_.bounds());
+        }
+        return;
+    }
     if (!player_ship_ || warp_.active() || docking_active()
         || !active_scene_ || !station_docked()) {
         return;
@@ -4060,6 +4092,14 @@ void game::enter_docked_scene() {
     in_pod_ = false;
     player_dead_ = false;
     death_elapsed_ = 0.0f;
+    if (!fleet_.has_active()) {
+        docked_ = docked_berth::interior;
+        enter_scene(make_empty_station_interior_scene(
+            dock_origin_region_, dock_origin_system_));
+        hangar_.open(station_panel_.bounds());
+        request_save();
+        return;
+    }
     const ship_class_def* cls =
         find_ship_class(fleet_.active().class_id.c_str());
     if (ship_uses_exterior_berth(cls)) {
@@ -4616,7 +4656,7 @@ void game::render() {
                     drones_ui_.draw(make_drone_context());
                 }
             } else if (layer == &ship_hold_) {
-                if (ship_hold_.visible() && !in_pod_ && !fleet_.empty()) {
+                if (ship_hold_.visible() && !in_pod_ && fleet_.has_active()) {
                     const bool station_open = station_docked();
                     const std::vector<cargo_entry>* station_items =
                         station_open
