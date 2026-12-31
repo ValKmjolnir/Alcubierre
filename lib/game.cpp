@@ -1,6 +1,7 @@
 #include <raylib.h>
 #include <raymath.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>

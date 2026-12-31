@@ -42,7 +42,7 @@ LLMs that assisted the development of this project:
 | Qwen 3.5 Plus | 2026-03-15 – 2026-03-28 |
 | Qwen 3.6 Plus | 2026-04-07 – 2026-04-15 |
 | DeepSeek V4 Pro / V4 Flash | 2026-07-24 – 2026-07-25 |
-| DeepSeek V4 Flash | 2026-11-15 – present |
+| DeepSeek V4.1 Flash | 2026-11-15 – present |
 
 ## Build
 
