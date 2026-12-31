@@ -18,6 +18,7 @@ private:
     bool targeting_us_ = false;
     float incoming_progress_ = 0.0f;
     bool incoming_locked_ = false;
+    float salvage_progress_ = -1.0f;
 
     float fraction_[3] { 0.0f, 0.0f, 0.0f };
     float ghost_[3] { 0.0f, 0.0f, 0.0f };
@@ -31,7 +32,8 @@ public:
 
     void update(float dt, const targetable* target, float distance_km,
                 float progress, bool locked, bool targeting_us,
-                float incoming_progress, bool incoming_locked);
+                float incoming_progress, bool incoming_locked,
+                float salvage_progress = -1.0f);
     void draw() const;
     Rectangle bounds() const;
     bool contains(int x, int y) const;

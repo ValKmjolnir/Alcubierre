@@ -34,9 +34,9 @@ const Color kHover { 20, 30, 42, 240 };
 const Color kText { 200, 210, 220, 255 };
 const Color kShadow { 0, 0, 0, 120 };
 
-int option_count(target_kind kind) {
+int option_count(target_kind kind, bool wreck_has_cargo) {
     if (kind == target_kind::wreck) {
-        return 3;
+        return wreck_has_cargo ? 3 : 2;
     }
     if (kind == target_kind::container) {
         return 2;
@@ -44,8 +44,11 @@ int option_count(target_kind kind) {
     return 4;
 }
 
-const char* label_for(target_kind kind, int index) {
+const char* label_for(target_kind kind, bool wreck_has_cargo, int index) {
     if (kind == target_kind::wreck) {
+        if (!wreck_has_cargo) {
+            return index == 0 ? "APPROACH" : "SALVAGE";
+        }
         return kWreckLabels[index];
     }
     if (kind == target_kind::container) {
@@ -69,10 +72,12 @@ int option_at(const Rectangle& bounds, Vector2 point, int count) {
 
 }
 
-void ship_menu::open(Vector2 mouse, int width, int height, target_kind kind) {
+void ship_menu::open(Vector2 mouse, int width, int height, target_kind kind,
+                     bool wreck_has_cargo) {
     kind_ = kind;
+    wreck_has_cargo_ = wreck_has_cargo;
     const float menu_height =
-        option_count(kind_) * kRowHeight + 2.0f * kPadding;
+        option_count(kind_, wreck_has_cargo_) * kRowHeight + 2.0f * kPadding;
     float x = mouse.x + 12.0f;
     float y = mouse.y + 12.0f;
 
@@ -130,7 +135,8 @@ ship_action ship_menu::update() {
             close();
             return ship_action::none;
         }
-        pressed_ = option_at(bounds_, mouse, option_count(kind_));
+        pressed_ = option_at(
+            bounds_, mouse, option_count(kind_, wreck_has_cargo_));
         return ship_action::none;
     }
 
@@ -138,7 +144,8 @@ ship_action ship_menu::update() {
         return ship_action::none;
     }
 
-    const int released = option_at(bounds_, mouse, option_count(kind_));
+    const int released =
+        option_at(bounds_, mouse, option_count(kind_, wreck_has_cargo_));
     const int pressed = pressed_;
     pressed_ = -1;
 
@@ -152,6 +159,10 @@ ship_action ship_menu::update() {
     }
 
     if (kind_ == target_kind::wreck) {
+        if (!wreck_has_cargo_) {
+            return pressed == 0 ? ship_action::approach
+                                : ship_action::salvage;
+        }
         switch (pressed) {
         case 0: return ship_action::approach;
         case 1: return ship_action::loot;
@@ -175,14 +186,15 @@ void ship_menu::draw() const {
     }
 
     const Vector2 mouse = GetMousePosition();
-    const int hovered = option_at(bounds_, mouse, option_count(kind_));
+    const int hovered =
+        option_at(bounds_, mouse, option_count(kind_, wreck_has_cargo_));
 
     DrawRectangle(int(bounds_.x) + 2, int(bounds_.y) + 2,
                   int(bounds_.width), int(bounds_.height), kShadow);
     DrawRectangleRec(bounds_, kBackground);
     DrawRectangleLinesEx(bounds_, 1.0f, kBorder);
 
-    for (int i = 0; i < option_count(kind_); i++) {
+    for (int i = 0; i < option_count(kind_, wreck_has_cargo_); i++) {
         const Rectangle row {
             bounds_.x + 1.0f,
             bounds_.y + kPadding + i * kRowHeight,
@@ -193,7 +205,7 @@ void ship_menu::draw() const {
             DrawRectangleRec(row, kHover);
         }
 
-        const char* label = label_for(kind_, i);
+        const char* label = label_for(kind_, wreck_has_cargo_, i);
         const int text_width = MeasureText(label, kFontSize);
         DrawText(label,
                  int(row.x + (row.width - text_width) * 0.5f),

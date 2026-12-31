@@ -163,6 +163,7 @@ private:
     std::string dock_origin_system_ = "KEPLER";
     float dock_timer_ = 0.0f;
     float dock_denied_timer_ = 0.0f;
+    float loot_notice_timer_ = 0.0f;
     float transition_amount_ = 0.0f;
 
     player_fleet fleet_;

@@ -19,7 +19,8 @@ enum class ship_action {
 class ship_menu: public modal_layer {
 public:
     void open(Vector2 mouse, int width, int height,
-              target_kind kind = target_kind::ship);
+              target_kind kind = target_kind::ship,
+              bool wreck_has_cargo = true);
     void close();
     bool visible() const override;
     ship_action update();
@@ -33,4 +34,5 @@ private:
     bool visible_ = false;
     int pressed_ = -1;
     target_kind kind_ = target_kind::ship;
+    bool wreck_has_cargo_ = true;
 };

@@ -72,7 +72,8 @@ void target_status::update_bar(int index, float fraction, float dt) {
 
 void target_status::update(float dt, const targetable* target, float distance_km,
                            float progress, bool locked, bool targeting_us,
-                           float incoming_progress, bool incoming_locked) {
+                           float incoming_progress, bool incoming_locked,
+                           float salvage_progress) {
     if (target != target_) {
         target_ = target;
         initialized_ = false;
@@ -84,6 +85,7 @@ void target_status::update(float dt, const targetable* target, float distance_km
     targeting_us_ = targeting_us;
     incoming_progress_ = incoming_progress;
     incoming_locked_ = incoming_locked;
+    salvage_progress_ = salvage_progress;
 
     if (!target_) {
         return;
@@ -236,6 +238,16 @@ void target_status::draw() const {
         const int fill_width = int(bar_width * fraction_[0]);
         if (fill_width > 0) {
             DrawRectangle(bar_x, row_y - 1, fill_width, row_height, color);
+        }
+    } else if (target_->kind() == target_kind::wreck
+               && salvage_progress_ >= 0.0f) {
+        const int row_y = y + bars_top;
+        DrawRectangle(bar_x, row_y - 1, bar_width, row_height,
+                      Color { 26, 32, 42, 230 });
+        const int fill_width =
+            int(bar_width * Clamp(salvage_progress_, 0.0f, 1.0f));
+        if (fill_width > 0) {
+            DrawRectangle(bar_x, row_y - 1, fill_width, row_height, kAccent);
         }
     }
 }

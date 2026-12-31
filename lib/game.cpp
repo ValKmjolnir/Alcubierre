@@ -32,6 +32,7 @@ namespace {
 constexpr bool kShowExitCorridor = true;
 constexpr float kWreckInteractRange = 250.0f;
 constexpr float kSalvageSeconds = 3.0f;
+constexpr float kLootNoticeSeconds = 1.5f;
 constexpr float kHackSeconds = 4.0f;
 constexpr float kPodDeathSeconds = 2.4f;
 constexpr float kSignalWarpDistanceAu = 6.0f;
@@ -1953,6 +1954,7 @@ void game::perform_wreck_action(wreck& target, ship_action action) {
         }
         std::vector<cargo_entry> items = target.take_cargo();
         add_cargo_entries(fleet_.active().cargo, items);
+        loot_notice_timer_ = kLootNoticeSeconds;
         request_save();
         return;
     }
@@ -2685,7 +2687,8 @@ void game::handle_input() {
                     if (wreck_hit) {
                         menu_target_ = static_cast<targetable*>(wreck_hit);
                         ship_menu_.open(mouse, window_.width(),
-                                        window_.height(), target_kind::wreck);
+                                        window_.height(), target_kind::wreck,
+                                        wreck_hit->has_cargo());
                     } else if (container_hit) {
                         menu_target_ = static_cast<targetable*>(container_hit);
                         ship_menu_.open(mouse, window_.width(),
@@ -3095,6 +3098,7 @@ void game::handle_input() {
             case ship_action::loot:
             case ship_action::salvage:
                 if (menu_target_->kind() == target_kind::wreck) {
+                    set_target(menu_target_);
                     perform_wreck_action(
                         *static_cast<wreck*>(menu_target_), action);
                 }
@@ -3157,6 +3161,9 @@ void game::update(float dt) {
     }
     if (dock_denied_timer_ > 0.0f) {
         dock_denied_timer_ = fmaxf(0.0f, dock_denied_timer_ - dt);
+    }
+    if (loot_notice_timer_ > 0.0f) {
+        loot_notice_timer_ = fmaxf(0.0f, loot_notice_timer_ - dt);
     }
     window_.set_bloom_enabled(config.get_enable_bloom());
     window_.set_fxaa_enabled(config.get_enable_fxaa());
@@ -3410,6 +3417,12 @@ void game::present(float dt) {
     const bool target_locks_us = target_ship && player_ship_
         && (target_ship->is_locking(player_ship_)
             || target_ship->is_locked(player_ship_));
+    float salvage_progress = -1.0f;
+    if (salvage_wreck_ && salvage_remaining_ > 0.0f
+        && target_ == salvage_wreck_) {
+        salvage_progress = Clamp(
+            1.0f - salvage_remaining_ / kSalvageSeconds, 0.0f, 1.0f);
+    }
     target_status_.update(
         dt, target_, distance_km,
         player_ship_ && target_ ? player_ship_->lock_progress(target_) : 0.0f,
@@ -3417,7 +3430,8 @@ void game::present(float dt) {
         target_locks_us,
         target_locks_us && player_ship_
             ? target_ship->lock_progress(player_ship_) : 0.0f,
-        target_ship && player_ship_ && target_ship->is_locked(player_ship_));
+        target_ship && player_ship_ && target_ship->is_locked(player_ship_),
+        salvage_progress);
 
     camera_.update(dt, route_mouse().camera_orbit);
     clamp_undock_camera();
@@ -4445,6 +4459,13 @@ void game::render() {
             if (salvage_wreck_ && salvage_remaining_ > 0.0f) {
                 dock_status_.draw(window_.width(), window_.height(),
                                   "SALVAGING WRECK", 1.0f);
+            }
+            if (loot_notice_timer_ > 0.0f) {
+                const float elapsed = kLootNoticeSeconds - loot_notice_timer_;
+                const float alpha = Clamp(elapsed / 0.12f, 0.0f, 1.0f)
+                    * Clamp(loot_notice_timer_ / 0.15f, 0.0f, 1.0f);
+                dock_status_.draw(window_.width(), window_.height(),
+                                  "LOOT COMPLETE", alpha);
             }
             if (hack_container_ && hack_remaining_ > 0.0f) {
                 dock_status_.draw(window_.width(), window_.height(),
