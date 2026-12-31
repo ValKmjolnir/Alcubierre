@@ -874,6 +874,12 @@ save_chunk save_encode_exploration(const scan_state& scan,
     for (const anomaly_progress& entry : anomalies.entries) {
         w.boolean(entry.completed);
     }
+    w.u32(anomalies.spawn_seed);
+    for (const anomaly_progress& entry : anomalies.entries) {
+        w.f32(entry.respawn_remaining);
+        w.f32(entry.bearing_offset);
+        w.f32(entry.radius_scale);
+    }
     return finish_chunk(save_chunk_id::exploration, w);
 }
 
@@ -914,6 +920,31 @@ bool save_decode_exploration(const save_chunk& chunk, scan_state& scan,
         }
         if (i < anomalies.entries.size()) {
             anomalies.entries[i].completed = completed;
+            if (completed) {
+                anomalies.entries[i].respawn_remaining =
+                    kAnomalyRespawnSeconds;
+            }
+        }
+    }
+    if (r.remaining() > 0) {
+        const size_t tail_needed =
+            4 + anomalies.entries.size() * 12;
+        if (r.remaining() < tail_needed) {
+            return false;
+        }
+        anomalies.spawn_seed = r.u32();
+        for (size_t i = 0; i < anomalies.entries.size(); i++) {
+            const float remaining = r.f32();
+            const float bearing = r.f32();
+            const float radius = r.f32();
+            if (!r.ok()) {
+                return false;
+            }
+            anomalies.entries[i].respawn_remaining =
+                std::max(0.0f, remaining);
+            anomalies.entries[i].bearing_offset = bearing;
+            anomalies.entries[i].radius_scale =
+                std::clamp(radius, 0.05f, 4.0f);
         }
     }
     return r.ok();

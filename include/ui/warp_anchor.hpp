@@ -17,6 +17,7 @@ public:
     bool hit_test(const camera_3d& camera, int width, int height,
                   Vector2 point) const;
     Vector3 position() const { return position_; }
+    void set_position(const Vector3& position) { position_ = position; }
     scene_id destination() const { return destination_; }
 
 private:

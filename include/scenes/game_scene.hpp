@@ -97,6 +97,7 @@ public:
     virtual bool station_capital_berth(Vector3& position, Vector3& forward) const;
     virtual scene_id id() const = 0;
     const std::vector<warp_anchor>& anchors() const { return anchors_; }
+    void set_anchor_position(scene_id destination, const Vector3& position);
 
     virtual const char* region_name() const { return "VERGE"; }
     virtual const char* system_name() const { return "KEPLER"; }

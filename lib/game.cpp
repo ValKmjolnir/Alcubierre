@@ -338,7 +338,34 @@ void game::enter_initial_scene() {
 
 void game::enter_scene(std::unique_ptr<game_scene> next) {
     next->build(window_);
+    apply_anomaly_layout(*next);
     adopt_scene(std::move(next));
+}
+
+void game::apply_anomaly_layout(game_scene& scene) const {
+    const int index = anomaly_for_site(scene.id());
+    if (index < 0) {
+        return;
+    }
+    if (scene.has_star()) {
+        scene.set_star_direction(
+            anomaly_star_direction(anomalies_, index));
+    }
+    if (scene.has_black_hole()) {
+        scene.set_black_hole_direction(
+            anomaly_black_hole_direction(anomalies_, index));
+    }
+    for (const warp_anchor& anchor : scene.anchors()) {
+        const scene_id destination = anchor.destination();
+        if (anomaly_for_site(destination) >= 0) {
+            continue;
+        }
+        const Vector3 position = Vector3Scale(
+            anomaly_site_direction(anomalies_, index, destination),
+            anomaly_site_distance_au(anomalies_, index, destination)
+                * kWarpUnitsPerAu);
+        scene.set_anchor_position(destination, position);
+    }
 }
 
 void game::adopt_scene(std::unique_ptr<game_scene> next) {
@@ -465,6 +492,7 @@ void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_e
     std::unique_ptr<game_scene> next = make_scene(
         destination, carried_state, &site_states_);
     next->build(window_);
+    apply_anomaly_layout(*next);
     next->apply_reputation(reputation_);
 
     const Vector3 player_position = next->player()
@@ -838,8 +866,8 @@ void game::refresh_signal_anchors() {
     for (int index : anomaly_anchor_indices_) {
         const anomaly_def& def = anomaly_definitions()[index];
         signal_anchors_.push_back(std::make_unique<warp_anchor>(
-            site_anchor_position(active_scene_->id(), def.site), def.name,
-            def.site, anomaly_anchor_color));
+            anomaly_anchor_position(anomalies_, index, active_scene_->id()),
+            def.name, def.site, anomaly_anchor_color));
     }
 }
 
@@ -849,6 +877,7 @@ void game::append_anchor_map_markers(
         return;
     }
     const scene_id from = active_scene_->id();
+    const int from_anomaly = anomaly_for_site(from);
     const char* system = active_scene_->system_name();
     for (const warp_anchor& anchor : active_scene_->anchors()) {
         const scene_id dest = anchor.destination();
@@ -867,10 +896,18 @@ void game::append_anchor_map_markers(
             continue;
         }
         map_marker marker;
-        marker.position = site_map_position(from, dest);
+        if (from_anomaly >= 0) {
+            marker.position = Vector3Scale(
+                anomaly_site_direction(anomalies_, from_anomaly, dest),
+                kWarpCorridorDistance);
+            marker.distance_au = anomaly_site_distance_au(
+                anomalies_, from_anomaly, dest);
+        } else {
+            marker.position = site_map_position(from, dest);
+            marker.distance_au = site_distance_au(from, dest);
+        }
         marker.label = site_label(dest);
         marker.kind = map_marker_kind::site;
-        marker.distance_au = site_distance_au(from, dest);
         marker.destination = dest;
         markers.push_back(marker);
     }
@@ -892,10 +929,10 @@ void game::append_anomaly_map_markers(
             continue;
         }
         map_marker marker;
-        marker.position = site_map_position(from, defs[i].site);
+        marker.position = anomaly_map_marker_position(anomalies_, i, from);
         marker.label = anomaly_map_label(i);
         marker.kind = map_marker_kind::anomaly;
-        marker.distance_au = site_distance_au(from, defs[i].site);
+        marker.distance_au = anomaly_distance_au(anomalies_, i, from);
         marker.destination = defs[i].site;
         markers.push_back(marker);
     }
@@ -1299,6 +1336,22 @@ void game::toggle_star_map() {
         return;
     }
     std::vector<map_marker> map_markers = active_scene_->collect_map_markers();
+    const int active_anomaly = anomaly_for_site(active_scene_->id());
+    if (active_anomaly >= 0) {
+        map_marker marker;
+        marker.kind = map_marker_kind::star;
+        if (active_scene_->has_star()) {
+            marker.position =
+                anomaly_star_position(anomalies_, active_anomaly);
+            marker.label = "STAR";
+            map_markers.push_back(marker);
+        } else if (active_scene_->has_black_hole()) {
+            marker.position =
+                anomaly_black_hole_position(anomalies_, active_anomaly);
+            marker.label = "BLACK HOLE";
+            map_markers.push_back(marker);
+        }
+    }
     append_anchor_map_markers(map_markers);
     append_anomaly_map_markers(map_markers);
     append_signal_map_markers(map_markers);
@@ -1386,7 +1439,7 @@ void game::init_fresh_progress() {
     notices_.clear();
     mission_state_init(missions_);
     scan_state_init(scan_);
-    anomaly_state_init(anomalies_);
+    anomaly_state_init(anomalies_, static_cast<uint32_t>(time(nullptr)));
     skill_state_init(skills_);
     skill_bonuses_ = skill_bonuses_for(skills_);
     site_states_.replace_sites({});
@@ -1716,6 +1769,13 @@ bool game::load_saved_game() {
     save_apply_offline(skills_, manufacturing_, elapsed,
                        implant_bonuses_for(clone_).training_speed_mult);
     save_apply_offline_sites(site_states_, elapsed);
+    const uint32_t respawned_anomalies =
+        anomaly_advance(anomalies_, static_cast<float>(elapsed));
+    for (int i = 0; i < anomaly_definition_count(); i++) {
+        if (respawned_anomalies & (1u << static_cast<unsigned int>(i))) {
+            site_states_.for_site(anomaly_definitions()[i].site) = site_state {};
+        }
+    }
     market_advance(market_book_, station_storage_, aurels_, reputation_,
                    static_cast<double>(elapsed));
     contract_advance(contracts_, static_cast<float>(elapsed));
@@ -3349,6 +3409,13 @@ void game::simulate(float dt) {
     update_target_lock();
     active_scene_->update(dt);
     site_states_.tick_asteroid_respawns(active_scene_->id(), dt);
+    const uint32_t respawned_anomalies = anomaly_advance(
+        anomalies_, dt, anomaly_for_site(active_scene_->id()));
+    for (int i = 0; i < anomaly_definition_count(); i++) {
+        if (respawned_anomalies & (1u << static_cast<unsigned int>(i))) {
+            site_states_.for_site(anomaly_definitions()[i].site) = site_state {};
+        }
+    }
     update_deployed_drones();
     update_pending_mine();
     update_wreck_actions(dt);
@@ -3556,7 +3623,9 @@ void game::warp_to_site(scene_id destination) {
     if (scan_signal_for_site(destination) >= 0) {
         return;
     }
-    Vector3 anchor = site_anchor_position(active_scene_->id(), destination);
+    Vector3 anchor = anomaly >= 0
+        ? anomaly_anchor_position(anomalies_, anomaly, active_scene_->id())
+        : site_anchor_position(active_scene_->id(), destination);
     for (const warp_anchor& candidate : active_scene_->anchors()) {
         if (candidate.destination() == destination) {
             anchor = candidate.position();

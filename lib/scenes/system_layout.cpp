@@ -158,6 +158,10 @@ Vector3 star_anchor(scene_id site) {
 
 }
 
+Vector3 site_map_coordinate(scene_id id) {
+    return map_position(id);
+}
+
 float site_distance_au(scene_id from, scene_id to) {
     if (from == to) {
         return 0.0f;

@@ -265,6 +265,7 @@ private:
     void reset_to_new_game();
     void enter_scene(std::unique_ptr<game_scene> next);
     void adopt_scene(std::unique_ptr<game_scene> next);
+    void apply_anomaly_layout(game_scene& scene) const;
     void prepare_pending_scene(scene_id destination, const Vector3& destination_end);
     void setup_ui();
     void build_settings_menu();

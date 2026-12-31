@@ -1399,6 +1399,31 @@ void test_probes_and_anomalies() {
     check(anomaly_is_completed(anomalies, 0)
               && !anomaly_can_warp(anomalies, 0),
           "completing an anomaly removes it from warp targets");
+    check_near(anomalies.entries[0].respawn_remaining,
+               kAnomalyRespawnSeconds, 1e-3f,
+               "completing an anomaly starts its respawn timer");
+    const Vector3 before = anomaly_anchor_position(
+        anomalies, 0, scene_id::fleet);
+    const Vector3 star_before = anomaly_star_direction(anomalies, 0);
+    check(anomaly_advance(anomalies, kAnomalyRespawnSeconds * 0.5f) == 0
+              && anomaly_is_completed(anomalies, 0),
+          "anomalies stay cleared until the respawn timer expires");
+    check(anomaly_advance(anomalies, kAnomalyRespawnSeconds) == 1u
+              && anomaly_can_warp(anomalies, 0)
+              && !anomaly_is_completed(anomalies, 0),
+          "cleared anomalies respawn after their cooldown");
+    const Vector3 after = anomaly_anchor_position(
+        anomalies, 0, scene_id::fleet);
+    check(Vector3Distance(before, after) > 1.0f,
+          "respawned anomalies move to a new system position");
+    check(Vector3Distance(star_before,
+                          anomaly_star_direction(anomalies, 0)) > 0.01f,
+          "respawned anomalies also turn their local star direction");
+    const Vector3 to_anomaly = anomaly_direction(anomalies, 0, scene_id::fleet);
+    const Vector3 from_anomaly =
+        anomaly_site_direction(anomalies, 0, scene_id::fleet);
+    check(Vector3Length(Vector3Add(to_anomaly, from_anomaly)) < 0.001f,
+          "anomaly directions are symmetric from either end");
     check(!anomaly_can_warp(anomalies, -1)
               && !anomaly_can_warp(anomalies, count),
           "invalid anomaly indices are rejected");
@@ -2192,8 +2217,10 @@ void test_save_system() {
     scan.active_signal = 0;
     scan.cycle_elapsed = 4.0f;
     anomaly_state anomalies;
-    anomaly_state_init(anomalies);
+    anomaly_state_init(anomalies, 77u);
     anomaly_complete(anomalies, 0);
+    anomalies.entries[0].bearing_offset = 0.5f;
+    anomalies.entries[0].radius_scale = 1.1f;
     scan_state loaded_scan;
     scan_state_init(loaded_scan);
     anomaly_state loaded_anomalies;
@@ -2204,7 +2231,12 @@ void test_save_system() {
               && scan_signal_state(loaded_scan, 0) == signal_state::resolved
               && scan_signal_state(loaded_scan, 1) == signal_state::completed
               && !anomaly_can_warp(loaded_anomalies, 0)
-              && scan_active_signal(loaded_scan) == -1,
+              && scan_active_signal(loaded_scan) == -1
+              && loaded_anomalies.spawn_seed == 77u
+              && loaded_anomalies.entries[0].respawn_remaining
+                  == anomalies.entries[0].respawn_remaining
+              && loaded_anomalies.entries[0].bearing_offset == 0.5f
+              && loaded_anomalies.entries[0].radius_scale == 1.1f,
           "exploration round-trips signals and anomaly completion");
 
     site_state_store sites;

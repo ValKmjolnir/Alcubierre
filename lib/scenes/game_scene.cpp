@@ -169,6 +169,15 @@ void game_scene::translate(const Vector3& delta) {
     objects_.translate_all(delta);
 }
 
+void game_scene::set_anchor_position(scene_id destination,
+                                     const Vector3& position) {
+    for (warp_anchor& anchor : anchors_) {
+        if (anchor.destination() == destination) {
+            anchor.set_position(position);
+        }
+    }
+}
+
 void game_scene::set_preview_mode(bool preview, bool hide_black_hole) {
     if (player_) {
         player_->set_visible(!preview);
