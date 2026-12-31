@@ -556,6 +556,48 @@ void test_economy() {
 
     {
         station_storage storage;
+        int aurels = 10000;
+        market_state market;
+        market_state_init(market);
+        market_ensure_station(market, scene_id::station);
+        const market_quote quote =
+            market_quote_for(market, scene_id::station, "iron_ore");
+        const int before = aurels;
+        const int cost = quote.ask_price;
+        check(market_trade_now(market, storage, aurels, scene_id::station,
+                               "iron_ore", order_side::buy, 1, rep),
+              "instant buy fills at the best ask without placing an order");
+        check(aurels == before - cost
+                  && storage.cargo_count(scene_id::station, "iron_ore") == 1
+                  && market_player_orders(market, scene_id::station).empty()
+                  && market.history.size() == 1
+                  && market.history[0].side == order_side::buy
+                  && market.history[0].price == quote.ask_price
+                  && market.history[0].quantity == 1
+                  && market.history[0].item_id == "iron_ore",
+              "instant buy records one trade at the displayed ask price");
+        check(!market_can_trade_now(market, storage, aurels, scene_id::station,
+                                    "iron_ore", order_side::buy,
+                                    quote.ask_quantity + 1, rep)
+                  && !market_trade_now(market, storage, aurels,
+                                       scene_id::station, "iron_ore",
+                                       order_side::buy,
+                                       quote.ask_quantity + 1, rep),
+              "instant buy is capped by the best ask quantity");
+        const int bid_before = aurels;
+        const int proceeds = quote.bid_price;
+        check(market_trade_now(market, storage, aurels, scene_id::station,
+                               "iron_ore", order_side::sell, 1, rep)
+                  && aurels == bid_before + proceeds
+                        - market_tax(proceeds, 20)
+                  && storage.cargo_count(scene_id::station, "iron_ore") == 0
+                  && market.history.size() == 2
+                  && market.history[1].side == order_side::sell,
+              "instant sell fills at the best bid with sales tax");
+    }
+
+    {
+        station_storage storage;
         storage.add_cargo(scene_id::station, "iron_ingot", 3);
         market_state market;
         market_state_init(market);
@@ -2341,6 +2383,10 @@ void test_save_system() {
     market_ensure_station(market, scene_id::station);
     station_storage market_storage;
     int market_aurels = 5000;
+    check(market_trade_now(market, market_storage, market_aurels,
+                           scene_id::station, "iron_ore", order_side::buy, 1,
+                           save_rep),
+          "save fixture buys one item for trade history");
     const market_quote resting_quote =
         market_quote_for(market, scene_id::station, "iron_ore");
     const int resting_price = std::max(1, resting_quote.bid_price - 5);
@@ -2356,7 +2402,11 @@ void test_save_system() {
               && market_player_orders(loaded_market, scene_id::station).size()
                   == 1
               && market_player_orders(loaded_market, scene_id::station)[0]
-                         ->price == resting_price,
+                         ->price == resting_price
+              && loaded_market.history.size() == 1
+              && loaded_market.history[0].item_id == "iron_ore"
+              && loaded_market.history[0].side == order_side::buy
+              && loaded_market.history[0].quantity == 1,
           "market quotes, seeded stations and player orders round-trip");
 
     contract_state contracts;

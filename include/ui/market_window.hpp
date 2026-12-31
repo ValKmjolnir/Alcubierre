@@ -15,6 +15,7 @@ struct contract_state;
 
 enum class market_window_action {
     none,
+    trade_now,
     place_order,
     cancel_order,
     refine,
@@ -78,7 +79,8 @@ private:
         tab_refinery,
         tab_industry,
         row,
-        action
+        action,
+        qty_max
     };
 
     enum class input_field {
@@ -99,6 +101,8 @@ private:
         int action_count = 0;
         Rectangle price_box {};
         Rectangle qty_box {};
+        Rectangle max_buy {};
+        Rectangle max_sell {};
         int price_label_x = 0;
         int qty_label_x = 0;
         int input_top = 0;

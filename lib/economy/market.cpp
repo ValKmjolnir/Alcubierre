@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <utility>
 
 #include "economy/economy.hpp"
@@ -95,6 +96,29 @@ void refund_order(const market_order& order, station_storage& storage,
     }
 }
 
+void record_trade(market_state& state, scene_id station,
+                  const std::string& item_id, order_side side, int price,
+                  int quantity) {
+    if (quantity <= 0) {
+        return;
+    }
+    market_trade trade;
+    trade.timestamp = state.clock;
+    trade.station = station;
+    trade.side = side;
+    trade.item_id = item_id;
+    trade.price = price;
+    trade.quantity = quantity;
+    state.history.push_back(std::move(trade));
+    if (state.history.size() > kMarketTradeHistoryLimit) {
+        state.history.erase(state.history.begin(),
+                            state.history.begin()
+                                + static_cast<std::ptrdiff_t>(
+                                    state.history.size()
+                                    - kMarketTradeHistoryLimit));
+    }
+}
+
 bool match_book(market_state& state, station_storage& storage, int& aurels,
                 const reputation_state& reputation, scene_id station,
                 const std::string& item_id) {
@@ -138,12 +162,16 @@ bool match_book(market_state& state, station_storage& storage, int& aurels,
                 aurels += improvement;
             }
             storage.add_cargo(station, item_id.c_str(), quantity);
+            record_trade(state, station, item_id, order_side::buy, price,
+                         quantity);
         }
         if (!sell.npc) {
             const int proceeds = price * quantity;
             aurels += proceeds
                 - market_tax(proceeds, reputation_sales_tax_permille(
                                            reputation, station));
+            record_trade(state, station, item_id, order_side::sell, price,
+                         quantity);
         }
         buy.quantity -= quantity;
         sell.quantity -= quantity;
@@ -190,6 +218,7 @@ int market_tax(int value, int tax_permille) {
 void market_state_init(market_state& state) {
     state.orders.clear();
     state.seeded_stations.clear();
+    state.history.clear();
     state.next_order_id = 1;
     state.clock = 0.0;
     state.npc_refresh_at = kNpcQuoteRefreshSeconds;
@@ -257,6 +286,119 @@ bool market_advance(market_state& state, station_storage& storage,
         }
     }
     return changed;
+}
+
+bool market_can_trade_now(const market_state& state,
+                          const station_storage& storage, int aurels,
+                          scene_id station, const char* item_id,
+                          order_side side, int quantity,
+                          const reputation_state& reputation) {
+    const item_def* item = find_item(item_id);
+    if (!item || quantity <= 0 || quantity > 1000000) {
+        return false;
+    }
+    if (reputation_refuses_service(reputation, faction_for_station(station))) {
+        return false;
+    }
+    const market_quote quote = market_quote_for(state, station, item_id);
+    if (side == order_side::buy) {
+        if (quote.ask_price <= 0 || quantity > quote.ask_quantity) {
+            return false;
+        }
+        return static_cast<long long>(aurels)
+            >= static_cast<long long>(quote.ask_price) * quantity;
+    }
+    if (quote.bid_price <= 0 || quantity > quote.bid_quantity) {
+        return false;
+    }
+    return storage.cargo_count(station, item->id) >= quantity;
+}
+
+bool market_trade_now(market_state& state, station_storage& storage,
+                      int& aurels, scene_id station, const char* item_id,
+                      order_side side, int quantity,
+                      const reputation_state& reputation) {
+    if (!market_can_trade_now(state, storage, aurels, station, item_id,
+                              side, quantity, reputation)) {
+        return false;
+    }
+    const item_def* item = find_item(item_id);
+    const std::string id = item->id;
+    const market_quote quote = market_quote_for(state, station, id.c_str());
+    const int price =
+        side == order_side::buy ? quote.ask_price : quote.bid_price;
+
+    if (side == order_side::buy) {
+        aurels -= price * quantity;
+        int remaining = quantity;
+        for (size_t i = 0; i < state.orders.size() && remaining > 0;) {
+            market_order& order = state.orders[i];
+            if (order.station != station || order.item_id != id
+                || order.side != order_side::sell || order.price != price
+                || order.quantity <= 0) {
+                i++;
+                continue;
+            }
+            const int take = std::min(remaining, order.quantity);
+            order.quantity -= take;
+            remaining -= take;
+            if (!order.npc) {
+                const int proceeds = price * take;
+                aurels += proceeds
+                    - market_tax(proceeds, reputation_sales_tax_permille(
+                                               reputation, station));
+                record_trade(state, station, id, order_side::sell, price,
+                             take);
+            }
+            if (order.quantity <= 0) {
+                state.orders.erase(state.orders.begin() + i);
+            } else {
+                i++;
+            }
+        }
+        if (remaining > 0) {
+            return false;
+        }
+        storage.add_cargo(station, id.c_str(), quantity);
+        record_trade(state, station, id, order_side::buy, price, quantity);
+        return true;
+    }
+
+    if (!storage.remove_cargo(station, id.c_str(), quantity)) {
+        return false;
+    }
+    int remaining = quantity;
+    for (size_t i = 0; i < state.orders.size() && remaining > 0;) {
+        market_order& order = state.orders[i];
+        if (order.station != station || order.item_id != id
+            || order.side != order_side::buy || order.price != price
+            || order.quantity <= 0) {
+            i++;
+            continue;
+        }
+        const int take = std::min(remaining, order.quantity);
+        order.quantity -= take;
+        remaining -= take;
+        if (!order.npc) {
+            aurels += (order.price - price) * take;
+            storage.add_cargo(station, id.c_str(), take);
+            record_trade(state, station, id, order_side::buy, price, take);
+        }
+        if (order.quantity <= 0) {
+            state.orders.erase(state.orders.begin() + i);
+        } else {
+            i++;
+        }
+    }
+    if (remaining > 0) {
+        return false;
+    }
+    const int proceeds = price * quantity;
+    aurels += proceeds
+        - market_tax(proceeds, reputation_sales_tax_permille(
+                                  reputation, station));
+    record_trade(state, station, id, order_side::sell, price, quantity);
+    return true;
 }
 
 bool market_can_place(const market_state& state, const station_storage& storage,

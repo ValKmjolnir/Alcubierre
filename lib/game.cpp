@@ -1105,6 +1105,7 @@ drone_window_context game::make_drone_context() {
 player_info_context game::player_info_ctx() const {
     player_info_context ctx;
     ctx.aurels = aurels_;
+    ctx.market = &market_book_;
     ctx.ship_name = player_ship_ && !player_ship_->destroyed()
         ? player_ship_->ship_class().name : "UNKNOWN";
     if (active_scene_) {
@@ -2928,6 +2929,12 @@ void game::handle_input() {
             const std::string market_item =
                 market_action.item_id ? market_action.item_id : "";
             switch (market_action.action) {
+            case market_window_action::trade_now:
+                market_changed = market_trade_now(
+                    market_book_, station_storage_, aurels_,
+                    dock_origin_scene_, market_item.c_str(),
+                    market_action.side, market_action.quantity, reputation_);
+                break;
             case market_window_action::place_order:
                 market_changed = market_place_order(
                     market_book_, station_storage_, aurels_,

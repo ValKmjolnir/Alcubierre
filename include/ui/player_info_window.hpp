@@ -3,6 +3,7 @@
 #include <raylib.h>
 
 #include "clone/clone.hpp"
+#include "economy/market.hpp"
 #include "skills/skill.hpp"
 #include "ui/modal_stack.hpp"
 #include "ui/skills_tree.hpp"
@@ -13,6 +14,7 @@ struct player_info_context {
     const char* region = "";
     const char* system = "";
     const char* site = "";
+    const market_state* market = nullptr;
 };
 
 enum class player_info_action {
@@ -48,13 +50,14 @@ private:
     enum class tab {
         overview = 0,
         skills,
-        implants
+        implants,
+        trades
     };
 
     struct layout {
         Rectangle panel {};
         Rectangle close {};
-        Rectangle tabs[3] {};
+        Rectangle tabs[4] {};
         Rectangle content {};
         int padding = 0;
         int header_height = 0;
@@ -79,6 +82,8 @@ private:
                      const layout& l) const;
     void draw_implants(const clone_state& clone,
                        const Rectangle& area) const;
+    void draw_trades(const market_state* market,
+                     const Rectangle& area) const;
 
     bool visible_ = false;
     tab tab_ = tab::overview;

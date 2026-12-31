@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <string>
 
+#include "economy/economy.hpp"
 #include "scenes/grid_def.hpp"
 #include "ui/close_button.hpp"
 #include "ui/side_bar.hpp"
@@ -59,6 +60,16 @@ void draw_fit_text(const char* text, int x, int y, int max_width,
 std::string station_display_name(scene_id station) {
     const grid_def& def = grid_def_for(station);
     return std::string(def.system) + " " + def.site;
+}
+
+std::string format_clock(double seconds) {
+    const int total = std::max(0, static_cast<int>(seconds));
+    const int hours = total / 3600;
+    const int minutes = (total / 60) % 60;
+    const int secs = total % 60;
+    char out[32];
+    snprintf(out, sizeof(out), "%02d:%02d:%02d", hours, minutes, secs);
+    return out;
 }
 
 }
@@ -130,8 +141,8 @@ player_info_window::layout player_info_window::layout_for(
     const int tab_top = int(panel.y) + l.header_height
         + ui_scaled(4, s, 2);
     const float content_width = panel.width - 2.0f * float(l.padding);
-    const float tab_width = (content_width - float(tab_gap) * 2.0f) / 3.0f;
-    for (int i = 0; i < 3; i++) {
+    const float tab_width = (content_width - float(tab_gap) * 3.0f) / 4.0f;
+    for (int i = 0; i < 4; i++) {
         l.tabs[i] = {
             panel.x + float(l.padding)
                 + float(i) * (tab_width + float(tab_gap)),
@@ -199,7 +210,7 @@ player_info_result player_info_window::update(
             dragging_ = true;
             drag_offset_ = { mouse.x - rect_.x, mouse.y - rect_.y };
         } else {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 4; i++) {
                 if (CheckCollisionPointRec(mouse, l.tabs[i])) {
                     pressed_kind_ = press_kind::tab;
                     pressed_index_ = i;
@@ -235,7 +246,7 @@ player_info_result player_info_window::update(
             close();
             return result;
         }
-        if (kind == press_kind::tab && pressed >= 0 && pressed < 3
+        if (kind == press_kind::tab && pressed >= 0 && pressed < 4
             && CheckCollisionPointRec(mouse, l.tabs[pressed])) {
             tab_ = static_cast<tab>(pressed);
             l = layout_for(rect_);
@@ -499,6 +510,78 @@ void player_info_window::draw_implants(const clone_state& clone,
         small_font, 8, kMuted);
 }
 
+void player_info_window::draw_trades(const market_state* market,
+                                     const Rectangle& area) const {
+    const float s = ui_metrics_current().hud_scale;
+    const int section_font = ui_scaled(11, s, 9);
+    const int label_font = ui_scaled(12, s, 9);
+    const int small_font = ui_scaled(10, s, 8);
+    const int x = int(area.x);
+    const int right = int(area.x + area.width);
+    const int bottom = int(area.y + area.height);
+    const int section_step = ui_scaled(22, s, 14);
+    int top = int(area.y);
+
+    draw_section("RECENT TRADES", x, top, section_font);
+    if (market) {
+        const std::string clock = "MARKET TIME " + format_clock(market->clock);
+        draw_right(clock.c_str(), right, top, small_font, kAccentMuted);
+    }
+    top += section_step;
+    if (!market || market->history.empty()) {
+        DrawText("NO RECENT TRADES", x, top, label_font, kMuted);
+        return;
+    }
+
+    const int row_height = ui_scaled(30, s, 20);
+    const int line_x = x + ui_scaled(84, s, 54);
+    const int dot_radius = ui_scaled(3, s, 2);
+    const int text_x = line_x + ui_scaled(14, s, 8);
+    const int count = int(market->history.size());
+    const int rows = std::min(
+        count, std::max((bottom - top) / row_height, 0));
+    if (rows <= 0) {
+        return;
+    }
+    if (rows > 1) {
+        DrawRectangle(line_x, top + row_height / 2, 1,
+                      (rows - 1) * row_height, kDivider);
+    }
+    for (int i = 0; i < rows; i++) {
+        const market_trade& trade =
+            market->history[static_cast<size_t>(count - 1 - i)];
+        const int row_y = top + i * row_height;
+        const int mid_y = row_y + row_height / 2;
+        const Color side_color =
+            trade.side == order_side::buy ? kAccent : kReady;
+        const std::string time = format_clock(trade.timestamp);
+        draw_right(time.c_str(), line_x - ui_scaled(10, s, 6),
+                   mid_y - small_font / 2, small_font, kMuted);
+        DrawCircleV({ float(line_x), float(mid_y) }, float(dot_radius),
+                    side_color);
+
+        const item_def* item = find_item(trade.item_id.c_str());
+        const char* name = item ? item->name : trade.item_id.c_str();
+        char line[160];
+        snprintf(line, sizeof(line), "%s  %s  x%d  @ %d",
+                 trade.side == order_side::buy ? "BUY" : "SELL",
+                 name, trade.quantity, trade.price);
+        char total_text[48];
+        snprintf(total_text, sizeof(total_text), "%d AURELS",
+                 trade.price * trade.quantity);
+        const int total_width =
+            MeasureText(total_text, small_font) + ui_scaled(10, s, 6);
+        draw_fit_text(line, text_x, row_y + ui_scaled(2, s, 1),
+                      right - total_width - text_x, label_font, 8,
+                      side_color);
+        draw_right(total_text, right, row_y + ui_scaled(3, s, 1),
+                   small_font, kText);
+        const std::string station = station_display_name(trade.station);
+        DrawText(station.c_str(), text_x, row_y + ui_scaled(16, s, 11),
+                 small_font, kMuted);
+    }
+}
+
 void player_info_window::draw(const skill_state& skills,
                               const clone_state& clone,
                               const player_info_context& ctx) const {
@@ -525,8 +608,10 @@ void player_info_window::draw(const skill_state& skills,
              kTextBright);
     draw_close_button(l.close, CheckCollisionPointRec(mouse, l.close));
 
-    const char* tab_labels[] = { "OVERVIEW", "SKILLS", "IMPLANTS" };
-    for (int i = 0; i < 3; i++) {
+    const char* tab_labels[] = {
+        "OVERVIEW", "SKILLS", "IMPLANTS", "TRADES"
+    };
+    for (int i = 0; i < 4; i++) {
         const Rectangle rect = l.tabs[i];
         const bool selected = i == int(tab_);
         const bool hovered = CheckCollisionPointRec(mouse, rect);
@@ -552,6 +637,9 @@ void player_info_window::draw(const skill_state& skills,
         break;
     case tab::implants:
         draw_implants(clone, l.content);
+        break;
+    case tab::trades:
+        draw_trades(ctx.market, l.content);
         break;
     }
 }

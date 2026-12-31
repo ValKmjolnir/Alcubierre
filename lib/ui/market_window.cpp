@@ -56,6 +56,15 @@ void draw_right(const char* text, int right_x, int y, int font_size,
              color);
 }
 
+void draw_fit_text(const char* text, int x, int y, int max_width,
+                   int font_size, int min_font, Color color) {
+    int font = font_size;
+    while (font > min_font && MeasureText(text, font) > max_width) {
+        font--;
+    }
+    DrawText(text, x, y, font, color);
+}
+
 const char* output_name_for(const char* output_id) {
     if (const item_def* item = find_item(output_id)) {
         return item->name;
@@ -255,7 +264,7 @@ market_window::layout market_window::layout_for(
 
     const int action_top = int(l.panel.y + l.panel.height) - l.padding
         - ui_scaled(int(kActionHeight), s, 22);
-    l.action_count = tab_ == tab::market ? 2
+    l.action_count = tab_ == tab::market ? 4
         : tab_ == tab::contracts ? 2
         : tab_ == tab::industry ? 2 : 1;
     const float action_gap = float(ui_scaled(6, s, 3));
@@ -288,6 +297,17 @@ market_window::layout market_window::layout_for(
     l.qty_box = {
         float(l.qty_label_x + label_width), float(l.input_top),
         float(box_width), float(l.input_height)
+    };
+    const int max_width = ui_scaled(64, s, 42);
+    const int max_gap = ui_scaled(4, s, 2);
+    const float max_x = l.qty_box.x + l.qty_box.width
+        + float(ui_scaled(8, s, 4));
+    l.max_buy = {
+        max_x, float(l.input_top), float(max_width), float(l.input_height)
+    };
+    l.max_sell = {
+        max_x + float(max_width + max_gap), float(l.input_top),
+        float(max_width), float(l.input_height)
     };
 
     l.rows_top = l.tabs_top + l.tabs_height + l.column_header_height
@@ -453,6 +473,14 @@ market_window_result market_window::update(const station_storage& storage,
                 pressed_kind_ = press_kind::tab_refinery;
             } else if (CheckCollisionPointRec(mouse, l.tab_industry)) {
                 pressed_kind_ = press_kind::tab_industry;
+            } else if (tab_ == tab::market
+                       && CheckCollisionPointRec(mouse, l.max_buy)) {
+                pressed_kind_ = press_kind::qty_max;
+                pressed_index_ = 0;
+            } else if (tab_ == tab::market
+                       && CheckCollisionPointRec(mouse, l.max_sell)) {
+                pressed_kind_ = press_kind::qty_max;
+                pressed_index_ = 1;
             } else {
                 bool action_pressed = false;
                 for (int i = 0; i < l.action_count; i++) {
@@ -556,6 +584,38 @@ market_window_result market_window::update(const station_storage& storage,
         }
         return result;
     }
+    if (kind == press_kind::qty_max && index >= 0 && index < 2) {
+        const Rectangle target = index == 0 ? l.max_buy : l.max_sell;
+        if (!CheckCollisionPointRec(mouse, target)) {
+            return result;
+        }
+        const int item_count = item_catalog_size();
+        if (item_count <= 0) {
+            return result;
+        }
+        const item_def* item =
+            &item_catalog()[std::clamp(selected_, 0, item_count - 1)];
+        const market_quote quote =
+            market_quote_for(market, station, item->id);
+        int max_quantity = 0;
+        if (index == 0) {
+            if (quote.ask_price > 0) {
+                price_text_ = std::to_string(quote.ask_price);
+                max_quantity = std::min(
+                    quote.ask_quantity, aurels / quote.ask_price);
+            }
+        } else if (quote.bid_price > 0) {
+            price_text_ = std::to_string(quote.bid_price);
+            max_quantity = std::min(
+                quote.bid_quantity,
+                storage.cargo_count(station, item->id));
+        }
+        if (max_quantity > 0) {
+            quantity_text_ = std::to_string(max_quantity);
+            replace_on_type_ = false;
+        }
+        return result;
+    }
     if (kind != press_kind::action || index < 0
         || index >= l.action_count
         || !CheckCollisionPointRec(mouse, l.actions[index])) {
@@ -569,10 +629,23 @@ market_window_result market_window::update(const station_storage& storage,
         }
         const item_def* item =
             &item_catalog()[std::clamp(selected_, 0, item_count - 1)];
-        const order_side side = index == 0
-            ? order_side::buy : order_side::sell;
         const int price = parse_positive(price_text_);
         const int quantity = parse_positive(quantity_text_);
+        if (index < 2) {
+            const order_side side = index == 0
+                ? order_side::buy : order_side::sell;
+            if (!market_can_trade_now(market, storage, aurels, station,
+                                      item->id, side, quantity, reputation)) {
+                return result;
+            }
+            result.action = market_window_action::trade_now;
+            result.item_id = item->id;
+            result.quantity = quantity;
+            result.side = side;
+            return result;
+        }
+        const order_side side = index == 2
+            ? order_side::buy : order_side::sell;
         if (!market_can_place(market, storage, aurels, station, item->id,
                               side, price, quantity, reputation)) {
             return result;
@@ -848,14 +921,20 @@ void market_window::draw(const station_storage& storage,
                          site_label(def.destination), def.reward,
                          def.collateral);
             }
+            int details_max_width = l.status_right - l.item_left;
             if (def.min_standing > 0) {
-                const int length = static_cast<int>(strlen(details));
-                snprintf(details + length, sizeof(details) - length,
-                         "  REQ %s %.1f",
+                char req[64];
+                snprintf(req, sizeof(req), "REQ %s %.1f",
                          faction_short_name(faction_for_station(def.station)),
                          def.min_standing / 10.0);
+                const int req_width = MeasureText(req, small_font);
+                draw_right(req, l.status_right, line2_y, small_font,
+                           Color { 255, 190, 90, 255 });
+                details_max_width -= req_width + ui_scaled(12, s, 6);
             }
-            DrawText(details, l.item_left, line2_y, small_font, kMuted);
+            draw_fit_text(details, l.item_left, line2_y,
+                          std::max(details_max_width, 1), small_font, 8,
+                          kMuted);
             continue;
         }
 
@@ -1011,16 +1090,61 @@ void market_window::draw(const station_storage& storage,
                        focused_ == input_field::price, row_font);
         draw_input_box(l.qty_box, quantity_text_,
                        focused_ == input_field::quantity, row_font);
-        const bool can_buy = item
+        int max_buy_quantity = 0;
+        int max_sell_quantity = 0;
+        if (item) {
+            const market_quote quote =
+                market_quote_for(market, station, item->id);
+            if (quote.ask_price > 0) {
+                max_buy_quantity = std::min(
+                    quote.ask_quantity, aurels / quote.ask_price);
+            }
+            if (quote.bid_price > 0) {
+                max_sell_quantity = std::min(
+                    quote.bid_quantity,
+                    storage.cargo_count(station, item->id));
+            }
+        }
+        draw_button(l.max_buy, "MAX BUY", max_buy_quantity > 0,
+                    CheckCollisionPointRec(mouse, l.max_buy), small_font);
+        draw_button(l.max_sell, "MAX SELL", max_sell_quantity > 0,
+                    CheckCollisionPointRec(mouse, l.max_sell), small_font);
+        const bool can_buy_now = item
+            && market_can_trade_now(market, storage, aurels, station,
+                                    item->id, order_side::buy, quantity,
+                                    reputation);
+        const bool can_sell_now = item
+            && market_can_trade_now(market, storage, aurels, station,
+                                    item->id, order_side::sell, quantity,
+                                    reputation);
+        const bool can_buy_order = item
             && market_can_place(market, storage, aurels, station, item->id,
                                 order_side::buy, price, quantity, reputation);
-        const bool can_sell = item
+        const bool can_sell_order = item
             && market_can_place(market, storage, aurels, station, item->id,
                                 order_side::sell, price, quantity, reputation);
-        draw_button(l.actions[0], "BUY", can_buy,
+        if (item) {
+            const market_quote quote =
+                market_quote_for(market, station, item->id);
+            char hint[96];
+            snprintf(hint, sizeof(hint), "ASK %d x%d   BID %d x%d",
+                     quote.ask_price, quote.ask_quantity,
+                     quote.bid_price, quote.bid_quantity);
+            const int hint_width = MeasureText(hint, small_font);
+            if (l.max_sell.x + l.max_sell.width + float(hint_width)
+                    + float(ui_scaled(10, s, 6))
+                < float(l.content_right)) {
+                draw_right(hint, l.content_right, label_y, small_font, kMuted);
+            }
+        }
+        draw_button(l.actions[0], "BUY", can_buy_now,
                     CheckCollisionPointRec(mouse, l.actions[0]), button_font);
-        draw_button(l.actions[1], "SELL", can_sell,
+        draw_button(l.actions[1], "SELL", can_sell_now,
                     CheckCollisionPointRec(mouse, l.actions[1]), button_font);
+        draw_button(l.actions[2], "PLACE BUY", can_buy_order,
+                    CheckCollisionPointRec(mouse, l.actions[2]), button_font);
+        draw_button(l.actions[3], "PLACE SELL", can_sell_order,
+                    CheckCollisionPointRec(mouse, l.actions[3]), button_font);
     } else if (tab_ == tab::orders) {
         const bool can_cancel = !player_orders.empty();
         draw_button(l.actions[0], "CANCEL ORDER", can_cancel,

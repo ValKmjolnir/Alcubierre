@@ -25,13 +25,25 @@ struct market_order {
     double expires_at = 0.0;
 };
 
+struct market_trade {
+    double timestamp = 0.0;
+    scene_id station = scene_id::station;
+    order_side side = order_side::buy;
+    std::string item_id;
+    int price = 0;
+    int quantity = 0;
+};
+
 struct market_state {
     std::vector<market_order> orders;
     std::vector<scene_id> seeded_stations;
+    std::vector<market_trade> history;
     uint32_t next_order_id = 1;
     double clock = 0.0;
     double npc_refresh_at = 0.0;
 };
+
+constexpr size_t kMarketTradeHistoryLimit = 16;
 
 struct market_quote {
     int bid_price = 0;
@@ -56,6 +68,15 @@ bool market_advance(market_state& state, station_storage& storage,
                     int& aurels, const reputation_state& reputation,
                     double seconds);
 
+bool market_can_trade_now(const market_state& state,
+                          const station_storage& storage, int aurels,
+                          scene_id station, const char* item_id,
+                          order_side side, int quantity,
+                          const reputation_state& reputation);
+bool market_trade_now(market_state& state, station_storage& storage,
+                      int& aurels, scene_id station, const char* item_id,
+                      order_side side, int quantity,
+                      const reputation_state& reputation);
 bool market_can_place(const market_state& state, const station_storage& storage,
                       int aurels, scene_id station, const char* item_id,
                       order_side side, int price, int quantity,
