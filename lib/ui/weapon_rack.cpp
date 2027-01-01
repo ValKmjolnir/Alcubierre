@@ -1,5 +1,8 @@
 #include "ui/weapon_rack.hpp"
 
+#include <raylib.h>
+#include <raymath.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -12,11 +15,12 @@
 
 namespace {
 
-constexpr int kColumns = 4;
+constexpr int kColumns = 5;
 constexpr int kRows = 3;
 constexpr int kCellCount = kColumns * kRows;
-constexpr float kMaxTileSize = 28.0f;
-constexpr float kMinTileSize = 12.0f;
+constexpr int kButtonDiameter = 34;
+constexpr int kButtonMinDiameter = 12;
+constexpr int kButtonGap = 8;
 constexpr int kGridGap = 8;
 constexpr int kScreenMargin = 8;
 constexpr int kTooltipFont = 12;
@@ -37,7 +41,7 @@ const Color kEmptyBorder { 110, 120, 132, 50 };
 const Color kEmptyMark { 110, 120, 132, 120 };
 
 struct grid_metrics {
-    float tile;
+    float diameter;
     float gap;
 };
 
@@ -51,50 +55,65 @@ grid_metrics choose_metrics(const Rectangle& status, const Rectangle& avoid) {
     const float grid_left = grid_left_for(status);
     const float screen_right = float(GetScreenWidth())
         - float(ui_scaled(kScreenMargin, s, 4));
-    const float initial_gap = std::max(
-        2.0f, std::round(status.height * 0.05f));
-    float tile = std::clamp(
-        (status.height - float(kRows - 1) * initial_gap) / float(kRows),
-        kMinTileSize, kMaxTileSize);
-    float gap = initial_gap;
+    const float min_diameter = float(ui_scaled(kButtonMinDiameter, s, 8));
+    float diameter = float(ui_scaled(kButtonDiameter, s, 10));
+    float gap = float(ui_scaled(kButtonGap, s, 2));
 
     for (int guard = 0; guard < 32; guard++) {
-        const float width = kColumns * tile + (kColumns - 1) * gap;
-        const float height = kRows * tile + (kRows - 1) * gap;
+        const float width =
+            kColumns * diameter + (kColumns - 1) * gap;
+        const float height =
+            kRows * diameter + (kRows - 1) * gap;
         const Rectangle grid {
             grid_left,
-            status.y + status.height - height,
+            status.y + (status.height - height) * 0.5f,
             width,
             height
         };
         if (grid.x + grid.width <= screen_right
             && !CheckCollisionRecs(grid, avoid)) {
-            return { tile, gap };
+            return { diameter, gap };
         }
-        if (tile <= kMinTileSize && gap <= 1.0f) {
+        if (diameter <= min_diameter && gap <= 1.0f) {
             break;
         }
-        tile = std::max(kMinTileSize, tile * 0.92f);
+        diameter = std::max(min_diameter, diameter * 0.92f);
         gap = std::max(1.0f, gap * 0.92f);
     }
-    return { tile, gap };
+    return { diameter, gap };
 }
 
-Rectangle cell_rect(const Rectangle& status, const grid_metrics& metrics, int cell) {
-    const float grid_height = kRows * metrics.tile + (kRows - 1) * metrics.gap;
+Rectangle cell_rect(const Rectangle& status, const grid_metrics& metrics,
+                    int cell) {
+    const float grid_width =
+        kColumns * metrics.diameter + (kColumns - 1) * metrics.gap;
+    const float grid_height =
+        kRows * metrics.diameter + (kRows - 1) * metrics.gap;
     return {
         grid_left_for(status)
-            + (cell % kColumns) * (metrics.tile + metrics.gap),
-        status.y + status.height - grid_height
-            + (cell / kColumns) * (metrics.tile + metrics.gap),
-        metrics.tile,
-        metrics.tile
+            + (cell % kColumns) * (metrics.diameter + metrics.gap),
+        status.y + (status.height - grid_height) * 0.5f
+            + (cell / kColumns) * (metrics.diameter + metrics.gap),
+        metrics.diameter,
+        metrics.diameter
     };
 }
 
-bool in_grid(const Rectangle& status, const grid_metrics& metrics, Vector2 point) {
+Vector2 cell_center(const Rectangle& rect) {
+    return {
+        rect.x + rect.width * 0.5f,
+        rect.y + rect.height * 0.5f
+    };
+}
+
+bool in_circle(const Rectangle& rect, Vector2 point) {
+    return Vector2Distance(point, cell_center(rect)) <= rect.width * 0.5f;
+}
+
+bool in_grid(const Rectangle& status, const grid_metrics& metrics,
+             Vector2 point) {
     for (int cell = 0; cell < kCellCount; cell++) {
-        if (CheckCollisionPointRec(point, cell_rect(status, metrics, cell))) {
+        if (in_circle(cell_rect(status, metrics, cell), point)) {
             return true;
         }
     }
@@ -103,11 +122,12 @@ bool in_grid(const Rectangle& status, const grid_metrics& metrics, Vector2 point
 
 int slot_at(const ship& player, const Rectangle& status,
             const grid_metrics& metrics, Vector2 point) {
-    for (int cell = 0; cell < kCellCount && cell < player.hardpoint_count(); cell++) {
+    for (int cell = 0; cell < kCellCount && cell < player.hardpoint_count();
+         cell++) {
         if (!player.mount_at(cell)) {
             continue;
         }
-        if (CheckCollisionPointRec(point, cell_rect(status, metrics, cell))) {
+        if (in_circle(cell_rect(status, metrics, cell), point)) {
             return cell;
         }
     }
@@ -124,7 +144,8 @@ Color state_color(const weapon_mount& mount) {
     return mount.overloaded() ? kOverload : kOnline;
 }
 
-void draw_tooltip(const weapon_mount& mount, const Rectangle& tile, Color accent) {
+void draw_tooltip(const weapon_mount& mount, const Rectangle& tile,
+                  Color accent) {
     char state[64];
     const int heat_percent = int(mount.heat() * 100.0f + 0.5f);
 
@@ -132,12 +153,14 @@ void draw_tooltip(const weapon_mount& mount, const Rectangle& tile, Color accent
         snprintf(state, sizeof(state), "BURNED OUT");
     } else if (!mount.online()) {
         if (mount.heat() > 0.40f) {
-            snprintf(state, sizeof(state), "OFFLINE  COOLING %d%%", heat_percent);
+            snprintf(state, sizeof(state), "OFFLINE  COOLING %d%%",
+                     heat_percent);
         } else {
             snprintf(state, sizeof(state), "OFFLINE");
         }
     } else if (mount.overloaded()) {
-        snprintf(state, sizeof(state), "ONLINE  OVERLOAD  HEAT %d%%", heat_percent);
+        snprintf(state, sizeof(state), "ONLINE  OVERLOAD  HEAT %d%%",
+                 heat_percent);
     } else {
         snprintf(state, sizeof(state), "ONLINE  HEAT %d%%", heat_percent);
     }
@@ -160,8 +183,8 @@ void draw_tooltip(const weapon_mount& mount, const Rectangle& tile, Color accent
 
 }
 
-bool weapon_rack::contains(const Rectangle& status_bounds, const Rectangle& avoid,
-                           int x, int y) const {
+bool weapon_rack::contains(const Rectangle& status_bounds,
+                           const Rectangle& avoid, int x, int y) const {
     return in_grid(status_bounds, choose_metrics(status_bounds, avoid),
                    Vector2 { float(x), float(y) });
 }
@@ -178,7 +201,8 @@ bool weapon_rack::captures_pointer() const {
         return false;
     }
     const Vector2 mouse = GetMousePosition();
-    return contains(layout_status_, layout_avoid_, int(mouse.x), int(mouse.y));
+    return contains(layout_status_, layout_avoid_, int(mouse.x),
+                    int(mouse.y));
 }
 
 void weapon_rack::update(ship& player, const Rectangle& status_bounds,
@@ -200,7 +224,8 @@ void weapon_rack::update(ship& player, const Rectangle& status_bounds,
     if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
         const int pressed = pressed_slot_;
         pressed_slot_ = -1;
-        if (pressed >= 0 && slot_at(player, status_bounds, metrics, mouse) == pressed) {
+        if (pressed >= 0
+            && slot_at(player, status_bounds, metrics, mouse) == pressed) {
             if (weapon_mount* mount = player.mount_at(pressed)) {
                 mount->toggle_online();
             }
@@ -215,8 +240,10 @@ void weapon_rack::draw(const ship& player, const Rectangle& status_bounds,
     }
 
     const grid_metrics metrics = choose_metrics(status_bounds, avoid);
-    const int heat_strip = std::max(2, int(metrics.tile * 0.09f));
-    const int damage_strip = std::max(1, int(metrics.tile * 0.05f));
+    const float radius = metrics.diameter * 0.5f;
+    const float border = std::max(1.0f, radius * 0.10f);
+    const float arc_radius = radius * 0.80f;
+    const float arc_width = std::max(1.0f, radius * 0.12f);
 
     const Vector2 mouse = GetMousePosition();
     const weapon_mount* hovered = nullptr;
@@ -224,67 +251,61 @@ void weapon_rack::draw(const ship& player, const Rectangle& status_bounds,
 
     for (int cell = 0; cell < kCellCount; cell++) {
         const Rectangle rect = cell_rect(status_bounds, metrics, cell);
-        const bool hover = CheckCollisionPointRec(mouse, rect);
+        const Vector2 center = cell_center(rect);
+        const bool hover = in_circle(rect, mouse);
         const weapon_mount* mount =
             cell < player.hardpoint_count() ? player.mount_at(cell) : nullptr;
 
         if (!mount) {
-            DrawRectangleRec(rect, hover ? kBackgroundHover : kEmptyBackground);
-            DrawRectangleLinesEx(rect, 1.0f, kEmptyBorder);
-            DrawRectangle(int(rect.x + rect.width * 0.5f) - 6,
-                          int(rect.y + rect.height * 0.5f), 12, 1, kEmptyMark);
+            DrawCircleV(center, std::max(radius - 1.0f, 1.0f),
+                        hover ? kBackgroundHover : kEmptyBackground);
+            DrawRing(center, std::max(radius - 1.5f, 0.5f),
+                     std::max(radius - 0.5f, 1.0f), 0.0f, 360.0f, 32,
+                     kEmptyBorder);
+            const float mark = radius * 0.22f;
+            DrawLineEx({ center.x - mark, center.y },
+                       { center.x + mark, center.y }, 1.0f, kEmptyMark);
             continue;
         }
 
         const Color accent = state_color(*mount);
 
-        DrawRectangleRec(rect, hover ? kBackgroundHover : kBackground);
-        DrawRectangleLinesEx(rect, 1.0f, Fade(accent, hover ? 1.0f : 0.7f));
-
-        const int inner_x = int(rect.x) + 2;
-        const int inner_width = int(rect.width) - 4;
+        DrawCircleV(center, std::max(radius - 1.0f, 1.0f),
+                    hover ? kBackgroundHover : kBackground);
+        DrawRing(center, std::max(radius - border, 0.5f),
+                 radius, 0.0f, 360.0f, 32,
+                 Fade(accent, hover ? 1.0f : 0.7f));
 
         const float damaged = 1.0f - mount->integrity();
         if (damaged > 0.001f) {
-            const int damage_width = int(inner_width * damaged);
-            DrawRectangle(inner_x + inner_width - damage_width, int(rect.y) + 2,
-                          damage_width, damage_strip, kDamage);
+            DrawRing(center, arc_radius - arc_width * 0.5f,
+                     arc_radius + arc_width * 0.5f,
+                     215.0f, 215.0f + 110.0f * damaged, 16, kDamage);
         }
-
-        const int heat_y = int(rect.y + rect.height) - 2 - heat_strip;
-        DrawRectangle(inner_x, heat_y, inner_width, heat_strip, kTrack);
+        DrawRing(center, arc_radius - arc_width * 0.5f,
+                 arc_radius + arc_width * 0.5f,
+                 35.0f, 145.0f, 16, kTrack);
         if (mount->heat() > 0.001f) {
-            DrawRectangle(inner_x, heat_y,
-                          int(inner_width * mount->heat()), heat_strip,
-                          ColorLerp(kHeatCold, kHeatHot, mount->heat()));
+            DrawRing(center, arc_radius - arc_width * 0.5f,
+                     arc_radius + arc_width * 0.5f,
+                     35.0f, 35.0f + 110.0f * mount->heat(), 16,
+                     ColorLerp(kHeatCold, kHeatHot, mount->heat()));
         }
 
         if (mount->cycling() || mount->cycle_progress() < 0.999f) {
-            const float top = 2.0f + float(damage_strip);
-            const float bottom = 2.0f + float(heat_strip);
-            const float radius = (metrics.tile - top - bottom) * 0.5f - 1.5f;
-            const float thickness = std::clamp(metrics.tile * 0.055f, 1.0f, 2.0f);
-            const Vector2 center {
-                rect.x + rect.width * 0.5f,
-                rect.y + top + radius
-            };
-            DrawRing(center, radius - thickness, radius, 0.0f, 360.0f, 32,
-                     Fade(accent, 0.20f));
-            DrawRing(center, radius - thickness, radius, -90.0f,
-                     -90.0f + 360.0f * mount->cycle_progress(), 48, accent);
+            DrawRing(center, radius - border * 1.6f, radius,
+                     0.0f, 360.0f, 32, Fade(accent, 0.18f));
+            DrawRing(center, radius - border * 1.6f, radius,
+                     -90.0f,
+                     -90.0f + 360.0f * mount->cycle_progress(), 40,
+                     accent);
         }
 
         const Color icon_color = mount->burned_out()
             ? kBurnout
             : (mount->online() ? mount->def().color : kOffline);
-        const Vector2 glyph_center {
-            rect.x + rect.width * 0.5f,
-            rect.y + rect.height * 0.5f
-                - float(heat_strip + damage_strip) * 0.5f
-        };
-        const float glyph_scale = std::max(3.2f, metrics.tile * 0.30f);
-        draw_weapon_glyph(glyph_center, glyph_scale, mount->def(),
-                          icon_color);
+        const float glyph_scale = std::max(3.2f, metrics.diameter * 0.22f);
+        draw_weapon_glyph(center, glyph_scale, mount->def(), icon_color);
 
         if (hover) {
             hovered = mount;

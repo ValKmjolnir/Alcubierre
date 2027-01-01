@@ -5,8 +5,9 @@
 class game_window;
 struct ship_durability;
 
-// Bottom-centre hull status: three bars (shield / armor / structure), each
-// measured against its own maximum, with a short damage ghost behind the fill.
+// Bottom-centre circular hull status: shield / armor / structure rings around
+// a capacitor ring. The current capacitor value sits in the centre and hover
+// reveals every layer's current / maximum readout.
 class ship_status {
 private:
     game_window& window_;

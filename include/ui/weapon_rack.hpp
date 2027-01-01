@@ -6,12 +6,12 @@
 
 class ship;
 
-// Module rack to the right of the hull status bar: a fixed 3x4 grid
-// of square tiles, vertically aligned with the status bar. Tiles show a
+// Module rack to the right of the circular hull status dial: a fixed 5x3
+// grid of circular buttons, vertically centred on the dial. Buttons show a
 // weapon glyph instead of text. Left click toggles online/offline, right
-// click toggles overload. Tiles carry a heat strip (bottom) and a damage
-// strip (top right). The grid shrinks its tiles when the window is too narrow
-// to fit them between the status bar and the target card / screen edge.
+// click toggles overload. Buttons carry a damage arc (top) and a heat arc
+// (bottom). The grid shrinks its buttons when the window is too narrow to
+// fit them between the dial and the target card / screen edge.
 class weapon_rack: public modal_layer {
 public:
     // The rack's layout depends on the status bar and the target card; the
