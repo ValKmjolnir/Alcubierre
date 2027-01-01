@@ -154,14 +154,15 @@ hangar_window::layout hangar_window::compute_layout(const Rectangle& avoid) cons
     const float screen_height = float(GetScreenHeight());
 
     const float desired_width = float(ui_scaled(int(kPanelWidth), s));
-    const float available = avoid.x - gap - margin;
+    const float left = float(ui_window_left_limit()) + margin;
+    const float available = avoid.x - gap - left;
     const float width = std::max(std::min(desired_width, available), 120.0f);
     const float height = std::max(std::min(
         float(ui_scaled(int(kPanelHeight), s)), screen_height - 2.0f * margin),
         float(ui_scaled(160, s)));
 
     return layout_for({
-        margin, (screen_height - height) * 0.5f, width, height
+        left, (screen_height - height) * 0.5f, width, height
     });
 }
 
@@ -262,9 +263,10 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
         rect_ = initial.panel;
         dragging_ = false;
     }
-    rect_.x = std::clamp(
-        rect_.x, 0.0f,
-        float(std::max(screen_width - int(rect_.width), 0)));
+    const float min_x = float(ui_window_left_limit());
+    const float max_x = std::max(
+        float(screen_width - int(rect_.width)), min_x);
+    rect_.x = std::clamp(rect_.x, min_x, max_x);
     rect_.y = std::clamp(
         rect_.y, 0.0f,
         float(std::max(screen_height - int(rect_.height), 0)));
@@ -354,8 +356,8 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
             return result;
         }
         rect_.x = std::clamp(
-            mouse.x - drag_offset_.x, 0.0f,
-            float(std::max(screen_width - int(rect_.width), 0)));
+            mouse.x - drag_offset_.x, min_x,
+            max_x);
         rect_.y = std::clamp(
             mouse.y - drag_offset_.y, 0.0f,
             float(std::max(screen_height - int(rect_.height), 0)));

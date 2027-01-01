@@ -36,6 +36,7 @@ private:
     bool close_pressed_ = false;
     bool close_requested_ = false;
     bool visible_ = true;
+    bool avoid_left_hud_ = false;
 
     bool dragging_ = false;
     int drag_offset_x_ = 0;
@@ -59,6 +60,7 @@ public:
     void set_border(Color color) { border_ = color; }
     void set_theme(ui_theme theme);
     void set_visible(bool flag);
+    void set_avoid_left_hud(bool flag) { avoid_left_hud_ = flag; }
     bool get_visible() const { return visible_; }
 
     int x() const { return x_; }

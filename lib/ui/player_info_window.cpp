@@ -191,9 +191,10 @@ player_info_result player_info_window::update(
         rect_ = initial.panel;
         dragging_ = false;
     }
-    rect_.x = std::clamp(
-        rect_.x, 0.0f,
-        float(std::max(screen_width - int(rect_.width), 0)));
+    const float min_x = float(ui_window_left_limit());
+    const float max_x = std::max(
+        float(screen_width - int(rect_.width)), min_x);
+    rect_.x = std::clamp(rect_.x, min_x, max_x);
     rect_.y = std::clamp(
         rect_.y, 0.0f,
         float(std::max(screen_height - int(rect_.height), 0)));
@@ -229,8 +230,8 @@ player_info_result player_info_window::update(
             return result;
         }
         rect_.x = std::clamp(
-            mouse.x - drag_offset_.x, 0.0f,
-            float(std::max(screen_width - int(rect_.width), 0)));
+            mouse.x - drag_offset_.x, min_x,
+            max_x);
         rect_.y = std::clamp(
             mouse.y - drag_offset_.y, 0.0f,
             float(std::max(screen_height - int(rect_.height), 0)));

@@ -9,6 +9,7 @@ debug_window::debug_window(game_window& window) :
     window(window) {
     panel.set_title("Debug");
     panel.set_draggable(true);
+    panel.set_avoid_left_hud(true);
     panel.set_border(Color { 0x00, 0xdd, 0xff, 150 });
     panel.set_closable(true);
 

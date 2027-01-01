@@ -4,6 +4,8 @@
 
 #include <cmath>
 
+#include "ui/side_bar.hpp"
+
 namespace {
 
 struct layout_profile {
@@ -34,4 +36,8 @@ const ui_metrics& ui_metrics_current() {
 int ui_scaled(int base, float scale, int minimum) {
     const int value = int(lroundf(float(base) * scale));
     return value < minimum ? minimum : value;
+}
+
+int ui_window_left_limit() {
+    return side_bar::width();
 }

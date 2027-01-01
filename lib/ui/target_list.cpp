@@ -74,6 +74,7 @@ target_list::target_list()
     panel.set_title("TARGETS");
     panel.set_draggable(true);
     panel.set_closable(true);
+    panel.set_avoid_left_hud(true);
     panel.set_border(Color { 0x00, 0xdd, 0xff, 150 });
 }
 

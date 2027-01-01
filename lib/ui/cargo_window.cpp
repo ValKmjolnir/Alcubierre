@@ -102,9 +102,10 @@ void cargo_window::panel_size(bool dual, int& width, int& height) const {
     const int margin = ui_scaled(kMargin, s, 8);
     const int screen_width = GetScreenWidth();
     const int screen_height = GetScreenHeight();
+    const int left = ui_window_left_limit() + margin;
     width = std::min(
         ui_scaled(dual ? kDualWidth : kSingleWidth, s, dual ? 300 : 240),
-        std::max(screen_width - 2 * margin, 1));
+        std::max(screen_width - left - margin, 1));
     height = std::min(
         ui_scaled(dual ? kDualHeight : kSingleHeight, s, 180),
         std::max(screen_height - 2 * margin, 1));
@@ -191,11 +192,13 @@ cargo_window_result cargo_window::update(
     panel_size(dual, width, height);
     const int screen_width = GetScreenWidth();
     const int screen_height = GetScreenHeight();
+    const float min_x = float(ui_window_left_limit());
+    const float max_x = std::max(
+        float(screen_width - width), min_x);
     if (!has_position_ || int(rect_.width) != width
         || int(rect_.height) != height) {
         const float x = std::clamp(
-            float((screen_width - width) / 2), 0.0f,
-            float(std::max(screen_width - width, 0)));
+            float((screen_width - width) / 2), min_x, max_x);
         rect_ = {
             x,
             float((screen_height - height) / 2),
@@ -236,14 +239,12 @@ cargo_window_result cargo_window::update(
         };
     }
     if (dragging_) {
-        const float max_x = float(std::max(screen_width - width, 0));
         const float max_y = float(std::max(screen_height - height, 0));
-        rect_.x = std::clamp(mouse.x - drag_offset_.x, 0.0f, max_x);
+        rect_.x = std::clamp(mouse.x - drag_offset_.x, min_x, max_x);
         rect_.y = std::clamp(mouse.y - drag_offset_.y, 0.0f, max_y);
         l = layout_for(rect_, dual);
     }
-    rect_.x = std::clamp(
-        rect_.x, 0.0f, float(std::max(screen_width - width, 0)));
+    rect_.x = std::clamp(rect_.x, min_x, max_x);
     rect_.y = std::clamp(
         rect_.y, 0.0f, float(std::max(screen_height - height, 0)));
     l = layout_for(rect_, dual);

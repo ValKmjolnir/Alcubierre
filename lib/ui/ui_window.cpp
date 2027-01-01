@@ -1,6 +1,7 @@
 #include "ui/ui_window.hpp"
 
 #include "ui/close_button.hpp"
+#include "ui/ui_metrics.hpp"
 
 ui_window::ui_window(int x, int y, int width, int height, Color background) :
     x_(x), y_(y),
@@ -85,16 +86,17 @@ void ui_window::clear_children() {
 }
 
 void ui_window::move_to(int x, int y) {
+    const int min_x = avoid_left_hud_ ? ui_window_left_limit() : 0;
     int max_x = GetScreenWidth() - width_;
     int max_y = GetScreenHeight() - height_;
-    if (max_x < 0) {
-        max_x = 0;
+    if (max_x < min_x) {
+        max_x = min_x;
     }
     if (max_y < 0) {
         max_y = 0;
     }
-    if (x < 0) {
-        x = 0;
+    if (x < min_x) {
+        x = min_x;
     }
     if (y < 0) {
         y = 0;

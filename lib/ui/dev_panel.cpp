@@ -572,9 +572,10 @@ dev_panel_result dev_panel::update(const dev_panel_context& ctx) {
         rect_.height = desired.height;
         dragging_ = false;
     }
-    rect_.x = std::clamp(
-        rect_.x, 0.0f,
-        float(std::max(GetScreenWidth() - int(rect_.width), 0)));
+    const float min_x = float(ui_window_left_limit());
+    const float max_x = std::max(
+        float(GetScreenWidth() - int(rect_.width)), min_x);
+    rect_.x = std::clamp(rect_.x, min_x, max_x);
     rect_.y = std::clamp(
         rect_.y, 0.0f,
         float(std::max(GetScreenHeight() - int(rect_.height), 0)));
@@ -679,9 +680,7 @@ dev_panel_result dev_panel::update(const dev_panel_context& ctx) {
         } else {
             rect_.x = mouse.x - drag_offset_.x;
             rect_.y = mouse.y - drag_offset_.y;
-            rect_.x = std::clamp(
-                rect_.x, 0.0f,
-                float(std::max(GetScreenWidth() - int(rect_.width), 0)));
+            rect_.x = std::clamp(rect_.x, min_x, max_x);
             rect_.y = std::clamp(
                 rect_.y, 0.0f,
                 float(std::max(GetScreenHeight() - int(rect_.height), 0)));

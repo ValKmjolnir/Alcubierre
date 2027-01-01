@@ -13,3 +13,6 @@ struct ui_metrics {
 
 const ui_metrics& ui_metrics_current();
 int ui_scaled(int base, float scale, int minimum = 1);
+// Left edge that floating gameplay windows may not cross while the command
+// rail is visible.
+int ui_window_left_limit();
