@@ -1,24 +1,24 @@
 #include "ui/weapon_rack.hpp"
 
 #include <algorithm>
-#include <cctype>
+#include <cmath>
 #include <cstdio>
-#include <string>
 
 #include "combat/weapon_mount.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
+#include "ui/ui_metrics.hpp"
+#include "ui/weapon_glyph.hpp"
 
 namespace {
 
 constexpr int kColumns = 4;
 constexpr int kRows = 3;
 constexpr int kCellCount = kColumns * kRows;
-constexpr float kMaxTileSize = 44.0f;
-constexpr float kMinTileSize = 16.0f;
-constexpr float kMaxTileGap = 8.0f;
-constexpr float kGridGap = 8.0f;
-constexpr float kScreenMargin = 8.0f;
+constexpr float kMaxTileSize = 28.0f;
+constexpr float kMinTileSize = 12.0f;
+constexpr int kGridGap = 8;
+constexpr int kScreenMargin = 8;
 constexpr int kTooltipFont = 12;
 
 const Color kOnline { 0x00, 0xdd, 0xff, 255 };
@@ -41,12 +41,24 @@ struct grid_metrics {
     float gap;
 };
 
-grid_metrics choose_metrics(const Rectangle& status, const Rectangle& avoid) {
-    const float grid_left = status.x + status.width + kGridGap;
-    const float screen_right = float(GetScreenWidth()) - kScreenMargin;
+float grid_left_for(const Rectangle& status) {
+    const float s = ui_metrics_current().hud_scale;
+    return status.x + status.width + float(ui_scaled(kGridGap, s, 4));
+}
 
-    for (float tile = kMaxTileSize; tile >= kMinTileSize; tile -= 1.0f) {
-        const float gap = std::clamp(tile / 5.5f, 2.0f, kMaxTileGap);
+grid_metrics choose_metrics(const Rectangle& status, const Rectangle& avoid) {
+    const float s = ui_metrics_current().hud_scale;
+    const float grid_left = grid_left_for(status);
+    const float screen_right = float(GetScreenWidth())
+        - float(ui_scaled(kScreenMargin, s, 4));
+    const float initial_gap = std::max(
+        2.0f, std::round(status.height * 0.05f));
+    float tile = std::clamp(
+        (status.height - float(kRows - 1) * initial_gap) / float(kRows),
+        kMinTileSize, kMaxTileSize);
+    float gap = initial_gap;
+
+    for (int guard = 0; guard < 32; guard++) {
         const float width = kColumns * tile + (kColumns - 1) * gap;
         const float height = kRows * tile + (kRows - 1) * gap;
         const Rectangle grid {
@@ -59,14 +71,19 @@ grid_metrics choose_metrics(const Rectangle& status, const Rectangle& avoid) {
             && !CheckCollisionRecs(grid, avoid)) {
             return { tile, gap };
         }
+        if (tile <= kMinTileSize && gap <= 1.0f) {
+            break;
+        }
+        tile = std::max(kMinTileSize, tile * 0.92f);
+        gap = std::max(1.0f, gap * 0.92f);
     }
-    return { kMinTileSize, 2.0f };
+    return { tile, gap };
 }
 
 Rectangle cell_rect(const Rectangle& status, const grid_metrics& metrics, int cell) {
     const float grid_height = kRows * metrics.tile + (kRows - 1) * metrics.gap;
     return {
-        status.x + status.width + kGridGap
+        grid_left_for(status)
             + (cell % kColumns) * (metrics.tile + metrics.gap),
         status.y + status.height - grid_height
             + (cell / kColumns) * (metrics.tile + metrics.gap),
@@ -97,32 +114,6 @@ int slot_at(const ship& player, const Rectangle& status,
     return -1;
 }
 
-std::string abbreviate(const char* name) {
-    std::string initials;
-    bool at_word = true;
-    for (const char* p = name; *p; ++p) {
-        if (*p == ' ') {
-            at_word = true;
-            continue;
-        }
-        if (at_word) {
-            initials += static_cast<char>(toupper(static_cast<unsigned char>(*p)));
-            at_word = false;
-        }
-    }
-    if (initials.size() >= 2) {
-        return initials.substr(0, 3);
-    }
-
-    std::string short_name;
-    for (const char* p = name; *p && short_name.size() < 3; ++p) {
-        if (*p != ' ') {
-            short_name += static_cast<char>(toupper(static_cast<unsigned char>(*p)));
-        }
-    }
-    return short_name;
-}
-
 Color state_color(const weapon_mount& mount) {
     if (mount.burned_out()) {
         return kBurnout;
@@ -131,16 +122,6 @@ Color state_color(const weapon_mount& mount) {
         return kOffline;
     }
     return mount.overloaded() ? kOverload : kOnline;
-}
-
-void draw_centered(const char* text, const Rectangle& rect, int font_size,
-                   Color color, float offset_y) {
-    const int width = MeasureText(text, font_size);
-    DrawText(text,
-             int(rect.x + (rect.width - width) * 0.5f),
-             int(rect.y + (rect.height - font_size) * 0.5f + offset_y),
-             font_size,
-             color);
 }
 
 void draw_tooltip(const weapon_mount& mount, const Rectangle& tile, Color accent) {
@@ -234,7 +215,6 @@ void weapon_rack::draw(const ship& player, const Rectangle& status_bounds,
     }
 
     const grid_metrics metrics = choose_metrics(status_bounds, avoid);
-    const int label_font = int(std::clamp(metrics.tile * 0.30f, 8.0f, 13.0f));
     const int heat_strip = std::max(2, int(metrics.tile * 0.09f));
     const int damage_strip = std::max(1, int(metrics.tile * 0.05f));
 
@@ -294,11 +274,17 @@ void weapon_rack::draw(const ship& player, const Rectangle& status_bounds,
                      -90.0f + 360.0f * mount->cycle_progress(), 48, accent);
         }
 
-        const std::string label = abbreviate(mount->def().name);
-        draw_centered(label.c_str(), rect, label_font,
-                      mount->burned_out() ? kBurnout
-                                          : (mount->online() ? kText : kOffline),
-                      -2.0f);
+        const Color icon_color = mount->burned_out()
+            ? kBurnout
+            : (mount->online() ? mount->def().color : kOffline);
+        const Vector2 glyph_center {
+            rect.x + rect.width * 0.5f,
+            rect.y + rect.height * 0.5f
+                - float(heat_strip + damage_strip) * 0.5f
+        };
+        const float glyph_scale = std::max(3.2f, metrics.tile * 0.30f);
+        draw_weapon_glyph(glyph_center, glyph_scale, mount->def(),
+                          icon_color);
 
         if (hover) {
             hovered = mount;
