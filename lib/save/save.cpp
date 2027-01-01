@@ -1187,6 +1187,7 @@ save_chunk save_encode_market(const market_state& market) {
         w.f32(static_cast<float>(order.expires_at));
     }
     w.u32(static_cast<uint32_t>(market.history.size()));
+    bool any_repair = false;
     for (const market_trade& trade : market.history) {
         w.f32(static_cast<float>(trade.timestamp));
         w.u8(static_cast<uint8_t>(trade.side));
@@ -1194,6 +1195,14 @@ save_chunk save_encode_market(const market_state& market) {
         w.text(trade.item_id);
         w.i32(trade.price);
         w.i32(trade.quantity);
+        if (trade.kind != market_trade_kind::item) {
+            any_repair = true;
+        }
+    }
+    if (any_repair) {
+        for (const market_trade& trade : market.history) {
+            w.u8(static_cast<uint8_t>(trade.kind));
+        }
     }
     return finish_chunk(save_chunk_id::market, w);
 }
@@ -1263,14 +1272,30 @@ bool save_decode_market(const save_chunk& chunk, market_state& market) {
             trade.price = r.i32();
             trade.quantity = r.i32();
             if (!r.ok() || side > 1 || trade.price <= 0
-                || trade.quantity <= 0
-                || station > static_cast<uint16_t>(scene_id::station_interior)
-                || !find_item(trade.item_id.c_str())) {
+                || trade.quantity <= 0 || trade.item_id.empty()
+                || station > static_cast<uint16_t>(scene_id::station_interior)) {
                 return false;
             }
             trade.side = static_cast<order_side>(side);
+            trade.kind = market_trade_kind::item;
             trade.station = static_cast<scene_id>(station);
             decoded.history.push_back(std::move(trade));
+        }
+        if (!decoded.history.empty()
+            && r.remaining() >= decoded.history.size()) {
+            for (market_trade& trade : decoded.history) {
+                const uint8_t kind = r.u8();
+                if (!r.ok() || kind > 1) {
+                    return false;
+                }
+                trade.kind = static_cast<market_trade_kind>(kind);
+            }
+        }
+        for (const market_trade& trade : decoded.history) {
+            if (trade.kind == market_trade_kind::item
+                && !find_item(trade.item_id.c_str())) {
+                return false;
+            }
         }
         if (decoded.history.size() > kMarketTradeHistoryLimit) {
             decoded.history.erase(

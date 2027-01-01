@@ -25,10 +25,16 @@ struct market_order {
     double expires_at = 0.0;
 };
 
+enum class market_trade_kind {
+    item,
+    repair
+};
+
 struct market_trade {
     double timestamp = 0.0;
     scene_id station = scene_id::station;
     order_side side = order_side::buy;
+    market_trade_kind kind = market_trade_kind::item;
     std::string item_id;
     int price = 0;
     int quantity = 0;
@@ -44,6 +50,9 @@ struct market_state {
 };
 
 constexpr size_t kMarketTradeHistoryLimit = 16;
+
+void market_record_repair(market_state& state, scene_id station,
+                          const char* ship_name, int cost);
 
 struct market_quote {
     int bid_price = 0;

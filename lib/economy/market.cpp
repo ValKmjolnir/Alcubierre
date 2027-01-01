@@ -96,6 +96,17 @@ void refund_order(const market_order& order, station_storage& storage,
     }
 }
 
+void append_history(market_state& state, market_trade&& trade) {
+    state.history.push_back(std::move(trade));
+    if (state.history.size() > kMarketTradeHistoryLimit) {
+        state.history.erase(state.history.begin(),
+                            state.history.begin()
+                                + static_cast<std::ptrdiff_t>(
+                                    state.history.size()
+                                    - kMarketTradeHistoryLimit));
+    }
+}
+
 void record_trade(market_state& state, scene_id station,
                   const std::string& item_id, order_side side, int price,
                   int quantity) {
@@ -106,17 +117,11 @@ void record_trade(market_state& state, scene_id station,
     trade.timestamp = state.clock;
     trade.station = station;
     trade.side = side;
+    trade.kind = market_trade_kind::item;
     trade.item_id = item_id;
     trade.price = price;
     trade.quantity = quantity;
-    state.history.push_back(std::move(trade));
-    if (state.history.size() > kMarketTradeHistoryLimit) {
-        state.history.erase(state.history.begin(),
-                            state.history.begin()
-                                + static_cast<std::ptrdiff_t>(
-                                    state.history.size()
-                                    - kMarketTradeHistoryLimit));
-    }
+    append_history(state, std::move(trade));
 }
 
 bool match_book(market_state& state, station_storage& storage, int& aurels,
@@ -197,6 +202,22 @@ bool match_book(market_state& state, station_storage& storage, int& aurels,
     return traded;
 }
 
+}
+
+void market_record_repair(market_state& state, scene_id station,
+                          const char* ship_name, int cost) {
+    if (cost <= 0) {
+        return;
+    }
+    market_trade trade;
+    trade.timestamp = state.clock;
+    trade.station = station;
+    trade.side = order_side::buy;
+    trade.kind = market_trade_kind::repair;
+    trade.item_id = ship_name ? ship_name : "SHIP";
+    trade.price = cost;
+    trade.quantity = 1;
+    append_history(state, std::move(trade));
 }
 
 int market_fee(int value, int fee_permille) {

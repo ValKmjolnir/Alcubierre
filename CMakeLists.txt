@@ -70,6 +70,7 @@ set(SOURCES
     lib/ship/ore_def.cpp
     lib/ship/player_fleet.cpp
     lib/ship/station_storage.cpp
+    lib/ship/station_repair.cpp
     lib/ship/warp_in_ship.cpp
     lib/ui/widget/button.cpp
     lib/ui/widget/checkbox.cpp
@@ -84,6 +85,7 @@ set(SOURCES
     lib/ui/skills_tree.cpp
     lib/ui/player_info_window.cpp
     lib/ui/clone_window.cpp
+    lib/ui/repair_window.cpp
     lib/ui/drone_window.cpp
     lib/ui/death_dialog.cpp
     lib/ui/ui_theme.cpp

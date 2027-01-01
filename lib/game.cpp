@@ -27,6 +27,7 @@
 #include "scenes/warp_path.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
+#include "ship/station_repair.hpp"
 
 namespace {
 
@@ -425,6 +426,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
+    repair_ui_.close();
     scanner_.close();
     drones_ui_.close();
     active_scene_->set_ship_destroyed_callback([this](ship& unit) {
@@ -737,6 +739,7 @@ void game::return_to_title() {
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
+    repair_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();    dev_panel_.close();
@@ -777,6 +780,7 @@ void game::setup_ui() {
     modals_.add(scanner_);
     modals_.add(player_info_ui_);
     modals_.add(clone_ui_);
+    modals_.add(repair_ui_);
     modals_.add(drones_ui_);
     modals_.add(ship_hold_);
     modals_.add(dev_panel_);
@@ -1079,7 +1083,8 @@ bool game::is_floating_window(const modal_layer* layer) const {
     return layer == &target_list_ || layer == &hangar_ || layer == &market_
         || layer == &mission_ui_ || layer == &scanner_
         || layer == &player_info_ui_
-        || layer == &clone_ui_ || layer == &drones_ui_
+        || layer == &clone_ui_ || layer == &repair_ui_
+        || layer == &drones_ui_
         || layer == &ship_hold_ || layer == &dev_panel_;
 }
 
@@ -1120,6 +1125,51 @@ drone_window_context game::make_drone_context() {
             player_ship_->position(), target_->aim_point());
     }
     return ctx;
+}
+
+repair_window_context game::make_repair_context() const {
+    repair_window_context ctx;
+    if (player_ship_fleet_index_ >= 0
+        && player_ship_fleet_index_ < fleet_.size()) {
+        ctx.ship = &fleet_.at(player_ship_fleet_index_);
+    }
+    if (player_ship_ && !player_ship_->destroyed()) {
+        ctx.ship_name = player_ship_->ship_class().name;
+        ctx.ship_current = player_ship_->health();
+        ctx.ship_max = player_ship_->max_health();
+    }
+    ctx.station = dock_origin_scene_;
+    ctx.drone_durability_mult = skill_bonuses_.drone_durability_mult;
+    ctx.aurels = aurels_;
+    return ctx;
+}
+
+bool game::repair_at_station() {
+    if (!fitting_allowed()) {
+        return false;
+    }
+    player_ship_state* state = current_ship_state();
+    if (!state || !player_ship_) {
+        return false;
+    }
+    const ship_durability maximum = player_ship_->max_health();
+    const station_repair_quote quote = station_repair_quote_for(
+        *state, player_ship_->health(), maximum,
+        skill_bonuses_.drone_durability_mult);
+    if (!quote.has_damage() || aurels_ < quote.cost) {
+        return false;
+    }
+    aurels_ -= quote.cost;
+    market_record_repair(market_book_, dock_origin_scene_,
+                         player_ship_->ship_class().name, quote.cost);
+    station_repair_apply(*state, maximum,
+                         skill_bonuses_.drone_durability_mult);
+    ship_runtime_state runtime = player_ship_->runtime_state();
+    runtime.health = maximum;
+    player_ship_->restore_runtime_state(runtime);
+    sync_player_runtime();
+    request_save();
+    return true;
 }
 
 player_info_context game::player_info_ctx() const {
@@ -1390,6 +1440,7 @@ void game::toggle_star_map() {
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
+    repair_ui_.close();
     scanner_.close();
     drones_ui_.close();
     pick_armed_ = false;
@@ -1815,6 +1866,7 @@ bool game::load_saved_game() {
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
+    repair_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();    dev_panel_.close();
@@ -1884,6 +1936,7 @@ void game::reset_to_new_game() {
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
+    repair_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();    dev_panel_.close();
@@ -1970,6 +2023,7 @@ void game::handle_player_ship_destroyed() {
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
+    repair_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();    side_bar_.cancel_input();
@@ -2900,6 +2954,8 @@ void game::handle_input() {
                 mission_ui_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::clone) {
                 clone_ui_.open(station_panel_.bounds());
+            } else if (panel_action == station_panel_action::repair) {
+                repair_ui_.open(station_panel_.bounds());
             } else if (panel_action == station_panel_action::undock) {
                 start_undocking();
             }
@@ -3064,6 +3120,15 @@ void game::handle_input() {
             if (clone_changed) {
                 apply_skill_bonuses();
                 request_save();
+            }
+        }
+        if (!photo_mode_ && !menu_.get_show_menu()
+            && !modals_.pointer_claimed_above(repair_ui_)
+            && repair_ui_.visible() && !docking_active()) {
+            const repair_window_result repair_action = repair_ui_.update(
+                make_repair_context(), station_panel_.bounds());
+            if (repair_action.action == repair_window_action::repair) {
+                repair_at_station();
             }
         }
         if (!photo_mode_ && !menu_.get_show_menu()
@@ -3340,6 +3405,7 @@ void game::simulate(float dt) {
             mission_ui_.close();
             player_info_ui_.close();
             clone_ui_.close();
+            repair_ui_.close();
             scanner_.close();
             drones_ui_.close();
             ship_hold_.close();            pending_wreck_ = nullptr;
@@ -3388,6 +3454,7 @@ void game::simulate(float dt) {
             mission_ui_.close();
             player_info_ui_.close();
             clone_ui_.close();
+            repair_ui_.close();
             scanner_.close();
             drones_ui_.close();
             break;
@@ -3800,6 +3867,7 @@ void game::start_docking_request() {
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
+    repair_ui_.close();
     scanner_.close();
     drones_ui_.close();
     undocking_ = false;
@@ -3834,6 +3902,7 @@ void game::start_undocking() {
     mission_ui_.close();
     player_info_ui_.close();
     clone_ui_.close();
+    repair_ui_.close();
     scanner_.close();
     drones_ui_.close();
     ship_hold_.close();    player_ship_->halt_navigation();
@@ -4648,6 +4717,10 @@ void game::render() {
                 if (docked && !warp_active && clone_ui_.visible()) {
                     clone_ui_.draw(clone_, station_storage_,
                                    dock_origin_scene_, aurels_);
+                }
+            } else if (layer == &repair_ui_) {
+                if (docked && !warp_active && repair_ui_.visible()) {
+                    repair_ui_.draw(make_repair_context());
                 }
             } else if (layer == &drones_ui_) {
                 if (!docked && !warp_active && drones_ui_.visible()) {

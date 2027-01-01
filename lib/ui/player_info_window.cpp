@@ -30,6 +30,7 @@ const Color kText { 200, 212, 226, 255 };
 const Color kTextBright { 236, 245, 255, 255 };
 const Color kMuted { 128, 140, 154, 255 };
 const Color kReady { 120, 255, 180, 255 };
+const Color kExpense { 255, 190, 90, 255 };
 const Color kTab { 12, 18, 26, 230 };
 const Color kTabHover { 0, 221, 255, 34 };
 const Color kTabActive { 0, 221, 255, 46 };
@@ -552,20 +553,28 @@ void player_info_window::draw_trades(const market_state* market,
             market->history[static_cast<size_t>(count - 1 - i)];
         const int row_y = top + i * row_height;
         const int mid_y = row_y + row_height / 2;
-        const Color side_color =
-            trade.side == order_side::buy ? kAccent : kReady;
+        const bool repair =
+            trade.kind == market_trade_kind::repair;
+        const Color side_color = repair
+            ? kExpense
+            : trade.side == order_side::buy ? kAccent : kReady;
         const std::string time = format_clock(trade.timestamp);
         draw_right(time.c_str(), line_x - ui_scaled(10, s, 6),
                    mid_y - small_font / 2, small_font, kMuted);
         DrawCircleV({ float(line_x), float(mid_y) }, float(dot_radius),
                     side_color);
 
-        const item_def* item = find_item(trade.item_id.c_str());
+        const item_def* item =
+            repair ? nullptr : find_item(trade.item_id.c_str());
         const char* name = item ? item->name : trade.item_id.c_str();
         char line[160];
-        snprintf(line, sizeof(line), "%s  %s  x%d  @ %d",
-                 trade.side == order_side::buy ? "BUY" : "SELL",
-                 name, trade.quantity, trade.price);
+        if (repair) {
+            snprintf(line, sizeof(line), "REPAIR  %s", name);
+        } else {
+            snprintf(line, sizeof(line), "%s  %s  x%d  @ %d",
+                     trade.side == order_side::buy ? "BUY" : "SELL",
+                     name, trade.quantity, trade.price);
+        }
         char total_text[48];
         snprintf(total_text, sizeof(total_text), "%d AURELS",
                  trade.price * trade.quantity);

@@ -29,6 +29,7 @@
 #include "scenes/scene_id.hpp"
 #include "ship/player_fleet.hpp"
 #include "ship/ship_class.hpp"
+#include "ship/station_repair.hpp"
 #include "ship/station_storage.hpp"
 #include "utils/game_config.hpp"
 #include "utils/screen_projection.hpp"
@@ -2554,6 +2555,94 @@ void test_save_system() {
           "removing a save clears its backup");
 }
 
+void test_station_repair() {
+    player_ship_state ship;
+    ship.class_id = "corvette_glb";
+    const ship_class_def* cls = find_ship_class("corvette_glb");
+    check(cls != nullptr, "corvette class exists for repair quotes");
+    if (!cls) {
+        return;
+    }
+    ship.has_runtime = true;
+    ship.runtime.health = cls->durability;
+    check(!station_repair_quote_for(
+              ship, cls->durability, cls->durability, 1.5f).has_damage(),
+          "undamaged ship needs no repair");
+    check(station_repair_cost(0.0f) == 0,
+          "no missing hit points cost nothing");
+
+    ship.runtime.health.shield = 100.0f;
+    ship.runtime.health.armor = 300.0f;
+    const float mult = 1.5f;
+    check(player_fleet_add_drone(ship, "light_drone")
+              && player_fleet_add_drone(ship, "mining_drone"),
+          "drones fit in the corvette bay for repair");
+    for (player_drone_state& drone : ship.drones) {
+        const drone_def* def = find_drone(drone.drone_id.c_str());
+        if (def) {
+            drone.health = drone_full_health(*def, mult);
+        }
+        drone.health.armor = 0.0f;
+    }
+    const station_repair_quote quote = station_repair_quote_for(
+        ship, ship.runtime.health, cls->durability, mult);
+    check_near(quote.ship_missing,
+               (cls->durability.shield - 100.0f)
+                   + (cls->durability.armor - 300.0f),
+               0.01f, "quote counts missing shield and armor");
+    check(quote.drone_count == 2 && quote.damaged_drones == 2,
+          "quote counts every damaged bay drone");
+    check_near(quote.drone_missing,
+               (80.0f + 70.0f) * mult, 0.01f,
+               "drone missing hit points use the durability maximum");
+    check(quote.cost == 123,
+          "repair cost is 0.1 Aurel per missing hit point rounded up");
+
+    station_repair_apply(ship, cls->durability, mult);
+    check_near(ship.runtime.health.shield, cls->durability.shield, 0.01f,
+               "repair restores the ship shield layer");
+    check_near(ship.runtime.health.armor, cls->durability.armor, 0.01f,
+               "repair restores the ship armor layer");
+    check_near(ship.runtime.health.structure, cls->durability.structure,
+               0.01f, "repair restores the ship structure layer");
+    const drone_def* light = find_drone("light_drone");
+    const drone_def* mining = find_drone("mining_drone");
+    if (light && mining) {
+        for (const player_drone_state& drone : ship.drones) {
+            const drone_def* def =
+                drone.drone_id == light->id ? light : mining;
+            check_near(drone.health.shield, def->shield * mult, 0.01f,
+                       "repair fills drone shields to the scaled maximum");
+            check_near(drone.health.armor, def->armor * mult, 0.01f,
+                       "repair fills drone armor to the scaled maximum");
+            check_near(drone.health.structure, def->structure * mult,
+                       0.01f,
+                       "repair fills drone structure to the scaled maximum");
+        }
+    }
+    check(!station_repair_quote_for(
+              ship, ship.runtime.health, cls->durability, mult).has_damage(),
+          "a repaired ship and bay need no further repair");
+
+    market_state market;
+    market_state_init(market);
+    market_record_repair(market, scene_id::station, "Corvette", 123);
+    check(market.history.size() == 1
+              && market.history[0].kind == market_trade_kind::repair
+              && market.history[0].item_id == "Corvette"
+              && market.history[0].price == 123
+              && market.history[0].quantity == 1,
+          "repair bills are recorded in the trade history");
+    market_state loaded;
+    market_state_init(loaded);
+    check(save_decode_market(save_encode_market(market), loaded)
+              && loaded.history.size() == 1
+              && loaded.history[0].kind == market_trade_kind::repair
+              && loaded.history[0].item_id == "Corvette"
+              && loaded.history[0].price == 123,
+          "repair bills round-trip through the market save chunk");
+}
+
 void run_core_tests() {
     test_game_config();
     test_scene_rebase();
@@ -2564,6 +2653,7 @@ void run_core_tests() {
     test_player_fleet_cargo();
     test_wreck_loot();
     test_station_storage();
+    test_station_repair();
     test_economy();
     test_reputation();
     test_contracts();

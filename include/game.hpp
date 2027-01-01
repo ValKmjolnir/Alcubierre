@@ -25,6 +25,7 @@ class button;
 #include "ui/scanner_window.hpp"
 #include "ui/player_info_window.hpp"
 #include "ui/clone_window.hpp"
+#include "ui/repair_window.hpp"
 #include "ui/drone_window.hpp"
 #include "ui/ship_menu.hpp"
 #include "ui/station_menu.hpp"
@@ -130,6 +131,7 @@ private:
     scanner_window scanner_;
     player_info_window player_info_ui_;
     clone_window clone_ui_;
+    repair_window repair_ui_;
     drone_window drones_ui_;
     cargo_window ship_hold_;
     dock_status dock_status_;
@@ -317,6 +319,9 @@ private:
     player_ship_state* current_ship_state();
     drone_window_context make_drone_context();
     player_info_context player_info_ctx() const;
+    repair_window_context make_repair_context() const;
+
+    bool repair_at_station();
     void launch_drones();
     void recall_all_drones();
     void mine_drones();

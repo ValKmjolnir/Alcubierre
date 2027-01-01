@@ -317,9 +317,11 @@ void test_player_info_window_ui() {
           "station panel starts with the hangar button");
     check(station_panel::action_for(3) == station_panel_action::clone,
           "clone follows missions on the station panel");
-    check(station_panel::action_for(4) == station_panel_action::undock,
+    check(station_panel::action_for(4) == station_panel_action::repair,
+          "repair service follows clone on the station panel");
+    check(station_panel::action_for(5) == station_panel_action::undock,
           "undock stays the last station panel action");
-    check(station_panel::action_for(5) == station_panel_action::none,
+    check(station_panel::action_for(6) == station_panel_action::none,
           "station panel ignores out-of-range buttons");
 
     skill_state skills;
