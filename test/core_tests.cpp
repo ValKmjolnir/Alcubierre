@@ -41,6 +41,7 @@ void test_game_config() {
     const bool old_exit = config.get_should_exit();
     const bool old_grid = config.get_enable_grid_draw();
     const bool old_debug = config.get_enable_debug_hud();
+    const bool old_show_fps = config.get_show_fps();
     const bool old_targets = config.get_enable_target_list();
     const bool old_bloom = config.get_enable_bloom();
     const bool old_fxaa = config.get_enable_fxaa();
@@ -52,6 +53,7 @@ void test_game_config() {
     check(!config.get_should_exit(), "default config does not exit");
     check(!config.get_enable_grid_draw(), "default config hides the grid");
     check(!config.get_enable_debug_hud(), "default config hides debug hud");
+    check(!config.get_show_fps(), "default config hides the fps counter");
     check(!config.get_enable_target_list(), "default config hides target list");
     check(config.get_enable_bloom(), "default config enables bloom");
     check(config.get_enable_fxaa(), "default config enables fxaa");
@@ -67,6 +69,8 @@ void test_game_config() {
     check(config.get_enable_grid_draw(), "grid setter stores its flag");
     config.set_enable_debug_hud(true);
     check(config.get_enable_debug_hud(), "debug hud setter stores its flag");
+    config.set_show_fps(true);
+    check(config.get_show_fps(), "fps counter setter stores its flag");
     config.set_enable_target_list(true);
     check(config.get_enable_target_list(), "target list setter stores its flag");
     config.set_enable_bloom(false);
@@ -108,6 +112,7 @@ void test_game_config() {
     config.set_should_exit(old_exit);
     config.set_enable_grid_draw(old_grid);
     config.set_enable_debug_hud(old_debug);
+    config.set_show_fps(old_show_fps);
     config.set_enable_target_list(old_targets);
     config.set_enable_bloom(old_bloom);
     config.set_enable_fxaa(old_fxaa);

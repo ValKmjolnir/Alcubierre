@@ -587,7 +587,7 @@ void game::build_settings_menu() {
     const int label_x = content_left > 0 ? content_left : 0;
     const int control_x = label_x + row_label_width + label_gap;
     const int button_x = (panel_width - button_width) / 2;
-    const int back_y = row_y + row_step * 9;
+    const int back_y = row_y + row_step * 10;
     const int button_gap = ui_scaled(40, s, 26);
     const bool title_style = settings_context_ == settings_context::title;
     const int button_count = title_style ? 1 : 4;
@@ -667,6 +667,13 @@ void game::build_settings_menu() {
                          control_width, row_height, 0, 20,
         &game_config::get_camera_inertia,
         &game_config::set_camera_inertia);
+
+    menu_.add_new_textbox(label_x, row_y + row_step * 9, row_label_width,
+                          row_height, row_font, label_color,
+                          title_style ? "SHOW FPS" : "Show FPS");
+    menu_.add_new_checkbox(control_x, row_y + row_step * 9, checkbox_size,
+        &game_config::get_show_fps,
+        &game_config::set_show_fps);
 
     menu_.add_back_button(button_x, back_y, button_width, button_height,
                           title_style ? "BACK" : "back");
@@ -4572,6 +4579,20 @@ void game::render() {
     location_tag_.draw(active_scene_->region_name(),
                        active_scene_->system_name(),
                        docked ? "DOCK" : active_scene_->site_name());
+
+    if (game_config::singleton().get_show_fps()) {
+        const float s = ui_metrics_current().hud_scale;
+        const int font_size = ui_scaled(12, s, 9);
+        char fps_text[32];
+        snprintf(fps_text, sizeof(fps_text), "%d FPS", GetFPS());
+        const int margin = ui_scaled(14, s, 8);
+        const int x = window_.width() - margin
+            - MeasureText(fps_text, font_size);
+        const int y = ui_scaled(12, s, 6);
+        DrawText(fps_text, x + 1, y + 1, font_size, Fade(BLACK, 0.7f));
+        DrawText(fps_text, x, y, font_size,
+                 Color { 200, 212, 226, 190 });
+    }
 
     if (!warp_active) {
         if (docked) {

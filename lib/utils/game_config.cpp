@@ -19,6 +19,10 @@ void game_config::set_enable_debug_hud(bool flag) {
     enable_debug_hud = flag;
 }
 
+void game_config::set_show_fps(bool flag) {
+    show_fps = flag;
+}
+
 void game_config::set_enable_target_list(bool flag) {
     enable_target_list = flag;
 }
