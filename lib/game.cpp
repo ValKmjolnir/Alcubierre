@@ -907,13 +907,14 @@ void game::append_anchor_map_markers(
     if (!active_scene_) {
         return;
     }
-    const scene_id from = active_scene_->id();
+    const bool interior = active_scene_->id() == scene_id::station_interior;
+    const scene_id from = interior ? dock_origin_scene_ : active_scene_->id();
     const int from_anomaly = anomaly_for_site(from);
-    const char* system = active_scene_->system_name();
-    for (const warp_anchor& anchor : active_scene_->anchors()) {
-        const scene_id dest = anchor.destination();
+    const char* system = interior ? grid_def_for(from).system
+                                  : active_scene_->system_name();
+    auto add_site_marker = [&](scene_id dest) {
         if (!TextIsEqual(grid_def_for(dest).system, system)) {
-            continue;
+            return;
         }
         bool present = false;
         for (const map_marker& marker : markers) {
@@ -924,7 +925,7 @@ void game::append_anchor_map_markers(
             }
         }
         if (present) {
-            continue;
+            return;
         }
         map_marker marker;
         if (from_anomaly >= 0) {
@@ -941,6 +942,15 @@ void game::append_anchor_map_markers(
         marker.kind = map_marker_kind::site;
         marker.destination = dest;
         markers.push_back(marker);
+    };
+    if (interior) {
+        for (const grid_anchor_spec& anchor : grid_def_for(from).anchors) {
+            add_site_marker(anchor.destination);
+        }
+    } else {
+        for (const warp_anchor& anchor : active_scene_->anchors()) {
+            add_site_marker(anchor.destination());
+        }
     }
 }
 
@@ -951,8 +961,10 @@ void game::append_anomaly_map_markers(
     }
     const anomaly_def* defs = anomaly_definitions();
     const int count = anomaly_definition_count();
-    const char* system = active_scene_->system_name();
-    const scene_id from = active_scene_->id();
+    const bool interior = active_scene_->id() == scene_id::station_interior;
+    const scene_id from = interior ? dock_origin_scene_ : active_scene_->id();
+    const char* system = interior ? grid_def_for(from).system
+                                  : active_scene_->system_name();
     for (int i = 0; i < count; i++) {
         if (!TextIsEqual(defs[i].system, system)
             || defs[i].site == from
@@ -976,8 +988,10 @@ void game::append_signal_map_markers(
     }
     const signal_def* defs = signal_definitions();
     const int count = signal_definition_count();
-    const char* system = active_scene_->system_name();
-    const scene_id from = active_scene_->id();
+    const bool interior = active_scene_->id() == scene_id::station_interior;
+    const scene_id from = interior ? dock_origin_scene_ : active_scene_->id();
+    const char* system = interior ? grid_def_for(from).system
+                                  : active_scene_->system_name();
     for (int i = 0; i < count; i++) {
         if (!TextIsEqual(defs[i].system, system)
             || defs[i].site == from
@@ -1413,30 +1427,46 @@ void game::toggle_star_map() {
         || !active_scene_ || !player_ship_) {
         return;
     }
-    std::vector<map_marker> map_markers = active_scene_->collect_map_markers();
-    const int active_anomaly = anomaly_for_site(active_scene_->id());
-    if (active_anomaly >= 0) {
-        map_marker marker;
-        marker.kind = map_marker_kind::star;
-        if (active_scene_->has_star()) {
-            marker.position =
-                anomaly_star_position(anomalies_, active_anomaly);
-            marker.label = "STAR";
-            map_markers.push_back(marker);
-        } else if (active_scene_->has_black_hole()) {
-            marker.position =
-                anomaly_black_hole_position(anomalies_, active_anomaly);
-            marker.label = "BLACK HOLE";
-            map_markers.push_back(marker);
+    const bool interior = active_scene_->id() == scene_id::station_interior;
+    const scene_id map_site = interior ? dock_origin_scene_ : active_scene_->id();
+    const grid_def& map_def = grid_def_for(map_site);
+    std::vector<map_marker> map_markers;
+    Vector3 map_focus = player_ship_->position();
+    if (interior) {
+        map_markers = map_def.markers;
+        map_marker player;
+        player.position = map_def.spawn;
+        player.label = "PLAYER";
+        player.kind = map_marker_kind::player;
+        player.yaw_deg = map_def.spawn_yaw_deg;
+        map_markers.push_back(player);
+        map_focus = map_def.spawn;
+    } else {
+        map_markers = active_scene_->collect_map_markers();
+        const int active_anomaly = anomaly_for_site(active_scene_->id());
+        if (active_anomaly >= 0) {
+            map_marker marker;
+            marker.kind = map_marker_kind::star;
+            if (active_scene_->has_star()) {
+                marker.position =
+                    anomaly_star_position(anomalies_, active_anomaly);
+                marker.label = "STAR";
+                map_markers.push_back(marker);
+            } else if (active_scene_->has_black_hole()) {
+                marker.position =
+                    anomaly_black_hole_position(anomalies_, active_anomaly);
+                marker.label = "BLACK HOLE";
+                map_markers.push_back(marker);
+            }
         }
     }
     append_anchor_map_markers(map_markers);
     append_anomaly_map_markers(map_markers);
     append_signal_map_markers(map_markers);
     map_.open(map_markers,
-              player_ship_->position(),
-              active_scene_->system_name(),
-              active_scene_->site_name());
+              map_focus,
+              interior ? map_def.system : active_scene_->system_name(),
+              interior ? map_def.site : active_scene_->site_name());
     menu_.set_show_menu(false);
     photo_mode_ = false;
     anchor_menu_.close();
@@ -2638,10 +2668,18 @@ void game::handle_input() {
             map_.update_input(window_.width(), window_.height());
         if (map_action.action == star_map_action::warp_site) {
             map_.close();
-            warp_to_site(map_action.destination);
+            if (station_docked()) {
+                push_notice("WARP UNAVAILABLE WHILE DOCKED");
+            } else {
+                warp_to_site(map_action.destination);
+            }
         } else if (map_action.action == star_map_action::warp_signal) {
             map_.close();
-            warp_to_signal(map_action.signal_index);
+            if (station_docked()) {
+                push_notice("WARP UNAVAILABLE WHILE DOCKED");
+            } else {
+                warp_to_signal(map_action.signal_index);
+            }
         }
         return;
     }
@@ -4576,9 +4614,15 @@ void game::render() {
 
     const bool docked = station_docked();
 
-    location_tag_.draw(active_scene_->region_name(),
-                       active_scene_->system_name(),
-                       docked ? "DOCK" : active_scene_->site_name());
+    if (docked) {
+        const grid_def& station_def = grid_def_for(dock_origin_scene_);
+        location_tag_.draw(station_def.region, station_def.system,
+                           station_def.site);
+    } else {
+        location_tag_.draw(active_scene_->region_name(),
+                           active_scene_->system_name(),
+                           active_scene_->site_name());
+    }
 
     if (game_config::singleton().get_show_fps()) {
         const float s = ui_metrics_current().hud_scale;
