@@ -91,6 +91,4 @@ the test suite on Linux.
 
 ### Manual testing
 
-- Clones and implants: clone bay window, clone rebinding, implant install/remove and bonuses, capsule death respawn at clone station
 - Market orders and contracts: partial fills, order expiry, NPC refresh matching, contract delivery and timeout
-- NPC navigation and combat AI: orbit vs keep-range distances, target switching under fire and drone aggro, warp-in arrival, titan hold, debug HUD AI line
