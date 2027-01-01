@@ -67,6 +67,7 @@ public:
         return def_ && def_->role == drone_role::mining;
     }
     float mine_progress_fraction() const;
+    int mining_capacity() const;
     ship_durability health() const { return health_; }
     ship_durability max_health() const { return max_health_; }
     const drone_def& def() const { return *def_; }
@@ -95,7 +96,8 @@ private:
     float orbit_phase_;
     float orbit_clock_ = 0.0f;
     float cooldown_ = 0.0f;
-    float mine_cycle_ = 0.0f;
+    float mine_tick_ = 0.0f;
+    float mine_carry_ = 0.0f;
     int carried_ore_ = 0;
     const char* ore_id_ = nullptr;
     drone_task task_ = drone_task::escort;

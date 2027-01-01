@@ -395,7 +395,7 @@ void drone_window::draw(const drone_window_context& context) const {
             const drone_task task = candidate->task();
             if (task == drone_task::mining && candidate->mining_drone()) {
                 char mine_text[32];
-                snprintf(mine_text, sizeof(mine_text), "MINING %d%%",
+                snprintf(mine_text, sizeof(mine_text), "CARGO %d%%",
                          int(candidate->mine_progress_fraction() * 100.0f));
                 draw_right(mine_text, right_x, row_y + 6, small_font, kReady);
             } else {

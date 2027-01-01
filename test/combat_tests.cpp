@@ -1285,14 +1285,16 @@ void test_mining_drones(const ship_class_def& cls, null_renderer& renderer) {
     unit.order_mine(rock);
     check(unit.task() == drone_task::mining,
           "mining drone starts a mining task on an asteroid");
+    unit.update(1.0f);
+    check(rock.reserve == 996
+              && unit.task() == drone_task::mining
+              && unit.mine_progress_fraction() > 0.0f,
+          "mining drone extracts ore in small ticks and stores it");
     for (int i = 0; i < 59; i++) {
         unit.update(1.0f);
     }
-    check(rock.reserve == 1000,
-          "mining drone waits for the full cycle before extracting");
-    unit.update(1.0f);
     check(rock.reserve == 760 && unit.task() == drone_task::hauling,
-          "mining drone extracts its cycle yield after 60 seconds");
+          "mining drone returns to unload once its hold is full");
     for (int i = 0; i < 20 && delivered == 0; i++) {
         unit.update(0.2f);
     }
@@ -1333,6 +1335,36 @@ void test_mining_drones(const ship_class_def& cls, null_renderer& renderer) {
     }
     check(boosted == 450 && rock2.reserve == 550,
           "mining yield scales with skill multipliers");
+
+    ship owner3(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    int depleted_delivered = 0;
+    const char* depleted_id = nullptr;
+    owner3.set_ore_callback([&](const char* ore_id, int amount) {
+        depleted_id = ore_id;
+        depleted_delivered += amount;
+    });
+    asteroid_rock rock3 = rock;
+    rock3.reserve = 10;
+    rock3.max_reserve = 10;
+    drone depleted_unit(renderer, *mining, owner3,
+                        { 0.0f, 0.0f, 40.0f }, 0.0f,
+                        full, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    depleted_unit.order_mine(rock3);
+    depleted_unit.update(1.0f);
+    depleted_unit.update(1.0f);
+    check(rock3.reserve == 2 && depleted_unit.task() == drone_task::mining,
+          "mining drone keeps ticking while the rock still has ore");
+    depleted_unit.update(1.0f);
+    check(rock3.reserve == 0
+              && depleted_unit.task() == drone_task::hauling,
+          "a depleted rock sends the mining drone back with stored ore");
+    for (int i = 0; i < 20 && depleted_delivered == 0; i++) {
+        depleted_unit.update(0.2f);
+    }
+    check(depleted_delivered == 10 && depleted_id
+              && TextIsEqual(depleted_id, "iron_ore")
+              && depleted_unit.task() == drone_task::escort,
+          "ore from a depleted rock is unloaded before the drone idles");
 }
 
 void test_projectile_aim_and_lead(null_renderer& renderer) {

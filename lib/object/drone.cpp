@@ -3,6 +3,7 @@
 #include <raylib.h>
 #include <raymath.h>
 
+#include <algorithm>
 #include <cmath>
 
 #include "combat/combat_feed.hpp"
@@ -15,6 +16,7 @@
 namespace {
 
 constexpr float kOrbitAngularSpeed = 1.25f;
+constexpr float kMineTickSeconds = 1.0f;
 constexpr float kDockScale = 0.5f;
 constexpr float kDockMinRadius = 12.0f;
 constexpr float kMinSpeed = 0.05f;
@@ -170,10 +172,26 @@ void drone::update(float dt) {
 
     if (task_ == drone_task::mining) {
         if (!def_ || def_->role != drone_role::mining
-            || !mine_target_ || mine_target_->destroyed()) {
+            || def_->mining_yield <= 0.0f
+            || def_->mining_cycle_seconds <= 0.0f
+            || !mine_target_) {
             mine_target_ = nullptr;
-            mine_cycle_ = 0.0f;
-            task_ = drone_task::escort;
+            mine_tick_ = 0.0f;
+            mine_carry_ = 0.0f;
+            task_ = carried_ore_ > 0 ? drone_task::hauling
+                                     : drone_task::escort;
+            beam_.set_firing(false);
+            return;
+        }
+        if (mine_target_->destroyed()) {
+            mine_tick_ = 0.0f;
+            mine_carry_ = 0.0f;
+            if (carried_ore_ > 0) {
+                task_ = drone_task::hauling;
+            } else {
+                mine_target_ = nullptr;
+                task_ = drone_task::escort;
+            }
             beam_.set_firing(false);
             return;
         }
@@ -185,23 +203,47 @@ void drone::update(float dt) {
             steer_toward(orbit_point(center, radius), dt);
             beam_.set_positions(aim_point(), center);
             beam_.set_firing(true);
-            mine_cycle_ += dt;
-            if (mine_cycle_ >= def_->mining_cycle_seconds) {
-                int yield = int(lroundf(
-                    def_->mining_yield * mining_yield_mult_));
-                if (def_->mining_yield > 0.0f && yield < 1) {
-                    yield = 1;
-                }
-                const int extracted = mine_target_->extract_ore(yield);
-                mine_cycle_ = 0.0f;
-                beam_.set_firing(false);
-                if (extracted > 0) {
-                    carried_ore_ = extracted;
-                    ore_id_ = ore_for(mine_target_->ore)->id;
+            mine_tick_ += dt;
+            if (mine_tick_ >= kMineTickSeconds) {
+                const float elapsed = mine_tick_;
+                mine_tick_ = 0.0f;
+                const int capacity = mining_capacity();
+                if (capacity <= 0 || carried_ore_ >= capacity) {
+                    beam_.set_firing(false);
                     task_ = drone_task::hauling;
-                } else {
-                    mine_target_ = nullptr;
-                    task_ = drone_task::escort;
+                    return;
+                }
+                const float rate = def_->mining_yield
+                    / def_->mining_cycle_seconds;
+                float pending =
+                    mine_carry_ + rate * mining_yield_mult_ * elapsed;
+                int want = int(floorf(pending));
+                mine_carry_ = pending - float(want);
+                want = std::min(want, capacity - carried_ore_);
+                const char* id = ore_for(mine_target_->ore)->id;
+                if (want > 0 && carried_ore_ > 0 && ore_id_
+                    && !TextIsEqual(ore_id_, id)) {
+                    beam_.set_firing(false);
+                    task_ = drone_task::hauling;
+                    return;
+                }
+                const int extracted =
+                    want > 0 ? mine_target_->extract_ore(want) : 0;
+                if (extracted > 0) {
+                    ore_id_ = id;
+                    carried_ore_ += extracted;
+                }
+                if (mine_target_->destroyed()) {
+                    beam_.set_firing(false);
+                    if (carried_ore_ > 0) {
+                        task_ = drone_task::hauling;
+                    } else {
+                        mine_target_ = nullptr;
+                        task_ = drone_task::escort;
+                    }
+                } else if (carried_ore_ >= capacity) {
+                    beam_.set_firing(false);
+                    task_ = drone_task::hauling;
                 }
             }
         } else {
@@ -226,7 +268,8 @@ void drone::update(float dt) {
             ore_id_ = nullptr;
             if (mine_target_ && !mine_target_->destroyed()) {
                 task_ = drone_task::mining;
-                mine_cycle_ = 0.0f;
+                mine_tick_ = 0.0f;
+                mine_carry_ = 0.0f;
             } else {
                 mine_target_ = nullptr;
                 task_ = drone_task::escort;
@@ -349,46 +392,40 @@ void drone::order_mine(asteroid_rock& target) {
     mine_target_ = &target;
     if (task_ != drone_task::hauling) {
         task_ = drone_task::mining;
-        mine_cycle_ = 0.0f;
+        mine_tick_ = 0.0f;
+        mine_carry_ = 0.0f;
     }
     beam_.set_firing(false);
 }
 
+int drone::mining_capacity() const {
+    if (!def_ || def_->mining_yield <= 0.0f) {
+        return 0;
+    }
+    const int capacity = int(lroundf(
+        def_->mining_yield * mining_yield_mult_));
+    return capacity > 0 ? capacity : 1;
+}
+
 float drone::mine_progress_fraction() const {
-    if (!def_ || def_->mining_cycle_seconds <= 0.0f) {
+    if (task_ != drone_task::mining && task_ != drone_task::hauling) {
         return 0.0f;
     }
-    if (task_ == drone_task::hauling) {
-        return 1.0f;
-    }
-    if (task_ != drone_task::mining) {
+    const int capacity = mining_capacity();
+    if (capacity <= 0) {
         return 0.0f;
     }
-    return Clamp(mine_cycle_ / def_->mining_cycle_seconds, 0.0f, 1.0f);
+    return Clamp(float(carried_ore_) / float(capacity), 0.0f, 1.0f);
 }
 
 void drone::order_recall() {
     if (docked_ || destroyed()) {
         return;
     }
-    if (task_ == drone_task::mining && mine_target_
-        && !mine_target_->destroyed() && def_
-        && def_->mining_cycle_seconds > 0.0f && mine_cycle_ > 0.0f) {
-        const float fraction = Clamp(
-            mine_cycle_ / def_->mining_cycle_seconds, 0.0f, 1.0f);
-        const int yield = int(lroundf(
-            def_->mining_yield * mining_yield_mult_ * fraction));
-        if (yield > 0) {
-            const int extracted = mine_target_->extract_ore(yield);
-            if (extracted > 0) {
-                carried_ore_ += extracted;
-                ore_id_ = ore_for(mine_target_->ore)->id;
-            }
-        }
-    }
     target_ = nullptr;
     mine_target_ = nullptr;
-    mine_cycle_ = 0.0f;
+    mine_tick_ = 0.0f;
+    mine_carry_ = 0.0f;
     task_ = drone_task::returning;
     beam_.set_firing(false);
 }
