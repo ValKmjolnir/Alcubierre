@@ -117,6 +117,7 @@ set(SOURCES
     lib/ui/weapon_rack.cpp
     lib/ui/weapon_glyph.cpp
     lib/ui/sdf_shape.cpp
+    lib/ui/sdf_stroke.cpp
     lib/ui/warp_status.cpp
     lib/ui/warp_anchor.cpp
     lib/ui/durability_style.cpp

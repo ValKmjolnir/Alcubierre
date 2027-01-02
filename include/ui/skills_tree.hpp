@@ -34,6 +34,7 @@ public:
 private:
     struct node_box {
         int skill = -1;
+        int depth = 0;
         float x = 0.0f;
         float y = 0.0f;
     };
@@ -49,6 +50,8 @@ private:
         float content_height = 0.0f;
         float node_width = 0.0f;
         float node_height = 0.0f;
+        float column_gap = 0.0f;
+        float row_gap = 0.0f;
         std::vector<node_box> nodes;
     };
 

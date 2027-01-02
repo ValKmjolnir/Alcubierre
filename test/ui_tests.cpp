@@ -404,6 +404,10 @@ void test_status_dial_shader() {
         check(GetShaderLocation(shape_res.shader, "u_color") >= 0,
               "SDF shape shader exposes the color");
     }
+
+    auto stroke_res = shader_manager::instance().load(
+        "sdf_stroke.vs", "sdf_stroke.fs");
+    check(stroke_res.success, "SDF stroke shader compiles");
 }
 
 void run_ui_tests() {
