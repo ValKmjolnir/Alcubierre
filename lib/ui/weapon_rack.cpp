@@ -10,6 +10,7 @@
 #include "combat/weapon_mount.hpp"
 #include "ship/ship.hpp"
 #include "ship/ship_class.hpp"
+#include "ui/sdf_shape.hpp"
 #include "ui/ui_metrics.hpp"
 #include "ui/weapon_glyph.hpp"
 
@@ -257,11 +258,12 @@ void weapon_rack::draw(const ship& player, const Rectangle& status_bounds,
             cell < player.hardpoint_count() ? player.mount_at(cell) : nullptr;
 
         if (!mount) {
-            DrawCircleV(center, std::max(radius - 1.0f, 1.0f),
-                        hover ? kBackgroundHover : kEmptyBackground);
-            DrawRing(center, std::max(radius - 1.5f, 0.5f),
-                     std::max(radius - 0.5f, 1.0f), 0.0f, 360.0f, 32,
-                     kEmptyBorder);
+            sdf_shape::draw_disc(center, std::max(radius - 1.0f, 1.0f),
+                                 hover ? kBackgroundHover : kEmptyBackground);
+            sdf_shape::draw_ring(
+                center, std::max(radius - 1.5f, 0.5f),
+                std::max(radius - 0.5f, 1.0f), 0.0f, 360.0f,
+                kEmptyBorder);
             const float mark = radius * 0.22f;
             DrawLineEx({ center.x - mark, center.y },
                        { center.x + mark, center.y }, 1.0f, kEmptyMark);
@@ -270,35 +272,39 @@ void weapon_rack::draw(const ship& player, const Rectangle& status_bounds,
 
         const Color accent = state_color(*mount);
 
-        DrawCircleV(center, std::max(radius - 1.0f, 1.0f),
-                    hover ? kBackgroundHover : kBackground);
-        DrawRing(center, std::max(radius - border, 0.5f),
-                 radius, 0.0f, 360.0f, 32,
-                 Fade(accent, hover ? 1.0f : 0.7f));
+        sdf_shape::draw_disc(center, std::max(radius - 1.0f, 1.0f),
+                             hover ? kBackgroundHover : kBackground);
+        sdf_shape::draw_ring(
+            center, std::max(radius - border, 0.5f), radius,
+            0.0f, 360.0f, Fade(accent, hover ? 1.0f : 0.7f));
 
         const float damaged = 1.0f - mount->integrity();
         if (damaged > 0.001f) {
-            DrawRing(center, arc_radius - arc_width * 0.5f,
-                     arc_radius + arc_width * 0.5f,
-                     215.0f, 215.0f + 110.0f * damaged, 16, kDamage);
+            sdf_shape::draw_ring(
+                center, arc_radius - arc_width * 0.5f,
+                arc_radius + arc_width * 0.5f,
+                215.0f, 215.0f + 110.0f * damaged, kDamage);
         }
-        DrawRing(center, arc_radius - arc_width * 0.5f,
-                 arc_radius + arc_width * 0.5f,
-                 35.0f, 145.0f, 16, kTrack);
+        sdf_shape::draw_ring(
+            center, arc_radius - arc_width * 0.5f,
+            arc_radius + arc_width * 0.5f,
+            35.0f, 145.0f, kTrack);
         if (mount->heat() > 0.001f) {
-            DrawRing(center, arc_radius - arc_width * 0.5f,
-                     arc_radius + arc_width * 0.5f,
-                     35.0f, 35.0f + 110.0f * mount->heat(), 16,
-                     ColorLerp(kHeatCold, kHeatHot, mount->heat()));
+            sdf_shape::draw_ring(
+                center, arc_radius - arc_width * 0.5f,
+                arc_radius + arc_width * 0.5f,
+                35.0f, 35.0f + 110.0f * mount->heat(),
+                ColorLerp(kHeatCold, kHeatHot, mount->heat()));
         }
 
         if (mount->cycling() || mount->cycle_progress() < 0.999f) {
-            DrawRing(center, radius - border * 1.6f, radius,
-                     0.0f, 360.0f, 32, Fade(accent, 0.18f));
-            DrawRing(center, radius - border * 1.6f, radius,
-                     -90.0f,
-                     -90.0f + 360.0f * mount->cycle_progress(), 40,
-                     accent);
+            sdf_shape::draw_ring(
+                center, radius - border * 1.6f, radius,
+                0.0f, 360.0f, Fade(accent, 0.18f));
+            sdf_shape::draw_ring(
+                center, radius - border * 1.6f, radius,
+                -90.0f, -90.0f + 360.0f * mount->cycle_progress(),
+                accent);
         }
 
         const Color icon_color = mount->burned_out()

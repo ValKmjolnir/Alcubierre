@@ -12,6 +12,7 @@
 #include "ship/ship.hpp"
 #include "ui/asteroid_glyph.hpp"
 #include "ui/relation_style.hpp"
+#include "ui/sdf_shape.hpp"
 #include "ui/ship_glyph.hpp"
 #include "utils/screen_projection.hpp"
 
@@ -33,7 +34,6 @@ const Color kLockRing { 0x00, 0xdd, 0xff, 235 };
 const Color kLockedRing { 235, 244, 255, 220 };
 constexpr float kRingRadius = kHalfSize + 5.0f;
 constexpr float kRingHalfWidth = 0.7f;
-constexpr int kRingSegments = 48;
 
 void draw_corners_sized(Vector2 center, float half, float arm,
                         Color color) {
@@ -74,8 +74,8 @@ bool owned_marker_visible(const camera_3d& camera, int height,
 void draw_own_ship_marker(Vector2 center, ship_size size) {
     Color ink = relation_color(ship_relation::friendly);
     ink.a = 245;
-    DrawCircleV(center, 8.5f, kGlyphBackdrop);
-    DrawRing(center, 10.0f, 11.0f, 0.0f, 360.0f, 40, ink);
+    sdf_shape::draw_disc(center, 8.5f, kGlyphBackdrop);
+    sdf_shape::draw_ring(center, 10.0f, 11.0f, 0.0f, 360.0f, ink);
     draw_ship_glyph({ center.x + 1.0f, center.y + 1.0f }, size,
                     kGlyphScale, kGlyphShadow);
     draw_ship_glyph(center, size, kGlyphScale, ink);
@@ -97,12 +97,12 @@ void draw_drone_marker(Vector2 center, bool mining) {
     draw_corners_sized({ center.x + 1.0f, center.y + 1.0f },
                        kOwnedCornerHalf, kOwnedCornerArm, kShadow);
     draw_corners_sized(center, kOwnedCornerHalf, kOwnedCornerArm, frame);
-    DrawCircleV(center, 4.0f, kGlyphBackdrop);
+    sdf_shape::draw_disc(center, 4.0f, kGlyphBackdrop);
     DrawPoly(center, 4, 3.0f, 45.0f, ink);
 }
 
 void draw_glyph(Vector2 center, ship_size size, Color ink) {
-    DrawCircleV(center, 7.5f, kGlyphBackdrop);
+    sdf_shape::draw_disc(center, 7.5f, kGlyphBackdrop);
     draw_ship_glyph({ center.x + 1.0f, center.y + 1.0f }, size, kGlyphScale,
                     kGlyphShadow);
     draw_ship_glyph(center, size, kGlyphScale, ink);
@@ -112,7 +112,7 @@ void draw_asteroid_icon(Vector2 center, ore_kind ore) {
     const Color ink = ore == ore_kind::iron
         ? Color { 204, 160, 112, 235 }
         : Color { 140, 204, 255, 235 };
-    DrawCircleV(center, 7.5f, kGlyphBackdrop);
+    sdf_shape::draw_disc(center, 7.5f, kGlyphBackdrop);
     draw_asteroid_glyph({ center.x + 1.0f, center.y + 1.0f }, kGlyphScale,
                         kGlyphShadow);
     draw_asteroid_glyph(center, kGlyphScale, ink);
@@ -120,16 +120,20 @@ void draw_asteroid_icon(Vector2 center, ore_kind ore) {
 
 void draw_lock_ring(Vector2 center, float progress, bool locked) {
     if (locked) {
-        DrawRing(center, kRingRadius - kRingHalfWidth, kRingRadius + kRingHalfWidth,
-                 0.0f, 360.0f, kRingSegments, kLockedRing);
+        sdf_shape::draw_ring(
+            center, kRingRadius - kRingHalfWidth,
+            kRingRadius + kRingHalfWidth, 0.0f, 360.0f, kLockedRing);
         return;
     }
 
-    DrawRing(center, kRingRadius - kRingHalfWidth, kRingRadius + kRingHalfWidth,
-             0.0f, 360.0f, kRingSegments, Fade(kLockRing, 0.22f));
+    sdf_shape::draw_ring(
+        center, kRingRadius - kRingHalfWidth,
+        kRingRadius + kRingHalfWidth, 0.0f, 360.0f,
+        Fade(kLockRing, 0.22f));
     const float sweep = 360.0f * Clamp(progress, 0.0f, 1.0f);
-    DrawRing(center, kRingRadius - kRingHalfWidth, kRingRadius + kRingHalfWidth,
-             -90.0f, -90.0f + sweep, kRingSegments, kLockRing);
+    sdf_shape::draw_ring(
+        center, kRingRadius - kRingHalfWidth,
+        kRingRadius + kRingHalfWidth, -90.0f, -90.0f + sweep, kLockRing);
 }
 
 }
@@ -211,7 +215,7 @@ void ship_brackets::draw(const camera_3d& camera, int width, int height,
         frame.a = 165;
         draw_corners({ screen.x + 1.0f, screen.y + 1.0f }, kShadow);
         draw_corners(screen, frame);
-        DrawCircleV(screen, 7.5f, kGlyphBackdrop);
+        sdf_shape::draw_disc(screen, 7.5f, kGlyphBackdrop);
         DrawRectangle(int(screen.x) - 4, int(screen.y) - 3, 8, 6, ink);
     }
 
@@ -229,7 +233,7 @@ void ship_brackets::draw(const camera_3d& camera, int width, int height,
         frame.a = 165;
         draw_corners({ screen.x + 1.0f, screen.y + 1.0f }, kShadow);
         draw_corners(screen, frame);
-        DrawCircleV(screen, 7.5f, kGlyphBackdrop);
+        sdf_shape::draw_disc(screen, 7.5f, kGlyphBackdrop);
         DrawRectangleLinesEx(
             { screen.x - 4.0f, screen.y - 4.0f, 8.0f, 8.0f }, 1.5f, ink);
         DrawLineEx({ screen.x - 4.0f, screen.y }, { screen.x + 4.0f, screen.y },

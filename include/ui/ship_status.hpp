@@ -24,6 +24,24 @@ private:
     int max_value_[4] { 0, 0, 0, 0 };
     bool initialized_ = false;
 
+    struct dial_uniforms {
+        int origin = -1;
+        int size = -1;
+        int radius = -1;
+        int border_width = -1;
+        int ring_width = -1;
+        int background = -1;
+        int border = -1;
+        int track = -1;
+        int ring_radius = -1;
+        int fraction = -1;
+        int ghost = -1;
+        int colors = -1;
+    };
+    Shader shader_ {};
+    bool shader_loaded_ = false;
+    dial_uniforms locs_;
+
     void update_layer(int index, float fraction, float dt, float hold_seconds);
 
 public:

@@ -4,9 +4,10 @@
 
 #include <cmath>
 
+#include "ui/sdf_shape.hpp"
+
 namespace {
 
-constexpr int kRingSegments = 24;
 const Color kBackdrop { 6, 12, 20, 170 };
 
 float clamp01(float value) {
@@ -17,16 +18,16 @@ float clamp01(float value) {
 
 void lock_badge::draw(Vector2 center, float radius, float progress, bool locked,
                       Color color) {
-    DrawCircleV(center, radius, kBackdrop);
+    sdf_shape::draw_disc(center, radius, kBackdrop);
 
     if (locked) {
-        DrawRing(center, radius - 1.0f, radius, 0.0f, 360.0f,
-                 kRingSegments, color);
+        sdf_shape::draw_ring(center, radius - 1.0f, radius,
+                             0.0f, 360.0f, color);
     } else {
-        DrawRing(center, radius - 1.0f, radius, 0.0f, 360.0f,
-                 kRingSegments, Fade(color, 0.28f));
-        DrawRing(center, radius - 1.0f, radius, -90.0f,
-                 -90.0f + 360.0f * clamp01(progress), kRingSegments, color);
+        sdf_shape::draw_ring(center, radius - 1.0f, radius,
+                             0.0f, 360.0f, Fade(color, 0.28f));
+        sdf_shape::draw_ring(center, radius - 1.0f, radius, -90.0f,
+                             -90.0f + 360.0f * clamp01(progress), color);
     }
 
     const float inner = radius * 0.34f;
@@ -46,5 +47,5 @@ void lock_badge::draw(Vector2 center, float radius, float progress, bool locked,
     }
 
     const float dot = fmaxf(radius * (locked ? 0.15f : 0.10f), 0.7f);
-    DrawCircleV(center, dot, locked ? color : Fade(color, 0.55f));
+    sdf_shape::draw_disc(center, dot, locked ? color : Fade(color, 0.55f));
 }

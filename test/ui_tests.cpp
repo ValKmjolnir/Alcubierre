@@ -17,6 +17,7 @@
 #include "ui/station_panel.hpp"
 #include "ui/text_wrap.hpp"
 #include "ui/ui_metrics.hpp"
+#include "utils/shader_manager.hpp"
 
 namespace {
 
@@ -381,10 +382,35 @@ void test_scanner_window_ui() {
     check(!window.visible(), "closing the scanner window hides it");
 }
 
+void test_status_dial_shader() {
+    auto res = shader_manager::instance().load(
+        "status_dial.vs", "status_dial.fs");
+    check(res.success, "status dial shader compiles");
+    if (res.success) {
+        check(GetShaderLocation(res.shader, "u_ring_radius[0]") >= 0,
+              "status dial shader exposes the ring radius array");
+        check(GetShaderLocation(res.shader, "u_colors[0]") >= 0,
+              "status dial shader exposes the ring color array");
+    }
+
+    auto shape_res = shader_manager::instance().load(
+        "sdf_shape.vs", "sdf_shape.fs");
+    check(shape_res.success, "SDF shape shader compiles");
+    if (shape_res.success) {
+        check(GetShaderLocation(shape_res.shader, "u_rect") >= 0,
+              "SDF shape shader exposes the bounding rect");
+        check(GetShaderLocation(shape_res.shader, "u_params") >= 0,
+              "SDF shape shader exposes ring and arc parameters");
+        check(GetShaderLocation(shape_res.shader, "u_color") >= 0,
+              "SDF shape shader exposes the color");
+    }
+}
+
 void run_ui_tests() {
     test_modal_stack();
     test_text_wrap();
     test_ui_metrics();
+    test_status_dial_shader();
     test_cargo_window();
     test_player_info_window_ui();
     test_drone_window_ui();

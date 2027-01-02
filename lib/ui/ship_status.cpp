@@ -8,6 +8,7 @@
 #include "ship/ship_class.hpp"
 #include "ui/durability_style.hpp"
 #include "ui/ui_metrics.hpp"
+#include "utils/shader_manager.hpp"
 #include "window.hpp"
 
 namespace {
@@ -23,6 +24,18 @@ const Color kText { 200, 210, 220, 255 };
 const Color kMuted { 128, 140, 154, 255 };
 const Color kTooltipBackground { 8, 12, 18, 235 };
 const Color kTooltipBorder { 0x00, 0xdd, 0xff, 160 };
+
+constexpr float kBorderWidth = 1.5f;
+
+void set_color_uniform(Shader shader, int loc, const Color& color) {
+    const float value[4] = {
+        color.r / 255.0f,
+        color.g / 255.0f,
+        color.b / 255.0f,
+        color.a / 255.0f
+    };
+    SetShaderValue(shader, loc, value, SHADER_UNIFORM_VEC4);
+}
 
 void draw_tooltip(const Vector2& center, float radius, float s,
                   const int current[4], const int maximum[4]) {
@@ -56,7 +69,28 @@ void draw_tooltip(const Vector2& center, float radius, float s,
 
 }
 
-ship_status::ship_status(game_window& window) : window_(window) {}
+ship_status::ship_status(game_window& window) : window_(window) {
+    auto res = shader_manager::instance().load(
+        "status_dial.vs", "status_dial.fs");
+    shader_ = res.shader;
+    shader_loaded_ = res.success;
+    if (!shader_loaded_) {
+        TraceLog(LOG_WARNING, "Status dial shaders failed to load");
+        return;
+    }
+    locs_.origin = GetShaderLocation(shader_, "u_origin");
+    locs_.size = GetShaderLocation(shader_, "u_size");
+    locs_.radius = GetShaderLocation(shader_, "u_radius");
+    locs_.border_width = GetShaderLocation(shader_, "u_border_width");
+    locs_.ring_width = GetShaderLocation(shader_, "u_ring_width");
+    locs_.background = GetShaderLocation(shader_, "u_background");
+    locs_.border = GetShaderLocation(shader_, "u_border");
+    locs_.track = GetShaderLocation(shader_, "u_track");
+    locs_.ring_radius = GetShaderLocation(shader_, "u_ring_radius[0]");
+    locs_.fraction = GetShaderLocation(shader_, "u_fraction[0]");
+    locs_.ghost = GetShaderLocation(shader_, "u_ghost[0]");
+    locs_.colors = GetShaderLocation(shader_, "u_colors[0]");
+}
 
 void ship_status::update_layer(int index, float fraction, float dt, float hold_seconds) {
     if (fraction < ghost_[index]) {
@@ -131,23 +165,66 @@ void ship_status::draw() const {
         radius * 0.38f
     };
 
-    DrawCircleV(center, radius - 1.5f, kBackground);
-    DrawRing(center, radius - 1.5f, radius, 0.0f, 360.0f, 64, kBorder);
-
-    for (int i = 0; i < 4; i++) {
-        const Color color = i < 3 ? durability_layer_color(i) : kCapacitor;
-        const float r = ring_radius[i];
-        const float inner = r - ring_width * 0.5f;
-        const float outer = r + ring_width * 0.5f;
-        DrawRing(center, inner, outer, 0.0f, 360.0f, 64, kTrack);
-        if (ghost_[i] > 0.001f) {
-            DrawRing(center, inner, outer, -90.0f,
-                     -90.0f + 360.0f * ghost_[i], 64,
-                     Fade(color, 0.35f));
+    if (shader_loaded_) {
+        const float origin[2] = { panel.x, panel.y };
+        const float size[2] = { panel.width, panel.height };
+        float radii[4] {};
+        float fractions[4] {};
+        float ghosts[4] {};
+        float colors[16] {};
+        for (int i = 0; i < 4; i++) {
+            radii[i] = ring_radius[i];
+            fractions[i] = fraction_[i];
+            ghosts[i] = ghost_[i];
+            const Color color = i < 3
+                ? durability_layer_color(i) : kCapacitor;
+            colors[i * 4 + 0] = color.r / 255.0f;
+            colors[i * 4 + 1] = color.g / 255.0f;
+            colors[i * 4 + 2] = color.b / 255.0f;
+            colors[i * 4 + 3] = color.a / 255.0f;
         }
-        if (fraction_[i] > 0.001f) {
-            DrawRing(center, inner, outer, -90.0f,
-                     -90.0f + 360.0f * fraction_[i], 64, color);
+        SetShaderValue(shader_, locs_.origin, origin, SHADER_UNIFORM_VEC2);
+        SetShaderValue(shader_, locs_.size, size, SHADER_UNIFORM_VEC2);
+        SetShaderValue(shader_, locs_.radius, &radius, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(shader_, locs_.border_width, &kBorderWidth,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(shader_, locs_.ring_width, &ring_width,
+                       SHADER_UNIFORM_FLOAT);
+        set_color_uniform(shader_, locs_.background, kBackground);
+        set_color_uniform(shader_, locs_.border, kBorder);
+        set_color_uniform(shader_, locs_.track, kTrack);
+        SetShaderValueV(shader_, locs_.ring_radius, radii,
+                        SHADER_UNIFORM_FLOAT, 4);
+        SetShaderValueV(shader_, locs_.fraction, fractions,
+                        SHADER_UNIFORM_FLOAT, 4);
+        SetShaderValueV(shader_, locs_.ghost, ghosts,
+                        SHADER_UNIFORM_FLOAT, 4);
+        SetShaderValueV(shader_, locs_.colors, colors,
+                        SHADER_UNIFORM_VEC4, 4);
+        BeginShaderMode(shader_);
+        DrawRectangleRec(panel, WHITE);
+        EndShaderMode();
+    } else {
+        DrawCircleV(center, radius - kBorderWidth, kBackground);
+        DrawRing(center, radius - kBorderWidth, radius,
+                 0.0f, 360.0f, 64, kBorder);
+
+        for (int i = 0; i < 4; i++) {
+            const Color color = i < 3
+                ? durability_layer_color(i) : kCapacitor;
+            const float r = ring_radius[i];
+            const float inner = r - ring_width * 0.5f;
+            const float outer = r + ring_width * 0.5f;
+            DrawRing(center, inner, outer, 0.0f, 360.0f, 64, kTrack);
+            if (ghost_[i] > 0.001f) {
+                DrawRing(center, inner, outer, -90.0f,
+                         -90.0f + 360.0f * ghost_[i], 64,
+                         Fade(color, 0.35f));
+            }
+            if (fraction_[i] > 0.001f) {
+                DrawRing(center, inner, outer, -90.0f,
+                         -90.0f + 360.0f * fraction_[i], 64, color);
+            }
         }
     }
 

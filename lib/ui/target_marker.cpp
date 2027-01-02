@@ -7,6 +7,7 @@
 #include "ui/target_marker.hpp"
 #include "camera.hpp"
 #include "combat/targetable.hpp"
+#include "ui/sdf_shape.hpp"
 #include "utils/screen_projection.hpp"
 
 namespace {
@@ -137,13 +138,12 @@ void target_marker::draw(const camera_3d& camera, int width, int height,
 
     for (int i = 0; i < 4; i++) {
         const float start = i * 90.0f + kArcGapDegrees * 0.5f;
-        DrawRing(screen,
-                 radius - kArcThickness,
-                 radius + kArcThickness,
-                 start,
-                 start + kArcSweepDegrees,
-                 24,
-                 color);
+        sdf_shape::draw_ring(screen,
+                             radius - kArcThickness,
+                             radius + kArcThickness,
+                             start,
+                             start + kArcSweepDegrees,
+                             color);
     }
 
     for (int i = 0; i < 4; i++) {
@@ -161,10 +161,12 @@ void target_marker::draw(const camera_3d& camera, int width, int height,
 
     if (!locked) {
         const float ring_radius = radius + 7.0f;
-        DrawRing(screen, ring_radius, ring_radius + 2.0f, 0.0f, 360.0f, 48,
-                 Color { 0x00, 0xdd, 0xff, 45 });
-        DrawRing(screen, ring_radius, ring_radius + 2.0f, -90.0f,
-                 -90.0f + 360.0f * progress, 48, progress_color());
+        sdf_shape::draw_ring(
+            screen, ring_radius, ring_radius + 2.0f,
+            0.0f, 360.0f, Color { 0x00, 0xdd, 0xff, 45 });
+        sdf_shape::draw_ring(
+            screen, ring_radius, ring_radius + 2.0f, -90.0f,
+            -90.0f + 360.0f * progress, progress_color());
     }
 
     char label[96];

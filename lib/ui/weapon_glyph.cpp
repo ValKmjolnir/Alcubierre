@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "combat/weapon_def.hpp"
+#include "ui/sdf_shape.hpp"
 
 namespace {
 
@@ -18,7 +19,8 @@ void draw_turret(Vector2 center, float scale, const weapon_def& def,
     const float body_y = center.y + scale * 0.30f;
     DrawRectangleRec(
         { body_x, body_y, body_width, body_height }, color);
-    DrawCircleV({ center.x, body_y + 0.1f * scale }, scale * 0.48f, color);
+    sdf_shape::draw_disc(
+        { center.x, body_y + 0.1f * scale }, scale * 0.48f, color);
 
     const int barrels = std::clamp(def.barrel_count, 1, 4);
     const float length = scale
@@ -53,7 +55,7 @@ void draw_beam(Vector2 center, float scale, const weapon_def& def,
         scale * (0.30f + def.beam_width * 0.16f),
         1.2f, scale * 0.62f);
     DrawLineEx(start, tip, thickness, color);
-    DrawCircleV(start, thickness * 0.85f, color);
+    sdf_shape::draw_disc(start, thickness * 0.85f, color);
 
     const float ray = scale * 0.42f;
     const Vector2 dirs[] = {
@@ -69,13 +71,14 @@ void draw_beam(Vector2 center, float scale, const weapon_def& def,
         DrawLineEx(tip, end_a, 1.0f, color);
         DrawLineEx(tip, end_b, 1.0f, color);
     }
-    DrawCircleV(tip, std::max(1.0f, thickness * 0.55f), color);
+    sdf_shape::draw_disc(tip, std::max(1.0f, thickness * 0.55f), color);
 }
 
 void draw_defensive(Vector2 center, float scale, Color color) {
     const float radius = scale * 0.92f;
     const float thickness = std::max(1.2f, scale * 0.20f);
-    DrawRing(center, radius - thickness, radius, 0.0f, 360.0f, 24, color);
+    sdf_shape::draw_ring(center, radius - thickness, radius,
+                         0.0f, 360.0f, color);
     const float tick = scale * 0.72f;
     DrawLineEx(
         { center.x - tick, center.y },
@@ -83,7 +86,7 @@ void draw_defensive(Vector2 center, float scale, Color color) {
     DrawLineEx(
         { center.x, center.y - tick },
         { center.x, center.y + tick }, 1.2f, color);
-    DrawCircleV(center, std::max(1.0f, scale * 0.22f), color);
+    sdf_shape::draw_disc(center, std::max(1.0f, scale * 0.22f), color);
 }
 
 void draw_support(Vector2 center, float scale, Color color) {
@@ -110,7 +113,7 @@ void draw_mining(Vector2 center, float scale, Color color) {
         { center.x - scale * 1.0f, center.y - scale * 0.85f },
         { center.x - scale * 0.35f, center.y - scale * 0.35f },
         std::max(1.2f, scale * 0.18f), color);
-    DrawCircleV(
+    sdf_shape::draw_disc(
         { center.x - scale * 1.0f, center.y - scale * 0.85f },
         std::max(1.0f, scale * 0.18f), color);
 }
