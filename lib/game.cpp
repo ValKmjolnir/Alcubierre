@@ -4685,39 +4685,44 @@ void game::render() {
                 target_status_.draw();
             }
 
+            struct bottom_status_line {
+                const char* text;
+                float alpha;
+            };
+            std::vector<bottom_status_line> status_lines;
+            if (salvage_wreck_ && salvage_remaining_ > 0.0f) {
+                status_lines.push_back({ "SALVAGING WRECK", 1.0f });
+            }
+            if (hack_container_ && hack_remaining_ > 0.0f) {
+                status_lines.push_back({ "HACKING CONTAINER", 1.0f });
+            }
             if (dock_phase_ == dock_phase::requesting) {
                 const float alpha = Clamp(dock_timer_ / 0.12f, 0.0f, 1.0f)
                     * Clamp((kDockRequestSeconds - dock_timer_) / 0.10f, 0.0f, 1.0f);
-                dock_status_.draw(window_.width(), window_.height(),
-                                  "DOCKING REQUEST SENT", alpha);
+                status_lines.push_back({ "DOCKING REQUEST SENT", alpha });
             } else if (dock_phase_ == dock_phase::accepted) {
                 const float alpha = Clamp(dock_timer_ / 0.12f, 0.0f, 1.0f)
                     * Clamp((kDockAcceptedSeconds - dock_timer_) / 0.15f, 0.0f, 1.0f);
-                dock_status_.draw(window_.width(), window_.height(),
-                                  "DOCKING REQUEST ACCEPTED", alpha);
+                status_lines.push_back({ "DOCKING REQUEST ACCEPTED", alpha });
             }
             if (dock_denied_timer_ > 0.0f) {
                 const float elapsed = kDockDeniedSeconds - dock_denied_timer_;
                 const float alpha = Clamp(elapsed / 0.12f, 0.0f, 1.0f)
                     * Clamp(dock_denied_timer_ / 0.15f, 0.0f, 1.0f);
-                dock_status_.draw(
-                    window_.width(), window_.height(),
-                    "DOCKING REQUEST DENIED - STANDING TOO LOW", alpha);
-            }
-            if (salvage_wreck_ && salvage_remaining_ > 0.0f) {
-                dock_status_.draw(window_.width(), window_.height(),
-                                  "SALVAGING WRECK", 1.0f);
+                status_lines.push_back({
+                    "DOCKING REQUEST DENIED - STANDING TOO LOW", alpha
+                });
             }
             if (loot_notice_timer_ > 0.0f) {
                 const float elapsed = kLootNoticeSeconds - loot_notice_timer_;
                 const float alpha = Clamp(elapsed / 0.12f, 0.0f, 1.0f)
                     * Clamp(loot_notice_timer_ / 0.15f, 0.0f, 1.0f);
-                dock_status_.draw(window_.width(), window_.height(),
-                                  "LOOT COMPLETE", alpha);
+                status_lines.push_back({ "LOOT COMPLETE", alpha });
             }
-            if (hack_container_ && hack_remaining_ > 0.0f) {
+            for (size_t i = 0; i < status_lines.size(); i++) {
                 dock_status_.draw(window_.width(), window_.height(),
-                                  "HACKING CONTAINER", 1.0f);
+                                  status_lines[i].text, status_lines[i].alpha,
+                                  int(i));
             }
         }
     } else if (warp_.spooling()) {
