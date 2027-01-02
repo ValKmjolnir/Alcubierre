@@ -9,6 +9,7 @@
 #include "drone/drone.hpp"
 #include "scenes/grid_def.hpp"
 #include "ship/player_fleet.hpp"
+#include "skills/skill.hpp"
 #include "ship/ship_class.hpp"
 #include "ship/station_storage.hpp"
 #include "ui/close_button.hpp"
@@ -248,6 +249,7 @@ int hangar_window::row_at(const Rectangle& area, const layout& l,
 
 hangar_window_result hangar_window::update(const player_fleet& fleet,
                                            const station_storage& storage,
+                                           const skill_state& skills,
                                            scene_id station,
                                            const Rectangle& avoid) {
     hangar_window_result result;
@@ -431,6 +433,11 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
             || fleet.at(pressed_index).station != station) {
             return result;
         }
+        const ship_class_def* entry_class = find_ship_class(
+            fleet.at(pressed_index).class_id.c_str());
+        if (!entry_class || !ship_can_be_piloted(skills, *entry_class)) {
+            return result;
+        }
         selected_ = pressed_index;
         selected_slot_ = 0;
         fitting_ = true;
@@ -470,6 +477,7 @@ hangar_window_result hangar_window::update(const player_fleet& fleet,
 
 void hangar_window::draw(const player_fleet& fleet,
                          const station_storage& storage,
+                         const skill_state& skills,
                          scene_id station,
                          const Rectangle& avoid) const {
     if (!visible_) {
@@ -540,11 +548,16 @@ void hangar_window::draw(const player_fleet& fleet,
         for (int i = 0; i < rows; i++) {
             const int row_y = l.rows_top + i * l.row_height;
             const player_ship_state& entry = fleet.at(i);
+            const ship_class_def* entry_class =
+                find_ship_class(entry.class_id.c_str());
             const bool parked_here = entry.station == station;
             const bool active = i == fleet.active_index();
-            const bool hovered = parked_here && CheckCollisionPointRec(
-                mouse, { l.slots_area.x, float(row_y),
-                         l.slots_area.width, float(l.row_height) });
+            const bool can_pilot = !entry_class
+                || ship_can_be_piloted(skills, *entry_class);
+            const bool hovered = parked_here && can_pilot
+                && CheckCollisionPointRec(
+                    mouse, { l.slots_area.x, float(row_y),
+                             l.slots_area.width, float(l.row_height) });
 
             if (active) {
                 DrawRectangle(x + 1, row_y, width - 2, l.row_height, kRowActive);
@@ -553,30 +566,42 @@ void hangar_window::draw(const player_fleet& fleet,
                 DrawRectangle(x + 1, row_y, width - 2, l.row_height, kRowHover);
             }
 
-            const ship_class_def* entry_class =
-                find_ship_class(entry.class_id.c_str());
             const std::string name = entry_class
                 ? uppercase(entry_class->name)
                 : uppercase(entry.class_id.c_str());
+            const bool usable = parked_here && can_pilot;
             const Color name_color = active
                 ? WHITE
-                : (parked_here ? kText : kMuted);
+                : (usable ? kText : kMuted);
             if (entry_class) {
                 draw_ship_glyph(
                     { float(x + padding + 6),
                       float(row_y) + l.row_height * 0.5f },
                     entry_class->size, 0.85f,
-                    active ? kAccent : (parked_here ? kText : kMuted));
+                    active ? kAccent : (usable ? kText : kMuted));
             }
             DrawText(name.c_str(), x + padding + 24,
                      row_y + (l.row_height - row_font) / 2,
                      row_font, name_color);
 
-            char right_text[32];
+            char right_text[96];
             if (parked_here) {
-                snprintf(right_text, sizeof(right_text), "%s",
-                         entry_class ? ship_size_label(entry_class->size)
-                                     : "");
+                const int req = entry_class && !can_pilot
+                    ? ship_piloting_skill_for_size(entry_class->size)
+                    : -1;
+                const skill_def* req_def = req >= 0
+                        && req < skill_definition_count()
+                    ? &skill_definitions()[req]
+                    : nullptr;
+                if (req_def) {
+                    snprintf(right_text, sizeof(right_text),
+                             "REQUIRES %s LV 1", req_def->name);
+                } else {
+                    snprintf(right_text, sizeof(right_text), "%s",
+                             entry_class
+                                 ? ship_size_label(entry_class->size)
+                                 : "");
+                }
             } else {
                 snprintf(right_text, sizeof(right_text), "AT %s",
                          grid_def_for(entry.station).system);

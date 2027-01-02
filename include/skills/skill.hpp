@@ -23,8 +23,20 @@ enum skill_id {
     skill_medium_drone_operation,
     skill_heavy_drone_operation,
     skill_mining_drone_operation,
+    skill_frigate_piloting,
+    skill_destroyer_piloting,
+    skill_cruiser_piloting,
+    skill_battlecruiser_piloting,
+    skill_battleship_piloting,
+    skill_carrier_piloting,
+    skill_dreadnought_piloting,
+    skill_supercarrier_piloting,
+    skill_titan_piloting,
     skill_count
 };
+
+enum class ship_size;
+struct ship_class_def;
 
 struct skill_prerequisite {
     int skill = -1;
@@ -103,3 +115,11 @@ struct skill_bonuses {
 };
 
 skill_bonuses skill_bonuses_for(const skill_state& state);
+
+// Ship piloting skills: the capsule and starter corvette need no skill; every
+// other ship class requires its corresponding piloting skill at LV 1.
+int ship_piloting_skill_for_size(ship_size size);
+bool ship_class_requires_piloting(const ship_class_def& cls);
+bool ship_can_be_piloted(const skill_state& state, const ship_class_def& cls);
+void apply_piloting_bonuses(skill_bonuses& bonuses, const skill_state& state,
+                            const ship_class_def& cls);

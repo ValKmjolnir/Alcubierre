@@ -1013,6 +1013,8 @@ void game::apply_skill_bonuses() {
     skill_bonuses_ = skill_bonuses_for(skills_);
     apply_implant_bonuses(clone_, skill_bonuses_);
     if (player_ship_) {
+        apply_piloting_bonuses(
+            skill_bonuses_, skills_, player_ship_->ship_class());
         player_ship_->set_skill_bonuses(skill_bonuses_);
     }
 }
@@ -3024,8 +3026,8 @@ void game::handle_input() {
             && !modals_.pointer_claimed_above(hangar_)
             && hangar_.visible() && !docking_active()) {
             const hangar_window_result hangar_action =
-                hangar_.update(fleet_, station_storage_, dock_origin_scene_,
-                               station_panel_.bounds());
+                hangar_.update(fleet_, station_storage_, skills_,
+                               dock_origin_scene_, station_panel_.bounds());
             if (hangar_action.action == hangar_window_action::select_ship) {
                 switch_active_ship(hangar_action.ship_index);
             } else if (hangar_action.action == hangar_window_action::fit_weapon) {
@@ -3952,6 +3954,18 @@ void game::start_undocking() {
         || !active_scene_ || !station_docked()) {
         return;
     }
+    if (!in_pod_ && !ship_can_be_piloted(
+            skills_, player_ship_->ship_class())) {
+        const int req = ship_piloting_skill_for_size(
+            player_ship_->ship_class().size);
+        if (req >= 0 && req < skill_definition_count()) {
+            char notice[96];
+            snprintf(notice, sizeof(notice), "REQUIRES %s LV 1",
+                     skill_definitions()[req].name);
+            push_notice(notice);
+        }
+        return;
+    }
     clear_target();
     pending_scene_.reset();
     pending_corridor_offset_ = {};
@@ -4264,6 +4278,18 @@ void game::enter_docked_scene() {
 void game::switch_active_ship(int index) {
     if (index < 0 || index >= fleet_.size()
         || fleet_.at(index).station != dock_origin_scene_) {
+        return;
+    }
+    const ship_class_def* target_class =
+        find_ship_class(fleet_.at(index).class_id.c_str());
+    if (target_class && !ship_can_be_piloted(skills_, *target_class)) {
+        const int req = ship_piloting_skill_for_size(target_class->size);
+        if (req >= 0 && req < skill_definition_count()) {
+            char notice[96];
+            snprintf(notice, sizeof(notice), "REQUIRES %s LV 1",
+                     skill_definitions()[req].name);
+            push_notice(notice);
+        }
         return;
     }
     sync_player_runtime();
@@ -4771,8 +4797,8 @@ void game::render() {
                 }
             } else if (layer == &hangar_) {
                 if (docked && !warp_active && hangar_.visible()) {
-                    hangar_.draw(fleet_, station_storage_, dock_origin_scene_,
-                                 station_panel_.bounds());
+                    hangar_.draw(fleet_, station_storage_, skills_,
+                                 dock_origin_scene_, station_panel_.bounds());
                 }
             } else if (layer == &market_) {
                 if (docked && !warp_active && market_.visible()) {

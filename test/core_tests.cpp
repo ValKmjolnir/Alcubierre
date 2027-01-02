@@ -1797,6 +1797,110 @@ void test_skills() {
                "scan speed multiplier shortens a scan cycle");
 }
 
+void test_piloting_skills() {
+    check(skill_index_for_id("frigate_piloting") == skill_frigate_piloting
+              && skill_index_for_id("destroyer_piloting")
+                  == skill_destroyer_piloting
+              && skill_index_for_id("cruiser_piloting")
+                  == skill_cruiser_piloting
+              && skill_index_for_id("battlecruiser_piloting")
+                  == skill_battlecruiser_piloting
+              && skill_index_for_id("battleship_piloting")
+                  == skill_battleship_piloting
+              && skill_index_for_id("carrier_piloting")
+                  == skill_carrier_piloting
+              && skill_index_for_id("dreadnought_piloting")
+                  == skill_dreadnought_piloting
+              && skill_index_for_id("supercarrier_piloting")
+                  == skill_supercarrier_piloting
+              && skill_index_for_id("titan_piloting")
+                  == skill_titan_piloting,
+          "all ship piloting skills are registered");
+    check(ship_piloting_skill_for_size(ship_size::frigate)
+              == skill_frigate_piloting
+              && ship_piloting_skill_for_size(ship_size::titan)
+                  == skill_titan_piloting
+              && ship_piloting_skill_for_size(ship_size::capsule) == -1,
+          "ship sizes map to their piloting skills");
+
+    const ship_class_def* corvette = find_ship_class("corvette_glb");
+    const ship_class_def* capsule = find_ship_class("capsule");
+    const ship_class_def* destroyer = find_ship_class("destroyer");
+    const ship_class_def* cruiser = find_ship_class("cruiser");
+    check(corvette && capsule && destroyer && cruiser,
+          "piloting tests find representative ship classes");
+    if (!corvette || !capsule || !destroyer || !cruiser) {
+        return;
+    }
+
+    skill_state state;
+    skill_state_init(state);
+    check(!ship_class_requires_piloting(*corvette)
+              && !ship_class_requires_piloting(*capsule)
+              && ship_class_requires_piloting(*destroyer),
+          "starter corvette and capsule need no piloting skill");
+    check(ship_can_be_piloted(state, *corvette)
+              && ship_can_be_piloted(state, *capsule)
+              && !ship_can_be_piloted(state, *destroyer),
+          "untrained pilots can fly the starter ship but not a destroyer");
+
+    check(skill_can_train(state, skill_frigate_piloting)
+              && !skill_can_train(state, skill_destroyer_piloting),
+          "destroyer piloting is locked behind frigate piloting");
+    state.skills[skill_frigate_piloting].level = 1;
+    check(skill_can_train(state, skill_destroyer_piloting)
+              && !skill_can_train(state, skill_cruiser_piloting),
+          "frigate piloting unlocks destroyers but not cruisers");
+    state.skills[skill_destroyer_piloting].level = 1;
+    check(ship_can_be_piloted(state, *destroyer),
+          "destroyer piloting LV 1 unlocks piloted destroyers");
+    check(!ship_can_be_piloted(state, *cruiser)
+              && skill_can_train(state, skill_cruiser_piloting),
+          "cruiser piloting follows destroyer piloting");
+    state.skills[skill_cruiser_piloting].level = 1;
+    check(skill_can_train(state, skill_battlecruiser_piloting),
+          "battlecruiser piloting follows cruiser piloting");
+    state.skills[skill_battlecruiser_piloting].level = 1;
+    check(skill_can_train(state, skill_battleship_piloting),
+          "battleship piloting follows battlecruiser piloting");
+    state.skills[skill_battleship_piloting].level = 1;
+    check(skill_can_train(state, skill_carrier_piloting)
+              && skill_can_train(state, skill_dreadnought_piloting)
+              && !skill_can_train(state, skill_supercarrier_piloting)
+              && !skill_can_train(state, skill_titan_piloting),
+          "capital piloting branches from battleship piloting");
+    state.skills[skill_carrier_piloting].level = 1;
+    check(skill_can_train(state, skill_supercarrier_piloting)
+              && !skill_can_train(state, skill_titan_piloting),
+          "supercarrier piloting follows carrier piloting");
+    state.skills[skill_supercarrier_piloting].level = 1;
+    check(skill_can_train(state, skill_titan_piloting),
+          "titan piloting follows supercarrier piloting");
+
+    skill_state bonus_state;
+    skill_state_init(bonus_state);
+    skill_bonuses bonuses = skill_bonuses_for(bonus_state);
+    apply_piloting_bonuses(bonuses, bonus_state, *destroyer);
+    check_near(bonuses.weapon_damage_mult, 1.0f, 1e-4f,
+               "untrained piloting skill leaves destroyer damage unchanged");
+    bonus_state.skills[skill_destroyer_piloting].level = kSkillMaxLevel;
+    bonuses = skill_bonuses_for(bonus_state);
+    apply_piloting_bonuses(bonuses, bonus_state, *destroyer);
+    check_near(bonuses.weapon_damage_mult, 1.10f, 1e-4f,
+               "destroyer piloting adds 2% weapon damage per level");
+    bonuses = skill_bonuses_for(bonus_state);
+    apply_piloting_bonuses(bonuses, bonus_state, *corvette);
+    check_near(bonuses.weapon_damage_mult, 1.0f, 1e-4f,
+               "piloting bonuses stay bound to the flown ship class");
+    bonus_state.skills[skill_frigate_piloting].level = kSkillMaxLevel;
+    bonuses = skill_bonuses_for(bonus_state);
+    apply_piloting_bonuses(bonuses, bonus_state, *corvette);
+    check_near(bonuses.max_speed_mult, 1.10f, 1e-4f,
+               "frigate piloting adds 2% max speed per level");
+    check_near(skill_bonuses_for(bonus_state).weapon_damage_mult, 1.0f, 1e-4f,
+               "base skill bonuses do not apply piloting bonuses out of context");
+}
+
 void test_drones() {
     const drone_def* defs = drone_definitions();
     const int count = drone_definition_count();
@@ -2666,6 +2770,7 @@ void run_core_tests() {
     test_exploration();
     test_probes_and_anomalies();
     test_skills();
+    test_piloting_skills();
     test_drones();
     test_clones();
     test_ship_ai();

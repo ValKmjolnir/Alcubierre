@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "ship/ship_class.hpp"
+
 namespace {
 
 const skill_def kSkills[] = {
@@ -92,6 +94,59 @@ const skill_def kSkills[] = {
         "+5% mining drone yield per level",
         0.05f, 30.0f,
         { { skill_drones, 1 } }, 1
+    },
+    {
+        "frigate_piloting", "FRIGATE PILOTING",
+        "+2% frigate max speed per level",
+        0.02f, 30.0f
+    },
+    {
+        "destroyer_piloting", "DESTROYER PILOTING",
+        "+2% destroyer weapon damage per level",
+        0.02f, 30.0f,
+        { { skill_frigate_piloting, 1 } }, 1
+    },
+    {
+        "cruiser_piloting", "CRUISER PILOTING",
+        "+2% cruiser capacitor recharge per level",
+        0.02f, 30.0f,
+        { { skill_destroyer_piloting, 1 } }, 1
+    },
+    {
+        "battlecruiser_piloting", "BATTLECRUISER PILOTING",
+        "+2% battlecruiser weapon damage per level",
+        0.02f, 30.0f,
+        { { skill_cruiser_piloting, 1 } }, 1
+    },
+    {
+        "battleship_piloting", "BATTLESHIP PILOTING",
+        "+2% battleship capacitor capacity per level",
+        0.02f, 30.0f,
+        { { skill_battlecruiser_piloting, 1 } }, 1
+    },
+    {
+        "carrier_piloting", "CARRIER PILOTING",
+        "+2% carrier drone damage per level",
+        0.02f, 30.0f,
+        { { skill_battleship_piloting, 1 } }, 1
+    },
+    {
+        "dreadnought_piloting", "DREADNOUGHT PILOTING",
+        "+2% dreadnought weapon damage per level",
+        0.02f, 30.0f,
+        { { skill_battleship_piloting, 1 } }, 1
+    },
+    {
+        "supercarrier_piloting", "SUPERCARRIER PILOTING",
+        "+2% supercarrier drone HP per level",
+        0.02f, 30.0f,
+        { { skill_carrier_piloting, 1 } }, 1
+    },
+    {
+        "titan_piloting", "TITAN PILOTING",
+        "+2% titan weapon damage per level",
+        0.02f, 30.0f,
+        { { skill_supercarrier_piloting, 1 } }, 1
     },
 };
 
@@ -416,9 +471,91 @@ skill_bonuses skill_bonuses_for(const skill_state& state) {
         case skill_mining_drone_operation:
             bonuses.mining_drone_yield_mult *= 1.0f + value;
             break;
+        case skill_frigate_piloting:
+        case skill_destroyer_piloting:
+        case skill_cruiser_piloting:
+        case skill_battlecruiser_piloting:
+        case skill_battleship_piloting:
+        case skill_carrier_piloting:
+        case skill_dreadnought_piloting:
+        case skill_supercarrier_piloting:
+        case skill_titan_piloting:
+            // Applied per active ship size by apply_piloting_bonuses().
+            break;
         case skill_count:
             break;
         }
     }
     return bonuses;
+}
+
+int ship_piloting_skill_for_size(ship_size size) {
+    switch (size) {
+    case ship_size::frigate: return skill_frigate_piloting;
+    case ship_size::destroyer: return skill_destroyer_piloting;
+    case ship_size::cruiser: return skill_cruiser_piloting;
+    case ship_size::battlecruiser: return skill_battlecruiser_piloting;
+    case ship_size::battleship: return skill_battleship_piloting;
+    case ship_size::carrier: return skill_carrier_piloting;
+    case ship_size::dreadnought: return skill_dreadnought_piloting;
+    case ship_size::supercarrier: return skill_supercarrier_piloting;
+    case ship_size::titan: return skill_titan_piloting;
+    case ship_size::capsule: return -1;
+    }
+    return -1;
+}
+
+bool ship_class_requires_piloting(const ship_class_def& cls) {
+    if (cls.id && std::strcmp(cls.id, "corvette_glb") == 0) {
+        return false;
+    }
+    return ship_piloting_skill_for_size(cls.size) >= 0;
+}
+
+bool ship_can_be_piloted(const skill_state& state,
+                         const ship_class_def& cls) {
+    if (!ship_class_requires_piloting(cls)) {
+        return true;
+    }
+    const int index = ship_piloting_skill_for_size(cls.size);
+    return index >= 0 && skill_level(state, index) >= 1;
+}
+
+void apply_piloting_bonuses(skill_bonuses& bonuses, const skill_state& state,
+                            const ship_class_def& cls) {
+    const int index = ship_piloting_skill_for_size(cls.size);
+    if (index < 0) {
+        return;
+    }
+    const int level = skill_level(state, index);
+    if (level <= 0) {
+        return;
+    }
+    const float mult = 1.0f
+        + kSkills[index].bonus_per_level * float(level);
+    switch (cls.size) {
+    case ship_size::frigate:
+        bonuses.max_speed_mult *= mult;
+        break;
+    case ship_size::destroyer:
+    case ship_size::battlecruiser:
+    case ship_size::dreadnought:
+    case ship_size::titan:
+        bonuses.weapon_damage_mult *= mult;
+        break;
+    case ship_size::cruiser:
+        bonuses.capacitor_recharge_mult *= mult;
+        break;
+    case ship_size::battleship:
+        bonuses.capacitor_capacity_mult *= mult;
+        break;
+    case ship_size::carrier:
+        bonuses.drone_damage_mult *= mult;
+        break;
+    case ship_size::supercarrier:
+        bonuses.drone_durability_mult *= mult;
+        break;
+    case ship_size::capsule:
+        break;
+    }
 }

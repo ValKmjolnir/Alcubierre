@@ -7,6 +7,7 @@
 
 class player_fleet;
 class station_storage;
+struct skill_state;
 
 enum class hangar_window_action {
     none,
@@ -39,10 +40,12 @@ public:
 
     hangar_window_result update(const player_fleet& fleet,
                                 const station_storage& storage,
+                                const skill_state& skills,
                                 scene_id station,
                                 const Rectangle& avoid);
     void draw(const player_fleet& fleet,
               const station_storage& storage,
+              const skill_state& skills,
               scene_id station,
               const Rectangle& avoid) const;
 
