@@ -101,6 +101,7 @@ set(SOURCES
     lib/ui/ship_brackets.cpp
     lib/ui/ship_status.cpp
     lib/ui/start_screen.cpp
+    lib/ui/save_slot_screen.cpp
     lib/ui/star_map.cpp
     lib/ui/anchor_menu.cpp
     lib/ui/ship_menu.cpp

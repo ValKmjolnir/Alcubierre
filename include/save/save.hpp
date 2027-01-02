@@ -95,6 +95,32 @@ bool save_write_file(const std::string& path, const std::vector<uint8_t>& data);
 bool save_read_file(const std::string& path, std::vector<uint8_t>& data);
 bool save_remove_file(const std::string& path);
 
+constexpr int kSaveSlotCount = 6;
+
+struct save_slot_info {
+    int index = 0;
+    bool exists = false;
+    bool valid = false;
+    bool corrupt = false;
+    bool from_backup = false;
+    bool has_ship = false;
+    std::string name;
+    uint64_t saved_at = 0;
+    std::string system;
+    std::string site;
+    std::string ship_class;
+    int32_t aurels = 0;
+};
+
+// Save slots are 0-based indexes: 0 -> slot1.sav, 5 -> slot6.sav.
+std::string save_slot_path(int slot_index);
+bool save_slot_exists(int slot_index);
+bool save_read_slot_file(int slot_index, save_file& file,
+                         bool* from_backup = nullptr);
+std::vector<save_slot_info> save_list_slots();
+bool save_delete_slot(int slot_index);
+bool save_rename_slot(int slot_index, const std::string& name);
+
 enum class save_chunk_id : uint16_t {
     meta = 1,
     fleet = 2,
@@ -128,6 +154,8 @@ struct save_meta {
     float camera_distance = 0.0f;
     float camera_yaw = 0.0f;
     float camera_pitch = 0.0f;
+    std::string slot_name;
+    std::string ship_class;
 };
 
 // Per-system chunks; every chunk lands in the file as id + payload.

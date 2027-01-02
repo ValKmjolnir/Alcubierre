@@ -6,21 +6,18 @@ class game_window;
 
 enum class start_action {
     none,
-    start,
-    new_game,
+    play,
     settings,
     quit
 };
 
 // Title screen drawn over an empty starfield: big game title and stacked
 // buttons. Clicks only count when press and release land on the same button,
-// matching the rest of the UI. With a save present, CONTINUE / NEW GAME replace
-// START GAME.
+// matching the rest of the UI. PLAY opens the save-slot picker.
 class start_screen {
 private:
     game_window& window_;
     int pressed_button_ = -1;
-    bool continue_available_ = false;
 
     Rectangle button_rect(int index) const;
     int hit_button(const Vector2& point) const;
@@ -31,9 +28,6 @@ private:
 public:
     explicit start_screen(game_window& window);
 
-    void set_continue_available(bool available) {
-        continue_available_ = available;
-    }
     start_action update();
     void draw(bool settings_open = false) const;
     int content_top() const;

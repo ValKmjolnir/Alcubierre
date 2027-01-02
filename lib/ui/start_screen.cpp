@@ -35,36 +35,20 @@ void draw_centered(const char* text, int screen_width, int y, int font_size, Col
 start_screen::start_screen(game_window& window) : window_(window) {}
 
 int start_screen::button_count() const {
-    return continue_available_ ? 4 : 3;
+    return 3;
 }
 
 const char* start_screen::button_label(int index) const {
-    if (continue_available_) {
-        switch (index) {
-        case 0: return "CONTINUE";
-        case 1: return "NEW GAME";
-        case 2: return "SETTINGS";
-        default: return "QUIT";
-        }
-    }
     switch (index) {
-    case 0: return "START GAME";
+    case 0: return "PLAY";
     case 1: return "SETTINGS";
     default: return "QUIT";
     }
 }
 
 start_action start_screen::action_for(int index) const {
-    if (continue_available_) {
-        switch (index) {
-        case 0: return start_action::start;
-        case 1: return start_action::new_game;
-        case 2: return start_action::settings;
-        default: return start_action::quit;
-        }
-    }
     switch (index) {
-    case 0: return start_action::start;
+    case 0: return start_action::play;
     case 1: return start_action::settings;
     default: return start_action::quit;
     }

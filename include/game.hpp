@@ -42,6 +42,7 @@ class button;
 #include "ui/ship_status.hpp"
 #include "ui/star_map.hpp"
 #include "ui/start_screen.hpp"
+#include "ui/save_slot_screen.hpp"
 #include "ui/target_marker.hpp"
 #include "ui/target_status.hpp"
 #include "ui/target_locks.hpp"
@@ -112,6 +113,7 @@ private:
     debug_window debug_window_;
     dev_panel dev_panel_;
     start_screen start_screen_;
+    save_slot_screen save_slots_;
     ship_status status_;
     side_bar side_bar_;
     location_tag location_tag_;
@@ -210,6 +212,8 @@ private:
     save_feedback save_feedback_state_ = save_feedback::none;
     float save_feedback_seconds_ = 0.0f;
     button* save_button_ = nullptr;
+    int active_save_slot_ = 0;
+    std::string active_slot_name_;
     bool in_pod_ = false;
     bool player_dead_ = false;
     float death_elapsed_ = 0.0f;
@@ -268,8 +272,11 @@ private:
     void join_save_worker();
     void set_save_button_text(const char* text);
     void draw_save_feedback() const;
-    bool load_saved_game();
+    bool load_saved_game(int slot);
     void reset_to_new_game();
+    void open_save_slots();
+    void refresh_save_slots();
+    void handle_slot_screen_action(const slot_screen_result& result);
     void enter_scene(std::unique_ptr<game_scene> next);
     void adopt_scene(std::unique_ptr<game_scene> next);
     void apply_anomaly_layout(game_scene& scene) const;

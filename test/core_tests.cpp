@@ -2673,6 +2673,98 @@ void test_save_system() {
           "removing a save clears its backup");
 }
 
+void test_save_slots() {
+    for (int i = 0; i < kSaveSlotCount; i++) {
+        save_delete_slot(i);
+    }
+    const std::vector<save_slot_info> empty_slots = save_list_slots();
+    check(empty_slots.size() == static_cast<size_t>(kSaveSlotCount)
+              && !empty_slots[0].exists && !empty_slots[5].exists,
+          "six empty save slots are listed by default");
+
+    save_meta meta;
+    meta.scene = static_cast<uint16_t>(scene_id::station);
+    meta.docked = true;
+    meta.dock_origin_scene = static_cast<uint16_t>(scene_id::station);
+    meta.dock_origin_region = "VERGE";
+    meta.dock_origin_system = "KEPLER";
+    meta.active_ship = 0;
+    meta.aurels = 1234;
+    meta.slot_name = "ALPHA";
+    meta.ship_class = "corvette_glb";
+    player_fleet fleet;
+    save_file fixture;
+    fixture.saved_at = 1700000000ull;
+    fixture.chunks.push_back(save_encode_meta(meta));
+    fixture.chunks.push_back(save_encode_fleet(fleet));
+    std::vector<uint8_t> bytes;
+    check(save_encode(fixture, bytes),
+          "slot fixture encodes to a save file");
+    check(save_write_file(save_slot_path(1), bytes),
+          "slot fixture writes to slot 2");
+
+    std::vector<save_slot_info> slots = save_list_slots();
+    check(slots[1].exists && slots[1].valid && !slots[1].corrupt
+              && slots[1].name == "ALPHA"
+              && slots[1].aurels == 1234
+              && slots[1].ship_class == "corvette_glb"
+              && slots[1].system == "KEPLER"
+              && slots[1].site == "STATION"
+              && slots[1].saved_at == 1700000000ull,
+          "slot summary reports time, location, ship class and aurels");
+
+    check(save_rename_slot(1, "BETA"), "a save slot can be renamed");
+    slots = save_list_slots();
+    save_file renamed;
+    check(slots[1].valid && slots[1].name == "BETA"
+              && save_read_slot_file(1, renamed)
+              && save_find_chunk(renamed, static_cast<uint16_t>(
+                     save_chunk_id::fleet)) != nullptr,
+          "renaming preserves the other save chunks");
+
+    save_meta legacy_meta = meta;
+    legacy_meta.ship_class.clear();
+    legacy_meta.slot_name.clear();
+    save_file legacy;
+    legacy.saved_at = 1700000001ull;
+    legacy.chunks.push_back(save_encode_meta(legacy_meta));
+    legacy.chunks.push_back(save_encode_fleet(fleet));
+    std::vector<uint8_t> legacy_bytes;
+    check(save_encode(legacy, legacy_bytes)
+              && save_write_file(save_slot_path(4), legacy_bytes),
+          "legacy-style slot fixture writes");
+    slots = save_list_slots();
+    check(slots[4].valid && slots[4].ship_class == "corvette_glb",
+          "old saves recover the ship class from the fleet chunk");
+
+    check(save_write_file(save_slot_path(2), { 1, 2, 3 }),
+          "corrupt slot fixture writes");
+    check(save_write_file(save_slot_path(3), bytes)
+              && save_write_file(save_slot_path(3), { 1, 2, 3 }),
+          "backup fallback fixture writes a bad main with a valid backup");
+    slots = save_list_slots();
+    check(slots[2].exists && slots[2].corrupt && !slots[2].valid,
+          "a broken slot is reported as corrupt");
+    check(slots[3].valid && slots[3].from_backup,
+          "a broken main save falls back to its backup");
+
+    check(save_delete_slot(1), "slot deletion succeeds");
+    std::error_code ec;
+    check(save_delete_slot(1)
+              && !std::filesystem::exists(save_slot_path(1), ec)
+              && !std::filesystem::exists(save_slot_path(1) + ".bak", ec),
+          "deleting a slot removes its save and backup");
+
+    for (int i = 0; i < kSaveSlotCount; i++) {
+        save_delete_slot(i);
+    }
+    slots = save_list_slots();
+    check(slots.size() == static_cast<size_t>(kSaveSlotCount)
+              && !slots[1].exists && !slots[2].exists
+              && !slots[3].exists && !slots[4].exists,
+          "slot test fixtures are cleaned up");
+}
+
 void test_station_repair() {
     player_ship_state ship;
     ship.class_id = "corvette_glb";
@@ -2784,4 +2876,5 @@ void run_core_tests() {
     test_clones();
     test_ship_ai();
     test_save_system();
+    test_save_slots();
 }

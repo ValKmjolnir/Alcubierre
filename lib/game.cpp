@@ -293,6 +293,7 @@ game::game()
     , menu_(window_)
     , debug_window_(window_)
     , start_screen_(window_)
+    , save_slots_(window_)
     , status_(window_)
     , target_status_(window_)
     , target_locks_(window_)
@@ -735,6 +736,7 @@ void game::return_to_title() {
         join_save_worker();
     }
     started_ = false;
+    save_slots_.close();
     save_feedback_state_ = save_feedback::none;
     save_feedback_seconds_ = 0.0f;
     set_save_button_text("save game");
@@ -1605,6 +1607,10 @@ bool game::build_save_file(save_file& file) const {
     meta.camera_distance = camera_.distance();
     meta.camera_yaw = camera_.yaw();
     meta.camera_pitch = camera_.pitch();
+    meta.slot_name = active_slot_name_;
+    if (fleet_.has_active()) {
+        meta.ship_class = fleet_.active().class_id;
+    }
     file.saved_at = static_cast<uint64_t>(time(nullptr));
     file.chunks.clear();
     file.chunks.push_back(save_encode_meta(meta));
@@ -1656,7 +1662,7 @@ void game::launch_save_worker(bool manual) {
         }
         return;
     }
-    const std::string path = save_file_path();
+    const std::string path = save_slot_path(active_save_slot_);
     save_worker_done_ = false;
     save_worker_ok_ = false;
     save_worker_manual_ = manual;
@@ -1750,18 +1756,12 @@ void game::draw_save_feedback() const {
     DrawText(text, x, y, font, Fade(color, alpha));
 }
 
-bool game::load_saved_game() {
-    const std::string path = save_file_path();
-    std::vector<uint8_t> bytes;
-    save_file file;
-    bool decoded = save_read_file(path, bytes) && save_decode(bytes, file);
-    if (!decoded) {
-        bytes.clear();
-        file = save_file {};
-        decoded = save_read_file(path + ".bak", bytes)
-            && save_decode(bytes, file);
+bool game::load_saved_game(int slot) {
+    if (slot < 0 || slot >= kSaveSlotCount) {
+        return false;
     }
-    if (!decoded) {
+    save_file file;
+    if (!save_read_slot_file(slot, file)) {
         return false;
     }
     const save_chunk* meta_chunk =
@@ -1863,6 +1863,8 @@ bool game::load_saved_game() {
     }
 
     join_save_worker();
+    active_save_slot_ = slot;
+    active_slot_name_ = meta.slot_name;
     fleet_ = std::move(fresh_fleet);
     station_storage_ = std::move(fresh_storage);
     skills_ = fresh_skills;
@@ -1968,7 +1970,8 @@ bool game::load_saved_game() {
 
 void game::reset_to_new_game() {
     join_save_worker();
-    save_remove_file(save_file_path());
+    save_delete_slot(active_save_slot_);
+    active_slot_name_.clear();
     init_fresh_progress();
     const grid_def& station = grid_def_for(scene_id::station);
     dock_origin_scene_ = scene_id::station;
@@ -2012,6 +2015,56 @@ void game::reset_to_new_game() {
     window_.get_transition_renderer().set_amount(0.0f);
     simulation_accumulator_ = 0.0;
     enter_initial_scene();
+}
+
+void game::open_save_slots() {
+    save_slots_.open(save_list_slots());
+}
+
+void game::refresh_save_slots() {
+    save_slots_.set_slots(save_list_slots());
+}
+
+void game::handle_slot_screen_action(const slot_screen_result& result) {
+    switch (result.action) {
+    case slot_screen_action::none:
+        return;
+    case slot_screen_action::back:
+        save_slots_.close();
+        return;
+    case slot_screen_action::load:
+        join_save_worker();
+        if (load_saved_game(result.slot)) {
+            started_ = true;
+            save_slots_.close();
+        } else {
+            refresh_save_slots();
+        }
+        return;
+    case slot_screen_action::new_game:
+        join_save_worker();
+        active_save_slot_ = std::clamp(
+            result.slot, 0, kSaveSlotCount - 1);
+        active_slot_name_.clear();
+        reset_to_new_game();
+        started_ = true;
+        save_slots_.close();
+        return;
+    case slot_screen_action::delete_slot:
+        join_save_worker();
+        save_delete_slot(result.slot);
+        refresh_save_slots();
+        return;
+    case slot_screen_action::rename:
+        join_save_worker();
+        if (save_rename_slot(result.slot, result.name)) {
+            if (result.slot == active_save_slot_) {
+                active_slot_name_ = result.name;
+            }
+        }
+        refresh_save_slots();
+        return;
+    }
 }
 
 void game::handle_player_ship_destroyed() {
@@ -2627,7 +2680,10 @@ void game::handle_input() {
     }
 
     if (IsKeyPressed(KEY_ESCAPE)) {
-        if (photo_mode_) {
+        if (!started_ && save_slots_.visible()) {
+            save_slots_.cancel_input();
+            save_slots_.handle_escape();
+        } else if (photo_mode_) {
             photo_mode_ = false;
         } else if (!modals_.escape()) {
             if (menu_.get_show_menu()) {
@@ -2706,29 +2762,26 @@ void game::handle_input() {
 
     if (!started_) {
         if (!menu_.get_show_menu()) {
-            start_screen_.set_continue_available(save_file_exists());
-            switch (start_screen_.update()) {
-            case start_action::start:
-                if (save_file_exists() && !load_saved_game()) {
-                    reset_to_new_game();
+            if (save_slots_.visible()) {
+                handle_slot_screen_action(save_slots_.update());
+            } else {
+                switch (start_screen_.update()) {
+                case start_action::play:
+                    open_save_slots();
+                    break;
+                case start_action::settings:
+                    open_settings(settings_context::title);
+                    break;
+                case start_action::quit:
+                    config.set_should_exit(true);
+                    break;
+                case start_action::none:
+                    break;
                 }
-                started_ = true;
-                break;
-            case start_action::new_game:
-                reset_to_new_game();
-                started_ = true;
-                break;
-            case start_action::settings:
-                open_settings(settings_context::title);
-                break;
-            case start_action::quit:
-                config.set_should_exit(true);
-                break;
-            case start_action::none:
-                break;
             }
         } else {
             start_screen_.cancel_input();
+            save_slots_.cancel_input();
         }
     } else {
         const mouse_routing routing = route_mouse();
@@ -4574,8 +4627,13 @@ void game::render() {
         }
 
         window_.apply();
-        start_screen_.draw(menu_.get_show_menu());
-        menu_.draw(true, start_screen_.content_top(), window_.height() - 30);
+        if (save_slots_.visible()) {
+            save_slots_.draw();
+        } else {
+            start_screen_.draw(menu_.get_show_menu());
+            menu_.draw(true, start_screen_.content_top(),
+                       window_.height() - 30);
+        }
         cursor_.draw();
         return;
     }

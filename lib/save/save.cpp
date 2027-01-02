@@ -16,6 +16,7 @@
 #include "exploration/anomaly.hpp"
 #include "exploration/scan.hpp"
 #include "missions/mission.hpp"
+#include "scenes/grid_def.hpp"
 #include "scenes/scene_id.hpp"
 #include "scenes/site_state.hpp"
 #include "ship/player_fleet.hpp"
@@ -531,6 +532,139 @@ bool save_remove_file(const std::string& path) {
     return true;
 }
 
+std::string save_slot_path(int slot_index) {
+    const int clamped = std::clamp(slot_index, 0, kSaveSlotCount - 1);
+    return save_file_path(
+        ("slot" + std::to_string(clamped + 1) + ".sav").c_str());
+}
+
+bool save_slot_exists(int slot_index) {
+    const std::string path = save_slot_path(slot_index);
+    std::error_code ec;
+    return std::filesystem::exists(path, ec)
+        || std::filesystem::exists(path + ".bak", ec);
+}
+
+bool save_read_slot_file(int slot_index, save_file& file,
+                         bool* from_backup) {
+    const std::string path = save_slot_path(slot_index);
+    std::vector<uint8_t> bytes;
+    bool decoded = save_read_file(path, bytes) && save_decode(bytes, file);
+    if (!decoded) {
+        bytes.clear();
+        file = save_file {};
+        decoded = save_read_file(path + ".bak", bytes)
+            && save_decode(bytes, file);
+        if (decoded && from_backup) {
+            *from_backup = true;
+        }
+        return decoded;
+    }
+    if (from_backup) {
+        *from_backup = false;
+    }
+    return true;
+}
+
+std::vector<save_slot_info> save_list_slots() {
+    std::vector<save_slot_info> slots;
+    slots.reserve(static_cast<size_t>(kSaveSlotCount));
+    for (int i = 0; i < kSaveSlotCount; i++) {
+        save_slot_info info;
+        info.index = i;
+        info.exists = save_slot_exists(i);
+        if (!info.exists) {
+            slots.push_back(std::move(info));
+            continue;
+        }
+        save_file file;
+        const bool decoded = save_read_slot_file(
+            i, file, &info.from_backup);
+        if (!decoded) {
+            info.corrupt = true;
+            slots.push_back(std::move(info));
+            continue;
+        }
+        const save_chunk* meta_chunk = save_find_chunk(
+            file, static_cast<uint16_t>(save_chunk_id::meta));
+        save_meta meta;
+        if (!meta_chunk || !save_decode_meta(*meta_chunk, meta)) {
+            info.corrupt = true;
+            slots.push_back(std::move(info));
+            continue;
+        }
+        info.valid = true;
+        info.saved_at = file.saved_at;
+        info.name = meta.slot_name;
+        info.aurels = meta.aurels;
+        const int raw_scene = meta.docked
+            ? static_cast<int>(meta.dock_origin_scene)
+            : static_cast<int>(meta.scene);
+        if (raw_scene >= 0
+            && raw_scene <= static_cast<int>(scene_id::station_interior)) {
+            const grid_def& grid =
+                grid_def_for(static_cast<scene_id>(raw_scene));
+            info.system = grid.system ? grid.system : "";
+            info.site = grid.site ? grid.site : "";
+        }
+        info.ship_class = meta.ship_class;
+        if (info.ship_class.empty()) {
+            const save_chunk* fleet_chunk = save_find_chunk(
+                file, static_cast<uint16_t>(save_chunk_id::fleet));
+            player_fleet fleet;
+            if (fleet_chunk && save_decode_fleet(*fleet_chunk, fleet)
+                && fleet.has_active()) {
+                info.ship_class = fleet.active().class_id;
+            }
+        }
+        info.has_ship = !info.ship_class.empty();
+        slots.push_back(std::move(info));
+    }
+    return slots;
+}
+
+bool save_delete_slot(int slot_index) {
+    if (slot_index < 0 || slot_index >= kSaveSlotCount) {
+        return false;
+    }
+    return save_remove_file(save_slot_path(slot_index));
+}
+
+bool save_rename_slot(int slot_index, const std::string& name) {
+    if (slot_index < 0 || slot_index >= kSaveSlotCount
+        || name.size() > 64) {
+        return false;
+    }
+    bool from_backup = false;
+    save_file file;
+    if (!save_read_slot_file(slot_index, file, &from_backup)) {
+        return false;
+    }
+    save_chunk* meta_chunk = nullptr;
+    for (save_chunk& chunk : file.chunks) {
+        if (chunk.id == static_cast<uint16_t>(save_chunk_id::meta)) {
+            meta_chunk = &chunk;
+            break;
+        }
+    }
+    save_meta meta;
+    if (!meta_chunk || !save_decode_meta(*meta_chunk, meta)) {
+        return false;
+    }
+    meta.slot_name = name;
+    *meta_chunk = save_encode_meta(meta);
+    std::vector<uint8_t> bytes;
+    if (!save_encode(file, bytes)) {
+        return false;
+    }
+    const std::string path = save_slot_path(slot_index);
+    if (from_backup) {
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+    }
+    return save_write_file(path, bytes);
+}
+
 save_chunk save_encode_meta(const save_meta& meta) {
     save_writer w;
     w.u16(meta.scene);
@@ -549,6 +683,8 @@ save_chunk save_encode_meta(const save_meta& meta) {
     w.f32(meta.camera_distance);
     w.f32(meta.camera_yaw);
     w.f32(meta.camera_pitch);
+    w.text(meta.slot_name);
+    w.text(meta.ship_class);
     return finish_chunk(save_chunk_id::meta, w);
 }
 
@@ -578,8 +714,15 @@ bool save_decode_meta(const save_chunk& chunk, save_meta& meta) {
         out.camera_yaw = r.f32();
         out.camera_pitch = r.f32();
     }
+    if (r.ok() && r.remaining() > 0) {
+        out.slot_name = r.text();
+    }
+    if (r.ok() && r.remaining() > 0) {
+        out.ship_class = r.text();
+    }
     if (!r.ok() || out.dock_origin_region.size() > 64
-        || out.dock_origin_system.size() > 64) {
+        || out.dock_origin_system.size() > 64
+        || out.slot_name.size() > 64 || out.ship_class.size() > 64) {
         return false;
     }
     meta = std::move(out);
