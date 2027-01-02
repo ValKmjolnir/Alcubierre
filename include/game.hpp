@@ -194,6 +194,8 @@ private:
     std::vector<std::unique_ptr<warp_anchor>> signal_anchors_;
     std::vector<int> signal_anchor_indices_;
     std::vector<int> anomaly_anchor_indices_;
+    bool signal_anchor_scene_valid_ = false;
+    scene_id signal_anchor_scene_ = scene_id::fleet;
     enum class save_feedback {
         none,
         saving,

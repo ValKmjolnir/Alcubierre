@@ -410,6 +410,10 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
     combat_feed::singleton().clear();
     combat_feed::singleton().set_player(player_ship_);
     active_anchor_ = nullptr;
+    signal_anchor_indices_.clear();
+    anomaly_anchor_indices_.clear();
+    signal_anchors_.clear();
+    signal_anchor_scene_valid_ = false;
     pending_wreck_ = nullptr;
     pending_wreck_action_ = ship_action::none;
     pending_mine_target_ = nullptr;
@@ -503,6 +507,7 @@ void game::adopt_scene(std::unique_ptr<game_scene> next) {
         camera_.set_target(Vector3 { 0.0f, -30.0f, 0.0f });
         camera_.update(0.0f, false);
     }
+    refresh_signal_anchors();
 }
 
 void game::prepare_pending_scene(scene_id destination, const Vector3& corridor_end) {
@@ -870,8 +875,13 @@ void game::refresh_signal_anchors() {
             }
         }
     }
+    const scene_id anchor_scene = active_scene_
+        ? active_scene_->id()
+        : scene_id::fleet;
     if (visible_signals == signal_anchor_indices_
-        && visible_anomalies == anomaly_anchor_indices_) {
+        && visible_anomalies == anomaly_anchor_indices_
+        && signal_anchor_scene_valid_
+        && signal_anchor_scene_ == anchor_scene) {
         return;
     }
     bool active_is_listed = false;
@@ -886,6 +896,8 @@ void game::refresh_signal_anchors() {
     }
     signal_anchor_indices_ = visible_signals;
     anomaly_anchor_indices_ = visible_anomalies;
+    signal_anchor_scene_ = anchor_scene;
+    signal_anchor_scene_valid_ = active_scene_ != nullptr;
     signal_anchors_.clear();
     const Color signal_anchor_color { 120, 255, 180, 235 };
     for (int index : signal_anchor_indices_) {
@@ -1555,6 +1567,7 @@ void game::init_fresh_progress() {
     probes_ = {};
     signal_anchor_indices_.clear();
     anomaly_anchor_indices_.clear();
+    signal_anchor_scene_valid_ = false;
     signal_anchors_.clear();
     if (!fleet_.empty()) {
         player_fleet_add_cargo(fleet_.active(), "probe_core", kStarterProbes);
