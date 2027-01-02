@@ -1822,6 +1822,15 @@ void test_piloting_skills() {
                   == skill_titan_piloting
               && ship_piloting_skill_for_size(ship_size::capsule) == -1,
           "ship sizes map to their piloting skills");
+    check(skill_series_for(skill_mining) == skill_series::general
+              && skill_series_for(skill_drones) == skill_series::drones
+              && skill_series_for(skill_mining_drone_operation)
+                  == skill_series::drones
+              && skill_series_for(skill_frigate_piloting)
+                  == skill_series::piloting
+              && skill_series_for(skill_titan_piloting)
+                  == skill_series::piloting,
+          "skills group into general, drone and piloting series");
 
     const ship_class_def* corvette = find_ship_class("corvette_glb");
     const ship_class_def* capsule = find_ship_class("capsule");

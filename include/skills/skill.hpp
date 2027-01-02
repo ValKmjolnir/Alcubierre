@@ -57,6 +57,13 @@ const skill_def* skill_definitions();
 int skill_definition_count();
 int skill_index_for_id(const char* id);
 
+enum class skill_series {
+    general = 0,
+    drones,
+    piloting
+};
+skill_series skill_series_for(int index);
+
 struct skill_progress {
     int level = 0;
     float elapsed = 0.0f;

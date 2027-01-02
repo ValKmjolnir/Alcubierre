@@ -162,6 +162,16 @@ int skill_definition_count() {
     return kSkillCount;
 }
 
+skill_series skill_series_for(int index) {
+    if (index >= skill_drones && index <= skill_mining_drone_operation) {
+        return skill_series::drones;
+    }
+    if (index >= skill_frigate_piloting && index <= skill_titan_piloting) {
+        return skill_series::piloting;
+    }
+    return skill_series::general;
+}
+
 int skill_index_for_id(const char* id) {
     if (!id) {
         return -1;

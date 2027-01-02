@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "skills/skill.hpp"
+#include "ui/sdf_shape.hpp"
 #include "ui/sdf_stroke.hpp"
 #include "ui/ui_metrics.hpp"
 
@@ -78,47 +79,6 @@ void push_point(std::vector<Vector2>& points, Vector2 point) {
     }
 }
 
-void append_rounded_path(std::vector<Vector2>& out,
-                         const std::vector<Vector2>& points, float radius) {
-    if (points.size() < 2) {
-        return;
-    }
-    push_point(out, points.front());
-    Vector2 cursor = points.front();
-    for (size_t i = 1; i + 1 < points.size(); ++i) {
-        const Vector2 corner = points[i];
-        const Vector2 prev = points[i - 1];
-        const Vector2 next = points[i + 1];
-        const Vector2 in_dir = Vector2Normalize(
-            Vector2Subtract(prev, corner));
-        const Vector2 out_dir = Vector2Normalize(
-            Vector2Subtract(next, corner));
-        if (Vector2DotProduct(in_dir, out_dir) < -0.9995f) {
-            continue;
-        }
-        const float d_in = Vector2Distance(cursor, corner);
-        const float d_out = Vector2Distance(corner, next);
-        const float r = fminf(radius, fminf(d_in * 0.5f, d_out * 0.5f));
-        if (r < 0.5f) {
-            push_point(out, corner);
-            cursor = corner;
-            continue;
-        }
-        const Vector2 p0 = Vector2Add(corner, Vector2Scale(in_dir, r));
-        const Vector2 p1 = Vector2Add(corner, Vector2Scale(out_dir, r));
-        push_point(out, p0);
-        const int steps = 8;
-        for (int step = 1; step <= steps; step++) {
-            const float t = float(step) / float(steps);
-            const Vector2 q0 = Vector2Lerp(p0, corner, t);
-            const Vector2 q1 = Vector2Lerp(corner, p1, t);
-            push_point(out, Vector2Lerp(q0, q1, t));
-        }
-        cursor = p1;
-    }
-    push_point(out, points.back());
-}
-
 void append_curve_points(std::vector<Vector2>& out, Vector2 p0, Vector2 p3,
                          Vector2 c1, Vector2 c2) {
     const int steps = 28;
@@ -131,6 +91,52 @@ void append_curve_points(std::vector<Vector2>& out, Vector2 p0, Vector2 p3,
         const Vector2 r0 = Vector2Lerp(q0, q1, t);
         const Vector2 r1 = Vector2Lerp(q1, q2, t);
         push_point(out, Vector2Lerp(r0, r1, t));
+    }
+}
+
+void append_smooth_curve(std::vector<Vector2>& out,
+                         const std::vector<Vector2>& points) {
+    const size_t n = points.size();
+    if (n < 2) {
+        return;
+    }
+    std::vector<float> slope(n - 1, 0.0f);
+    for (size_t i = 0; i + 1 < n; i++) {
+        const float dx = points[i + 1].x - points[i].x;
+        slope[i] = dx > 1e-4f
+            ? (points[i + 1].y - points[i].y) / dx
+            : 0.0f;
+    }
+    std::vector<float> tangent(n, 0.0f);
+    for (size_t i = 1; i + 1 < n; i++) {
+        const float a = slope[i - 1];
+        const float b = slope[i];
+        tangent[i] = (a * b > 0.0f)
+            ? 2.0f * a * b / (a + b)
+            : 0.0f;
+    }
+    push_point(out, points.front());
+    for (size_t i = 0; i + 1 < n; i++) {
+        const float dx = points[i + 1].x - points[i].x;
+        if (dx <= 0.01f) {
+            continue;
+        }
+        const int steps = std::clamp(int(dx / 16.0f), 8, 32);
+        for (int step = 1; step <= steps; step++) {
+            const float t = float(step) / float(steps);
+            const float t2 = t * t;
+            const float t3 = t2 * t;
+            const float h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
+            const float h10 = t3 - 2.0f * t2 + t;
+            const float h01 = -2.0f * t3 + 3.0f * t2;
+            const float h11 = t3 - t2;
+            const float x = points[i].x + t * dx;
+            const float y = h00 * points[i].y
+                + h10 * dx * tangent[i]
+                + h01 * points[i + 1].y
+                + h11 * dx * tangent[i + 1];
+            push_point(out, Vector2 { x, y });
+        }
     }
 }
 
@@ -275,12 +281,6 @@ skills_tree_view::layout skills_tree_view::layout_for(
     for (int i = 0; i < count; i++) {
         max_depth = std::max(max_depth, depth[i]);
     }
-    std::vector<std::vector<int>> columns(
-        static_cast<size_t>(max_depth + 1));
-    for (int i = 0; i < count; i++) {
-        columns[static_cast<size_t>(depth[i])].push_back(i);
-    }
-
     std::vector<std::vector<int>> dependents(
         static_cast<size_t>(count));
     for (int i = 0; i < count; i++) {
@@ -316,81 +316,120 @@ skills_tree_view::layout skills_tree_view::layout_for(
     }
 
     std::vector<float> y(static_cast<size_t>(count), 0.0f);
-    std::vector<int>& roots = columns[0];
-    std::sort(roots.begin(), roots.end(), [&](int a, int b) {
-        if (descendants[static_cast<size_t>(a)]
-            != descendants[static_cast<size_t>(b)]) {
-            return descendants[static_cast<size_t>(a)]
-                > descendants[static_cast<size_t>(b)];
-        }
-        return a < b;
-    });
-    for (size_t row = 0; row < roots.size(); row++) {
-        y[static_cast<size_t>(roots[row])]
-            = float(row) * (node_h + gap_y);
-    }
-
-    for (size_t c = 1; c < columns.size(); c++) {
-        std::vector<int>& column = columns[c];
-        std::vector<float> desired(static_cast<size_t>(count), 0.0f);
-        for (int node : column) {
-            const skill_def& def = defs[node];
-            float sum = 0.0f;
-            int parents = 0;
-            for (int p = 0; p < def.prereq_count; p++) {
-                const int req = def.prereqs[p].skill;
-                if (req < 0 || req >= count || req == node
-                    || depth[req] >= int(c)) {
-                    continue;
-                }
-                sum += y[static_cast<size_t>(req)];
-                parents++;
+    const float series_gap = float(ui_scaled(64, s, 28));
+    float series_top = 0.0f;
+    const skill_series series_order[] = {
+        skill_series::general,
+        skill_series::drones,
+        skill_series::piloting
+    };
+    for (skill_series series : series_order) {
+        std::vector<std::vector<int>> series_columns(
+            static_cast<size_t>(max_depth + 1));
+        std::vector<int> series_nodes;
+        for (int i = 0; i < count; i++) {
+            if (skill_series_for(i) != series) {
+                continue;
             }
-            desired[static_cast<size_t>(node)]
-                = parents > 0 ? sum / float(parents) : 0.0f;
-            y[static_cast<size_t>(node)]
-                = desired[static_cast<size_t>(node)];
+            series_columns[static_cast<size_t>(depth[i])].push_back(i);
+            series_nodes.push_back(i);
         }
-        std::sort(column.begin(), column.end(), [&](int a, int b) {
-            if (desired[static_cast<size_t>(a)]
-                != desired[static_cast<size_t>(b)]) {
-                return desired[static_cast<size_t>(a)]
-                    < desired[static_cast<size_t>(b)];
+        if (series_nodes.empty()) {
+            continue;
+        }
+        std::vector<int>& roots = series_columns[0];
+        std::sort(roots.begin(), roots.end(), [&](int a, int b) {
+            if (descendants[static_cast<size_t>(a)]
+                != descendants[static_cast<size_t>(b)]) {
+                return descendants[static_cast<size_t>(a)]
+                    > descendants[static_cast<size_t>(b)];
             }
             return a < b;
         });
-        for (int iter = 0; iter < count * 3; iter++) {
+        for (size_t row = 0; row < roots.size(); row++) {
+            y[static_cast<size_t>(roots[row])]
+                = float(row) * (node_h + gap_y);
+        }
+        for (size_t c = 1; c < series_columns.size(); c++) {
+            std::vector<int>& column = series_columns[c];
+            if (column.empty()) {
+                continue;
+            }
+            std::vector<float> desired(
+                static_cast<size_t>(count), 0.0f);
+            for (int node : column) {
+                const skill_def& def = defs[node];
+                float sum = 0.0f;
+                int parents = 0;
+                for (int p = 0; p < def.prereq_count; p++) {
+                    const int req = def.prereqs[p].skill;
+                    if (req < 0 || req >= count || req == node
+                        || depth[req] >= int(c)
+                        || skill_series_for(req) != series) {
+                        continue;
+                    }
+                    sum += y[static_cast<size_t>(req)];
+                    parents++;
+                }
+                desired[static_cast<size_t>(node)]
+                    = parents > 0 ? sum / float(parents) : 0.0f;
+                y[static_cast<size_t>(node)]
+                    = desired[static_cast<size_t>(node)];
+            }
             std::sort(column.begin(), column.end(), [&](int a, int b) {
-                return y[static_cast<size_t>(a)]
-                    < y[static_cast<size_t>(b)];
+                if (desired[static_cast<size_t>(a)]
+                    != desired[static_cast<size_t>(b)]) {
+                    return desired[static_cast<size_t>(a)]
+                        < desired[static_cast<size_t>(b)];
+                }
+                return a < b;
             });
-            bool moved = false;
-            for (size_t i = 0; i + 1 < column.size(); i++) {
-                const int upper = column[i];
-                const int lower = column[i + 1];
-                const float overlap = (y[static_cast<size_t>(upper)]
-                        + node_h + gap_y)
-                    - y[static_cast<size_t>(lower)];
-                if (overlap > 0.01f) {
-                    const float delta = overlap * 0.5f;
-                    y[static_cast<size_t>(upper)] -= delta;
-                    y[static_cast<size_t>(lower)] += delta;
-                    moved = true;
+            for (int iter = 0; iter < count * 3; iter++) {
+                std::sort(column.begin(), column.end(), [&](int a, int b) {
+                    return y[static_cast<size_t>(a)]
+                        < y[static_cast<size_t>(b)];
+                });
+                bool moved = false;
+                for (size_t i = 0; i + 1 < column.size(); i++) {
+                    const int upper = column[i];
+                    const int lower = column[i + 1];
+                    const float overlap = (y[static_cast<size_t>(upper)]
+                            + node_h + gap_y)
+                        - y[static_cast<size_t>(lower)];
+                    if (overlap > 0.01f) {
+                        const float delta = overlap * 0.5f;
+                        y[static_cast<size_t>(upper)] -= delta;
+                        y[static_cast<size_t>(lower)] += delta;
+                        moved = true;
+                    }
+                }
+                if (!moved) {
+                    break;
                 }
             }
-            if (!moved) {
-                break;
-            }
-        }
-        float min_y = 0.0f;
-        for (int node : column) {
-            min_y = std::min(min_y, y[static_cast<size_t>(node)]);
-        }
-        if (min_y < 0.0f) {
+            float min_y = 0.0f;
             for (int node : column) {
-                y[static_cast<size_t>(node)] -= min_y;
+                min_y = std::min(min_y, y[static_cast<size_t>(node)]);
+            }
+            if (min_y < 0.0f) {
+                for (int node : column) {
+                    y[static_cast<size_t>(node)] -= min_y;
+                }
             }
         }
+        float min_y = 1e9f;
+        float max_y = -1e9f;
+        for (int node : series_nodes) {
+            min_y = std::min(min_y, y[static_cast<size_t>(node)]);
+            max_y = std::max(
+                max_y, y[static_cast<size_t>(node)] + node_h);
+        }
+        const float series_height = max_y - min_y;
+        for (int node : series_nodes) {
+            y[static_cast<size_t>(node)]
+                = y[static_cast<size_t>(node)] - min_y + series_top;
+        }
+        series_top += series_height + series_gap;
     }
 
     float max_y = 0.0f;
@@ -589,7 +628,6 @@ void skills_tree_view::draw(const skill_state& skills,
         int to_depth = 0;
         std::vector<float> cross_y;
         std::vector<float> lanes;
-        std::vector<Vector2> points;
     };
 
     std::vector<const node_box*> by_skill(
@@ -683,7 +721,8 @@ void skills_tree_view::draw(const skill_state& skills,
         std::vector<gap_use> uses;
         for (size_t i = 0; i < edges.size(); i++) {
             const edge_route& route = edges[i];
-            if (gap < route.from_depth || gap >= route.to_depth) {
+            if (gap < route.from_depth || gap >= route.to_depth
+                || route.to_depth - route.from_depth != 1) {
                 continue;
             }
             const float parent_y =
@@ -727,30 +766,6 @@ void skills_tree_view::draw(const skill_state& skills,
         return Vector2 { x + offset_x, y + offset_y };
     };
 
-    for (edge_route& route : edges) {
-        const float parent_y =
-            route.from->y + l.node_height * 0.5f;
-        const float child_y = route.to->y + l.node_height * 0.5f;
-        float prev_x = route.from->x + l.node_width;
-        float prev_y = parent_y;
-        push_point(route.points, screen_point(prev_x, prev_y));
-        for (int gap = route.from_depth;
-             gap < route.to_depth; gap++) {
-            const float lane =
-                route.lanes[static_cast<size_t>(gap - route.from_depth)];
-            push_point(route.points, screen_point(lane, prev_y));
-            const float next_y = gap + 1 < route.to_depth
-                ? cross_y_for(route, gap + 1)
-                : child_y;
-            push_point(route.points, screen_point(lane, next_y));
-            prev_x = lane;
-            prev_y = next_y;
-        }
-        push_point(route.points, screen_point(route.to->x, child_y));
-    }
-
-    const float corner_radius = fminf(
-        l.column_gap * 0.25f, fmaxf(4.0f, l.node_height * 0.25f));
     std::vector<sdf_stroke::stroke> stroke_list;
     stroke_list.reserve(edges.size());
     std::vector<Vector2> arrow_ends;
@@ -774,9 +789,25 @@ void skills_tree_view::draw(const skill_state& skills,
                 screen_point(lane, parent_y),
                 screen_point(lane, child_y));
             end = p3;
-        } else {
-            append_rounded_path(
-                item.points, route.points, corner_radius);
+        } else if (route.to_depth - route.from_depth > 1) {
+            const float parent_y =
+                route.from->y + l.node_height * 0.5f;
+            const float child_y =
+                route.to->y + l.node_height * 0.5f;
+            std::vector<Vector2> waypoints;
+            waypoints.push_back(screen_point(
+                route.from->x + l.node_width, parent_y));
+            for (int depth = route.from_depth + 1;
+                 depth < route.to_depth; depth++) {
+                const float free_y = cross_y_for(route, depth);
+                const float col_left = float(depth)
+                    * (l.node_width + l.column_gap);
+                waypoints.push_back(screen_point(col_left, free_y));
+                waypoints.push_back(screen_point(
+                    col_left + l.node_width, free_y));
+            }
+            waypoints.push_back(screen_point(route.to->x, child_y));
+            append_smooth_curve(item.points, waypoints);
             if (!item.points.empty()) {
                 end = item.points.back();
             }
@@ -900,6 +931,68 @@ void skills_tree_view::draw(const skill_state& skills,
                 : (is_active || maxed) ? kReady : kAccent;
             DrawRectangle(text_x, bar_y, fill_width, bar_height, bar_color);
         }
+    }
+
+    const float max_scroll_x = std::max(
+        l.content_width - l.viewport.width, 0.0f);
+    const float max_scroll_y = std::max(
+        l.content_height - l.viewport.height, 0.0f);
+    const bool show_left = scroll_x_ > 0.5f;
+    const bool show_right = scroll_x_ < max_scroll_x - 0.5f;
+    const bool show_up = scroll_y_ > 0.5f;
+    const bool show_down = scroll_y_ < max_scroll_y - 0.5f;
+    if (show_left || show_right || show_up || show_down) {
+        const float arrow_size = float(ui_scaled(6, s, 4));
+        const float arrow_margin = float(ui_scaled(14, s, 8));
+        const float disc_radius = float(ui_scaled(11, s, 8));
+        const Vector2 view_center {
+            l.viewport.x + l.viewport.width * 0.5f,
+            l.viewport.y + l.viewport.height * 0.5f
+        };
+        std::vector<sdf_stroke::stroke> arrows;
+        auto add_arrow = [&](Vector2 center, Vector2 dir) {
+            sdf_shape::draw_disc(
+                center, disc_radius, Color { 10, 14, 20, 215 });
+            sdf_shape::draw_ring(
+                center, disc_radius - 1.0f, disc_radius,
+                0.0f, 360.0f, Color { 0, 221, 255, 90 });
+            const Vector2 normal { -dir.y, dir.x };
+            const Vector2 tip = Vector2Add(
+                center, Vector2Scale(dir, arrow_size * 0.55f));
+            const Vector2 base = Vector2Subtract(
+                center, Vector2Scale(dir, arrow_size * 0.45f));
+            sdf_stroke::stroke arrow;
+            arrow.color = Color { 0, 221, 255, 230 };
+            arrow.points = {
+                Vector2Add(base, Vector2Scale(normal, arrow_size)),
+                tip,
+                Vector2Subtract(base, Vector2Scale(normal, arrow_size))
+            };
+            arrows.push_back(std::move(arrow));
+        };
+        if (show_left) {
+            add_arrow({
+                l.viewport.x + arrow_margin, view_center.y
+            }, { -1.0f, 0.0f });
+        }
+        if (show_right) {
+            add_arrow({
+                l.viewport.x + l.viewport.width - arrow_margin,
+                view_center.y
+            }, { 1.0f, 0.0f });
+        }
+        if (show_up) {
+            add_arrow({
+                view_center.x, l.viewport.y + arrow_margin
+            }, { 0.0f, -1.0f });
+        }
+        if (show_down) {
+            add_arrow({
+                view_center.x,
+                l.viewport.y + l.viewport.height - arrow_margin
+            }, { 0.0f, 1.0f });
+        }
+        sdf_stroke::draw(arrows, 2.0f);
     }
 
     EndScissorMode();
