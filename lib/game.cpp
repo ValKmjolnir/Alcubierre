@@ -2731,7 +2731,7 @@ void game::handle_input() {
         config.get_enable_target_list() && !docked);
 
     input_.hide_mouse();
-    weapon_rack_.set_layout(status_.bounds(), target_status_.bounds(),
+    weapon_rack_.set_layout(status_.bounds(), target_card_bounds(),
                             docked ? nullptr : player_ship_);
 
     if (map_.visible()) {
@@ -2999,7 +2999,8 @@ void game::handle_input() {
             target_lock_pressed_ = over_target_locks;
             pick_armed_ = routing.world_pick
                 && !status_.contains(mouse_x, mouse_y)
-                && !target_status_.contains(mouse_x, mouse_y)
+                && !(target_uses_status_card()
+                     && target_status_.contains(mouse_x, mouse_y))
                 && !over_target_locks;
 
             if (pick_armed_) {
@@ -3689,7 +3690,7 @@ void game::present(float dt) {
         && !station_menu_.visible() && !photo_mode_
         && !docked) {
         weapon_rack_.update(*player_ship_, status_.bounds(),
-                            target_status_.bounds());
+                            target_card_bounds());
     }
 
     float distance_km = 0.0f;
@@ -3716,9 +3717,7 @@ void game::present(float dt) {
             ? target_ship->lock_progress(player_ship_) : 0.0f,
         target_ship && player_ship_ && target_ship->is_locked(player_ship_),
         salvage_progress);
-    target_locks_.update(
-        player_ship_, target_,
-        target_ ? target_status_.bounds() : Rectangle {});
+    target_locks_.update(player_ship_, target_, target_card_bounds());
 
     camera_.update(dt, route_mouse().camera_orbit);
     clamp_undock_camera();
@@ -3934,6 +3933,23 @@ ship* game::selected_ship() const {
         return nullptr;
     }
     return static_cast<ship*>(target_);
+}
+
+bool game::target_uses_status_card() const {
+    if (!target_ || !player_ship_) {
+        return false;
+    }
+    const int count = player_ship_->lock_count();
+    for (int i = 0; i < count; i++) {
+        if (player_ship_->lock_target(i) == target_) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Rectangle game::target_card_bounds() const {
+    return target_uses_status_card() ? target_status_.bounds() : Rectangle {};
 }
 
 void game::set_target(targetable* target) {
@@ -4788,7 +4804,7 @@ void game::render() {
             status_.draw();
             if (player_ship_ && !in_pod_) {
                 weapon_rack_.draw(*player_ship_, status_.bounds(),
-                                  target_status_.bounds());
+                                  target_card_bounds());
             }
             target_locks_.draw();
             if (target_ && player_ship_) {
@@ -4798,7 +4814,9 @@ void game::render() {
                              *target_, distance_km,
                              player_ship_->lock_progress(target_),
                              player_ship_->is_locked(target_));
-                target_status_.draw();
+                if (target_uses_status_card()) {
+                    target_status_.draw();
+                }
             }
 
             struct bottom_status_line {

@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 #include "combat/targetable.hpp"
 #include "object/asteroid_field.hpp"
@@ -13,6 +15,7 @@
 #include "ship/ship_class.hpp"
 #include "ui/asteroid_glyph.hpp"
 #include "ui/durability_style.hpp"
+#include "ui/lock_badge.hpp"
 #include "ui/relation_style.hpp"
 #include "ui/sdf_shape.hpp"
 #include "ui/ship_glyph.hpp"
@@ -113,6 +116,13 @@ void target_locks::update(const ship* player, const targetable* focus,
         item.locked = player->lock_complete(i);
         item.distance_km = units_to_km(
             Vector3Distance(player->position(), locked->aim_point()));
+        if (locked->kind() == target_kind::ship) {
+            const ship* target_ship = static_cast<const ship*>(locked);
+            item.targeting_us = target_ship->is_locking(player)
+                || target_ship->is_locked(player);
+            item.incoming_progress = target_ship->lock_progress(player);
+            item.incoming_locked = target_ship->is_locked(player);
+        }
         entries_.push_back(item);
     }
     if (entries_.empty()) {
@@ -175,12 +185,16 @@ void target_locks::draw() const {
         disc_radius_ * 0.48f
     };
 
+    int hovered_index = -1;
     for (size_t i = 0; i < entries_.size(); i++) {
         const entry& item = entries_[i];
         const slot& geometry = slots_[i];
         const bool focused = item.target == focus_;
         const bool hovered = Vector2Distance(
             mouse, geometry.center) <= geometry.radius + halo_padding_;
+        if (hovered) {
+            hovered_index = static_cast<int>(i);
+        }
         const Color accent = target_accent(*item.target);
 
         const Color background = focused
@@ -228,6 +242,20 @@ void target_locks::draw() const {
                 geometry.center, geometry.radius + 1.5f,
                 geometry.radius + halo_padding_, 0.0f, 360.0f, kAccent);
         }
+        if (item.targeting_us) {
+            const float badge_radius = fmaxf(
+                2.4f, geometry.radius * 0.26f);
+            const Vector2 badge_center {
+                geometry.center.x + geometry.radius * 0.78f,
+                geometry.center.y - geometry.radius * 0.78f
+            };
+            lock_badge::draw(
+                badge_center, badge_radius,
+                item.incoming_progress, item.incoming_locked,
+                item.incoming_locked
+                    ? Color { 255, 106, 90, 255 }
+                    : Color { 255, 180, 88, 255 });
+        }
 
         char label[32];
         format_distance(label, sizeof(label), item.distance_km);
@@ -239,6 +267,102 @@ void target_locks::draw() const {
                  Color { 0, 0, 0, 160 });
         DrawText(label, text_x, text_y, distance_font_,
                  focused ? kText : kMuted);
+    }
+
+    if (hovered_index < 0) {
+        return;
+    }
+    const entry& item = entries_[static_cast<size_t>(hovered_index)];
+    const targetable& target = *item.target;
+    const float s = ui_metrics_current().hud_scale;
+    const int font = ui_scaled(10, s, 8);
+    const int line_height = ui_scaled(15, s, 10);
+    const int pad = ui_scaled(8, s, 4);
+    const Color accent = target_accent(target);
+
+    struct tooltip_line {
+        std::string text;
+        Color color;
+    };
+    std::vector<tooltip_line> lines;
+    lines.push_back({ target.target_name(), accent });
+    char buffer[128];
+    char distance[32];
+    format_distance(distance, sizeof(distance), item.distance_km);
+    snprintf(buffer, sizeof(buffer), "%s  |  %s",
+             target.target_type(), distance);
+    lines.push_back({ buffer, kMuted });
+
+    if (target.kind() == target_kind::ship) {
+        const ship& target_ship = static_cast<const ship&>(target);
+        const ship_durability& current = target_ship.health();
+        const ship_durability& maximum = target_ship.max_health();
+        const float current_values[3] = {
+            current.shield, current.armor, current.structure
+        };
+        const float maximum_values[3] = {
+            maximum.shield, maximum.armor, maximum.structure
+        };
+        const char* labels[3] = { "SHIELD", "ARMOR", "STRUCTURE" };
+        for (int i = 0; i < 3; i++) {
+            snprintf(buffer, sizeof(buffer), "%s  %.0f / %.0f",
+                     labels[i], current_values[i], maximum_values[i]);
+            lines.push_back({ buffer, durability_layer_color(i) });
+        }
+        if (item.locked) {
+            lines.push_back({ "LOCKED", kAccent });
+        } else if (item.progress > 0.001f) {
+            snprintf(buffer, sizeof(buffer), "LOCKING  %d%%",
+                     int(Clamp(item.progress, 0.0f, 1.0f) * 100.0f));
+            lines.push_back({ buffer, kAccent });
+        }
+        if (item.targeting_us) {
+            if (item.incoming_locked) {
+                lines.push_back({
+                    "INCOMING LOCK", Color { 255, 106, 90, 255 }
+                });
+            } else {
+                snprintf(buffer, sizeof(buffer), "INCOMING  %d%%",
+                         int(Clamp(item.incoming_progress, 0.0f, 1.0f)
+                             * 100.0f));
+                lines.push_back({
+                    buffer, Color { 255, 180, 88, 255 }
+                });
+            }
+        }
+    } else if (target.kind() == target_kind::asteroid) {
+        const asteroid_rock& rock = static_cast<const asteroid_rock&>(target);
+        snprintf(buffer, sizeof(buffer), "RESERVE  %d%%",
+                 int(Clamp(rock.reserve_fraction(), 0.0f, 1.0f) * 100.0f));
+        lines.push_back({ buffer, accent });
+        lines.push_back({
+            rock.ore == ore_kind::iron ? "ORE  IRON" : "ORE  TITANIUM",
+            kMuted
+        });
+    }
+
+    int max_text_width = 0;
+    for (const tooltip_line& line : lines) {
+        max_text_width = std::max(
+            max_text_width, MeasureText(line.text.c_str(), font));
+    }
+    const int panel_width = max_text_width + pad * 2;
+    const int panel_height = int(lines.size()) * line_height + pad * 2;
+    const int margin = ui_scaled(kMargin, s, 12);
+    int x = window_.width() - margin - panel_width;
+    x = std::max(x, ui_scaled(4, s, 2));
+    int y = int(bounds_.y + bounds_.height) + ui_scaled(4, s, 2);
+    y = std::min(
+        y, window_.height() - panel_height - ui_scaled(4, s, 2));
+    const Rectangle panel {
+        float(x), float(y), float(panel_width), float(panel_height)
+    };
+    DrawRectangleRec(panel, Color { 10, 14, 20, 235 });
+    DrawRectangleLinesEx(panel, 1.0f, Color { 0, 221, 255, 120 });
+    for (size_t i = 0; i < lines.size(); i++) {
+        DrawText(lines[i].text.c_str(), x + pad,
+                 y + pad + int(i) * line_height,
+                 font, lines[i].color);
     }
 }
 

@@ -357,6 +357,8 @@ private:
         const Ray& ray, const std::vector<asteroid_rock*>& candidates) const;
     wreck* raycast_wreck(const Ray& ray, const std::vector<wreck*>& candidates) const;
     ship* selected_ship() const;
+    bool target_uses_status_card() const;
+    Rectangle target_card_bounds() const;
     void issue_double_click_order();
     void close_ship_menu();
     void select_target_at_mouse();

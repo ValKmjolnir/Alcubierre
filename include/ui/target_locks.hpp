@@ -30,6 +30,9 @@ private:
         float progress = 0.0f;
         bool locked = false;
         float distance_km = 0.0f;
+        bool targeting_us = false;
+        float incoming_progress = 0.0f;
+        bool incoming_locked = false;
     };
     struct slot {
         Rectangle rect {};
