@@ -214,6 +214,8 @@ private:
     button* save_button_ = nullptr;
     int active_save_slot_ = 0;
     std::string active_slot_name_;
+    int continue_save_slot_ = -1;
+    bool continue_save_valid_ = false;
     bool in_pod_ = false;
     bool player_dead_ = false;
     float death_elapsed_ = 0.0f;
@@ -276,6 +278,7 @@ private:
     void reset_to_new_game();
     void open_save_slots();
     void refresh_save_slots();
+    void refresh_continue_slot();
     void handle_slot_screen_action(const slot_screen_result& result);
     void enter_scene(std::unique_ptr<game_scene> next);
     void adopt_scene(std::unique_ptr<game_scene> next);

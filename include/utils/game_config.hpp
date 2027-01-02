@@ -14,6 +14,9 @@ private:
     int black_hole_quality = 4;
     int camera_inertia = 10;
     int ssaa_scale = 125;
+    int window_width = 1600;
+    int window_height = 800;
+    int last_save_slot = -1;
 
 public:
     bool get_should_exit() const { return should_exit; }
@@ -27,9 +30,15 @@ public:
     int get_black_hole_quality() const { return black_hole_quality; }
     int get_camera_inertia() const { return camera_inertia; }
     int get_ssaa_scale() const { return ssaa_scale; }
+    int get_resolution_width() const { return window_width; }
+    int get_resolution_height() const { return window_height; }
+    int get_last_save_slot() const { return last_save_slot; }
 
 public:
     static game_config& singleton();
+    void load();
+    void save() const;
+    void reset_to_defaults();
     void set_should_exit(bool flag);
     void set_enable_grid_draw(bool flag);
     void set_enable_debug_hud(bool flag);
@@ -41,6 +50,8 @@ public:
     void set_black_hole_quality(int quality);
     void set_camera_inertia(int inertia);
     void set_ssaa_scale(int percent);
+    void set_resolution(int width, int height);
+    void set_last_save_slot(int slot);
 };
 
 typedef void (game_config::*config_set_funcptr)(bool);

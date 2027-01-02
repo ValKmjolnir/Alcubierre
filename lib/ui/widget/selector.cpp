@@ -1,6 +1,7 @@
 #include <cstdio>
 
 #include "ui/widget/selector.hpp"
+#include "utils/game_config.hpp"
 #include "window.hpp"
 
 Rectangle selector::arrow_left() const {
@@ -60,6 +61,8 @@ void selector::mouse_release_call_back() {
     }
 
     window->set_resolution(options[next].width, options[next].height);
+    game_config::singleton().set_resolution(
+        options[next].width, options[next].height);
 }
 
 void selector::move(int dx, int dy) {

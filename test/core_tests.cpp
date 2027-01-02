@@ -38,6 +38,8 @@ namespace {
 
 void test_game_config() {
     game_config& config = game_config::singleton();
+    const std::string config_file = save_file_path("settings.ini");
+    save_remove_file(config_file);
     const bool old_exit = config.get_should_exit();
     const bool old_grid = config.get_enable_grid_draw();
     const bool old_debug = config.get_enable_debug_hud();
@@ -120,6 +122,57 @@ void test_game_config() {
     config.set_black_hole_quality(old_quality);
     config.set_camera_inertia(old_inertia);
     config.set_ssaa_scale(old_ssaa);
+    save_remove_file(config_file);
+}
+
+void test_config_persistence() {
+    game_config& config = game_config::singleton();
+    const std::string config_file = save_file_path("settings.ini");
+    save_remove_file(config_file);
+    config.reset_to_defaults();
+    check(!config.get_enable_grid_draw() && config.get_max_fps() == 80
+              && config.get_ssaa_scale() == 125
+              && config.get_resolution_width() == 1600
+              && config.get_resolution_height() == 800
+              && config.get_last_save_slot() == -1,
+          "reset_to_defaults restores every persisted setting");
+
+    config.set_enable_grid_draw(true);
+    config.set_show_fps(true);
+    config.set_enable_target_list(true);
+    config.set_enable_bloom(false);
+    config.set_enable_fxaa(false);
+    config.set_max_fps(144);
+    config.set_black_hole_quality(3);
+    config.set_camera_inertia(4);
+    config.set_ssaa_scale(175);
+    config.set_resolution(1280, 720);
+    config.set_last_save_slot(2);
+    config.reset_to_defaults();
+    check(!config.get_enable_grid_draw() && config.get_max_fps() == 80,
+          "reset_to_defaults clears changed settings before loading");
+    config.load();
+    check(config.get_enable_grid_draw() && config.get_show_fps()
+              && config.get_enable_target_list()
+              && !config.get_enable_bloom() && !config.get_enable_fxaa()
+              && config.get_max_fps() == 144
+              && config.get_black_hole_quality() == 3
+              && config.get_camera_inertia() == 4
+              && config.get_ssaa_scale() == 175
+              && config.get_resolution_width() == 1280
+              && config.get_resolution_height() == 720
+              && config.get_last_save_slot() == 2,
+          "settings and continue slot round-trip through settings.ini");
+
+    check(save_write_file(config_file, { 'b', 'a', 'd' }),
+          "invalid settings fixture writes");
+    config.load();
+    check(config.get_enable_bloom() && config.get_max_fps() == 80
+              && config.get_resolution_width() == 1600
+              && config.get_last_save_slot() == -1,
+          "invalid settings file falls back to defaults");
+    config.reset_to_defaults();
+    save_remove_file(config_file);
 }
 
 void test_scene_rebase() {
@@ -2855,6 +2908,7 @@ void test_station_repair() {
 
 void run_core_tests() {
     test_game_config();
+    test_config_persistence();
     test_scene_rebase();
     test_screen_projection();
     test_camera_zoom();

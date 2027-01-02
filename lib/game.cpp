@@ -282,7 +282,9 @@ float undock_exit_distance(float t) {
 // ============================================================================
 
 game::game()
-    : window_(1600, 800, "Alcubierre Warp Drive")
+    : window_(game_config::singleton().get_resolution_width(),
+              game_config::singleton().get_resolution_height(),
+              "Alcubierre Warp Drive")
     , camera_(
         Vector3 { 8.0f, 10.0f, 38.0f },
         Vector3 { 0.0f, 0.0f, 0.0f },
@@ -300,7 +302,7 @@ game::game()
     , cursor_()
     , input_()
 {
-    game_config::singleton().set_max_fps(80);
+    SetTargetFPS(game_config::singleton().get_max_fps());
     SetRandomSeed(static_cast<unsigned int>(time(nullptr)));
 
     Image icon = LoadImage("assets/logo/icon.png");
@@ -313,6 +315,7 @@ game::game()
     setup_scene();
     setup_ui();
     setup_post_processing();
+    refresh_continue_slot();
 }
 
 game::~game() {
@@ -779,6 +782,7 @@ void game::return_to_title() {
     transition_amount_ = 0.0f;
     window_.get_transition_renderer().set_amount(0.0f);
     enter_initial_scene();
+    refresh_continue_slot();
 }
 
 void game::setup_ui() {
@@ -1686,6 +1690,9 @@ void game::finish_save_worker() {
     const bool ok = save_worker_ok_.load();
     const bool manual = save_worker_manual_;
     save_worker_done_ = true;
+    if (ok) {
+        game_config::singleton().set_last_save_slot(active_save_slot_);
+    }
     if (manual) {
         save_feedback_state_ =
             ok ? save_feedback::saved : save_feedback::failed;
@@ -1865,6 +1872,7 @@ bool game::load_saved_game(int slot) {
     join_save_worker();
     active_save_slot_ = slot;
     active_slot_name_ = meta.slot_name;
+    game_config::singleton().set_last_save_slot(slot);
     fleet_ = std::move(fresh_fleet);
     station_storage_ = std::move(fresh_storage);
     skills_ = fresh_skills;
@@ -1972,6 +1980,7 @@ void game::reset_to_new_game() {
     join_save_worker();
     save_delete_slot(active_save_slot_);
     active_slot_name_.clear();
+    game_config::singleton().set_last_save_slot(active_save_slot_);
     init_fresh_progress();
     const grid_def& station = grid_def_for(scene_id::station);
     dock_origin_scene_ = scene_id::station;
@@ -2025,6 +2034,22 @@ void game::refresh_save_slots() {
     save_slots_.set_slots(save_list_slots());
 }
 
+void game::refresh_continue_slot() {
+    const int slot = game_config::singleton().get_last_save_slot();
+    continue_save_slot_ = -1;
+    continue_save_valid_ = false;
+    if (slot < 0 || slot >= kSaveSlotCount) {
+        return;
+    }
+    for (const save_slot_info& info : save_list_slots()) {
+        if (info.index == slot && info.exists && info.valid) {
+            continue_save_slot_ = slot;
+            continue_save_valid_ = true;
+            return;
+        }
+    }
+}
+
 void game::handle_slot_screen_action(const slot_screen_result& result) {
     switch (result.action) {
     case slot_screen_action::none:
@@ -2039,6 +2064,7 @@ void game::handle_slot_screen_action(const slot_screen_result& result) {
             save_slots_.close();
         } else {
             refresh_save_slots();
+            refresh_continue_slot();
         }
         return;
     case slot_screen_action::new_game:
@@ -2053,7 +2079,11 @@ void game::handle_slot_screen_action(const slot_screen_result& result) {
     case slot_screen_action::delete_slot:
         join_save_worker();
         save_delete_slot(result.slot);
+        if (result.slot == game_config::singleton().get_last_save_slot()) {
+            game_config::singleton().set_last_save_slot(-1);
+        }
         refresh_save_slots();
+        refresh_continue_slot();
         return;
     case slot_screen_action::rename:
         join_save_worker();
@@ -2063,6 +2093,7 @@ void game::handle_slot_screen_action(const slot_screen_result& result) {
             }
         }
         refresh_save_slots();
+        refresh_continue_slot();
         return;
     }
 }
@@ -2765,7 +2796,19 @@ void game::handle_input() {
             if (save_slots_.visible()) {
                 handle_slot_screen_action(save_slots_.update());
             } else {
+                start_screen_.set_continue_available(continue_save_valid_);
                 switch (start_screen_.update()) {
+                case start_action::continue_game:
+                    if (continue_save_valid_ && continue_save_slot_ >= 0) {
+                        join_save_worker();
+                        if (load_saved_game(continue_save_slot_)) {
+                            started_ = true;
+                            save_slots_.close();
+                        } else {
+                            refresh_continue_slot();
+                        }
+                    }
+                    break;
                 case start_action::play:
                     open_save_slots();
                     break;
