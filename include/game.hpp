@@ -44,6 +44,7 @@ class button;
 #include "ui/start_screen.hpp"
 #include "ui/target_marker.hpp"
 #include "ui/target_status.hpp"
+#include "ui/target_locks.hpp"
 #include "ui/target_list.hpp"
 #include "ui/weapon_rack.hpp"
 #include "ui/warp_status.hpp"
@@ -117,6 +118,7 @@ private:
     combat_broadcast broadcast_;
     target_marker marker_;
     target_status target_status_;
+    target_locks target_locks_;
     target_list target_list_;
     weapon_rack weapon_rack_;
     warp_status warp_status_;
@@ -236,6 +238,7 @@ private:
 
     Vector2 press_position_ {};
     bool pick_armed_ = false;
+    bool target_lock_pressed_ = false;
     double last_pick_time_ = -1.0;
     Vector2 last_pick_position_ {};
     int settings_layout_width_ = 0;

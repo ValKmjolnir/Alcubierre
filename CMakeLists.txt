@@ -112,6 +112,7 @@ set(SOURCES
     lib/ui/dock_status.cpp
     lib/ui/target_marker.cpp
     lib/ui/target_status.cpp
+    lib/ui/target_locks.cpp
     lib/ui/target_list.cpp
     lib/ui/weapon_rack.cpp
     lib/ui/weapon_glyph.cpp

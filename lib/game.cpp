@@ -295,6 +295,7 @@ game::game()
     , start_screen_(window_)
     , status_(window_)
     , target_status_(window_)
+    , target_locks_(window_)
     , cursor_()
     , input_()
 {
@@ -2925,9 +2926,13 @@ void game::handle_input() {
             press_position_ = GetMousePosition();
             const int mouse_x = int(press_position_.x);
             const int mouse_y = int(press_position_.y);
+            const bool over_target_locks = routing.world_pick
+                && target_locks_.contains(mouse_x, mouse_y);
+            target_lock_pressed_ = over_target_locks;
             pick_armed_ = routing.world_pick
                 && !status_.contains(mouse_x, mouse_y)
-                && !target_status_.contains(mouse_x, mouse_y);
+                && !target_status_.contains(mouse_x, mouse_y)
+                && !over_target_locks;
 
             if (pick_armed_) {
                 const double now = GetTime();
@@ -2947,10 +2952,20 @@ void game::handle_input() {
         }
         if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
             const Vector2 release_position = GetMousePosition();
+            if (target_lock_pressed_
+                && !warp_.active() && !menu_.get_show_menu()
+                && !map_.visible()
+                && Vector2Distance(press_position_, release_position) < 4.0f) {
+                if (targetable* picked = target_locks_.target_at(
+                        int(release_position.x), int(release_position.y))) {
+                    set_target(picked);
+                }
+            }
             if (pick_armed_ && Vector2Distance(press_position_, release_position) < 4.0f) {
                 select_target_at_mouse();
             }
             pick_armed_ = false;
+            target_lock_pressed_ = false;
         }
 
         switch (anchor_menu_.update()) {
@@ -3633,6 +3648,9 @@ void game::present(float dt) {
             ? target_ship->lock_progress(player_ship_) : 0.0f,
         target_ship && player_ship_ && target_ship->is_locked(player_ship_),
         salvage_progress);
+    target_locks_.update(
+        player_ship_, target_,
+        target_ ? target_status_.bounds() : Rectangle {});
 
     camera_.update(dt, route_mouse().camera_orbit);
     clamp_undock_camera();
@@ -4675,6 +4693,7 @@ void game::render() {
                 weapon_rack_.draw(*player_ship_, status_.bounds(),
                                   target_status_.bounds());
             }
+            target_locks_.draw();
             if (target_ && player_ship_) {
                 const float distance_km = units_to_km(Vector3Distance(
                     player_ship_->position(), target_->aim_point()));
