@@ -1,5 +1,7 @@
 #include "ui/skills_tree.hpp"
 
+#include <raymath.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -10,7 +12,7 @@
 
 namespace {
 
-constexpr float kNodeWidth = 176.0f;
+constexpr float kNodeWidth = 300.0f;
 constexpr float kNodeHeight = 46.0f;
 constexpr float kNodeGapX = 32.0f;
 constexpr float kNodeGapY = 8.0f;
@@ -354,6 +356,9 @@ skills_tree_result skills_tree_view::update(const skill_state& skills,
         } else if (CheckCollisionPointRec(mouse, l.dequeue)) {
             pressed_kind_ = press_kind::dequeue;
         } else if (CheckCollisionPointRec(mouse, l.viewport)) {
+            pan_origin_ = mouse;
+            pan_scroll_x_ = scroll_x_;
+            pan_scroll_y_ = scroll_y_;
             const int node = node_at(l, mouse);
             if (node >= 0) {
                 pressed_kind_ = press_kind::node;
@@ -361,11 +366,17 @@ skills_tree_result skills_tree_view::update(const skill_state& skills,
             } else {
                 pressed_kind_ = press_kind::pan;
                 panning_ = true;
-                pan_origin_ = mouse;
-                pan_scroll_x_ = scroll_x_;
-                pan_scroll_y_ = scroll_y_;
             }
         }
+    }
+
+    if (pressed_kind_ == press_kind::node && !panning_
+        && IsMouseButtonDown(MOUSE_LEFT_BUTTON)
+        && (max_scroll_x > 0.0f || max_scroll_y > 0.0f)
+        && Vector2Distance(mouse, pan_origin_) > 4.0f) {
+        panning_ = true;
+        pressed_kind_ = press_kind::pan;
+        pressed_index_ = -1;
     }
 
     if (panning_) {
