@@ -5,6 +5,11 @@
 class game_window;
 struct ship_durability;
 
+// Unscaled geometry of the bottom-centre status dial. Bottom-centre HUD
+// notices (warp spool, docking/action status) use these to sit above it.
+constexpr int kShipStatusDialSize = 150;
+constexpr int kShipStatusDialMargin = 24;
+
 // Bottom-centre circular hull status: shield / armor / structure rings around
 // a capacitor ring. The current capacitor value sits in the centre and hover
 // reveals every layer's current / maximum readout.

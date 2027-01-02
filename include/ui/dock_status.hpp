@@ -2,7 +2,7 @@
 
 #include <raylib.h>
 
-// Centred docking status line shown above the ship status panel while a dock
+// Centred docking status line shown above the ship status dial while a dock
 // request is pending or accepted.
 class dock_status {
 public:

@@ -12,9 +12,6 @@
 
 namespace {
 
-constexpr int kDialSize = 150;
-constexpr int kMargin = 24;
-
 constexpr float kGhostHoldSeconds = 0.35f;
 constexpr float kGhostDecayPerSecond = 0.9f;
 
@@ -107,8 +104,8 @@ void ship_status::update(float dt, const ship_durability& current,
 
 Rectangle ship_status::bounds() const {
     const ui_metrics& m = ui_metrics_current();
-    const int size = ui_scaled(kDialSize, m.hud_scale);
-    const int margin = ui_scaled(kMargin, m.hud_scale);
+    const int size = ui_scaled(kShipStatusDialSize, m.hud_scale);
+    const int margin = ui_scaled(kShipStatusDialMargin, m.hud_scale);
     return {
         float(window_.width() - size) * 0.5f,
         float(window_.height() - size - margin),
