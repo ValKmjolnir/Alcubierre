@@ -179,7 +179,9 @@ weapon_mount::weapon_mount(const weapon_def& def, const hardpoint_def& slot)
             shot->set_trail_length(fmaxf(1.0f, def_->projectile_speed * 0.02f));
             shot->set_trail_color(def_->color.r, def_->color.g, def_->color.b, 180);
             shot->set_active(false);
-            shots_.push_back(std::move(shot));
+            shot_entry entry;
+            entry.shot = std::move(shot);
+            shots_.push_back(std::move(entry));
         }
     }
 }
@@ -272,9 +274,15 @@ float weapon_mount::effective_repair() const {
         * skill_mult;
 }
 
-void weapon_mount::report_hit(const combat_damage_roll& roll) const {
-    ship* hit_ship = target_ship();
-    drone* hit_drone = target_drone();
+void weapon_mount::report_hit(const combat_damage_roll& roll,
+                              targetable* target) const {
+    ship* hit_ship = nullptr;
+    drone* hit_drone = nullptr;
+    if (target && target->kind() == target_kind::ship) {
+        hit_ship = static_cast<ship*>(target);
+    } else if (target && target->kind() == target_kind::drone) {
+        hit_drone = static_cast<drone*>(target);
+    }
     if (!owner_ || (!hit_ship && !hit_drone)) {
         return;
     }
@@ -511,14 +519,14 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                     } else {
                         target_ship_ptr->take_damage(roll.damage);
                     }
-                    report_hit(roll);
+                    report_hit(roll, target_entity_);
                     beam_damage_timer_ = effective_cooldown();
                     cycled = true;
                 } else if (target_drone_ptr) {
                     const combat_damage_roll roll =
                         roll_combat_damage(effective_damage());
                     target_drone_ptr->take_damage(roll.damage);
-                    report_hit(roll);
+                    report_hit(roll, target_entity_);
                     beam_damage_timer_ = effective_cooldown();
                     cycled = true;
                 }
@@ -528,44 +536,61 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
         active = can_fire && engaged;
         cycling = active;
         cooldown_ -= dt;
-        for (auto& shot : shots_) {
-            const Vector3 previous = shot->position();
-            shot->update(dt);
+        for (shot_entry& entry : shots_) {
+            projectile& shot = *entry.shot;
+            const Vector3 previous = shot.position();
+            shot.update(dt);
 
-            if (!shot->is_active()
-                || (!target_ship_ptr && !target_drone_ptr)) {
+            if (!shot.is_active()) {
+                entry.target = nullptr;
+                continue;
+            }
+            targetable* shot_target = entry.target;
+            if (!shot_target) {
+                continue;
+            }
+            ship* shot_ship = shot_target->kind() == target_kind::ship
+                ? static_cast<ship*>(shot_target) : nullptr;
+            drone* shot_drone = shot_target->kind() == target_kind::drone
+                ? static_cast<drone*>(shot_target) : nullptr;
+            if ((!shot_ship && !shot_drone) || shot_target->destroyed()
+                || (shot_ship && shot_ship->warping())) {
+                shot.set_active(false);
+                entry.target = nullptr;
                 continue;
             }
 
-            if (target_ship_ptr) {
+            if (shot_ship) {
                 Vector3 shield_point;
-                if (target_ship_ptr->shield_impact(previous, shot->position(), shield_point)) {
+                if (shot_ship->shield_impact(previous, shot.position(), shield_point)) {
                     const combat_damage_roll roll = roll_combat_damage(effective_damage());
-                    target_ship_ptr->take_damage(roll.damage, shield_point);
-                    report_hit(roll);
-                    shot->set_active(false);
+                    shot_ship->take_damage(roll.damage, shield_point);
+                    report_hit(roll, shot_target);
+                    shot.set_active(false);
+                    entry.target = nullptr;
                     impact_point_ = shield_point;
                     impact_time_ = 0.0f;
                     continue;
                 }
 
-                if (target_ship_ptr->blocks_line(previous, shot->position())) {
+                if (shot_ship->blocks_line(previous, shot.position())) {
                     const combat_damage_roll roll = roll_combat_damage(effective_damage());
-                    target_ship_ptr->take_damage(roll.damage, previous);
-                    report_hit(roll);
-                    shot->set_active(false);
+                    shot_ship->take_damage(roll.damage, previous);
+                    report_hit(roll, shot_target);
+                    shot.set_active(false);
+                    entry.target = nullptr;
                     impact_point_ = previous;
                     impact_time_ = 0.0f;
                 }
-            } else if (target_drone_ptr) {
-                const Vector3 current = shot->position();
+            } else if (shot_drone) {
+                const Vector3 current = shot.position();
                 const Vector3 segment = Vector3Subtract(current, previous);
                 const float length2 = Vector3DotProduct(segment, segment);
                 float t = 0.0f;
                 if (length2 > 1e-8f) {
                     t = clampf(
                         Vector3DotProduct(
-                            Vector3Subtract(target_drone_ptr->aim_point(),
+                            Vector3Subtract(shot_drone->aim_point(),
                                             previous),
                             segment) / length2,
                         0.0f, 1.0f);
@@ -573,14 +598,15 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                 const Vector3 closest =
                     Vector3Add(previous, Vector3Scale(segment, t));
                 const float radius =
-                    fmaxf(target_drone_ptr->marker_length() * 0.5f, 1.5f);
-                if (Vector3Distance(closest, target_drone_ptr->aim_point())
+                    fmaxf(shot_drone->marker_length() * 0.5f, 1.5f);
+                if (Vector3Distance(closest, shot_drone->aim_point())
                     <= radius) {
                     const combat_damage_roll roll =
                         roll_combat_damage(effective_damage());
-                    target_drone_ptr->take_damage(roll.damage);
-                    report_hit(roll);
-                    shot->set_active(false);
+                    shot_drone->take_damage(roll.damage);
+                    report_hit(roll, shot_target);
+                    shot.set_active(false);
+                    entry.target = nullptr;
                     impact_point_ = closest;
                     impact_time_ = 0.0f;
                 }
@@ -591,7 +617,8 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
             const Vector3 target_velocity =
                 target_entity_velocity(target_entity_);
             for (size_t i = 0; i < shots_.size(); i++) {
-                auto& shot = *shots_[i];
+                shot_entry& entry = shots_[i];
+                projectile& shot = *entry.shot;
                 if (shot.is_active()) {
                     continue;
                 }
@@ -618,6 +645,7 @@ void weapon_mount::update(float dt, const Matrix& ship_model) {
                 shot.set_lifetime(fmaxf(
                     def_->projectile_lifetime, lead_time + 0.15f));
                 shot.set_active(true);
+                entry.target = target_entity_;
             }
             cooldown_ = effective_cooldown();
             cycled = true;
@@ -722,8 +750,8 @@ void weapon_mount::draw(mesh_renderer& renderer, const camera_3d& cam, int windo
     for (const auto& beam : beams_) {
         beam->draw(cam, window_height);
     }
-    for (const auto& shot : shots_) {
-        shot->draw(cam, window_height);
+    for (const auto& entry : shots_) {
+        entry.shot->draw(cam, window_height);
     }
 
     if (impact_time_ < kImpactDuration) {

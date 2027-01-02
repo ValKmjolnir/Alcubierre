@@ -66,7 +66,7 @@ private:
     ship* target_ship() const;
     asteroid_rock* target_asteroid() const;
     drone* target_drone() const;
-    void report_hit(const combat_damage_roll& roll) const;
+    void report_hit(const combat_damage_roll& roll, targetable* target) const;
 
     const weapon_def* def_;
     const hardpoint_def* slot_;
@@ -100,6 +100,11 @@ private:
     std::vector<Vector3> barrel_offsets_;
     std::vector<Matrix> barrel_locals_;
 
+    struct shot_entry {
+        std::unique_ptr<projectile> shot;
+        targetable* target = nullptr;
+    };
+
     std::vector<std::unique_ptr<laser_beam>> beams_;
-    std::vector<std::unique_ptr<projectile>> shots_;
+    std::vector<shot_entry> shots_;
 };

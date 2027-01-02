@@ -433,6 +433,52 @@ void test_projectile_weapon(const ship_class_def& cls,
                "shield absorbs the projectile hit before armor");
 }
 
+void test_projectile_retains_launch_target(const ship_class_def& cls,
+                                           null_renderer& renderer) {
+    const weapon_def* cannon = find_weapon("autocannon_s");
+    check(cannon != nullptr,
+          "autocannon is available for the launch-target regression");
+    if (!cannon) {
+        return;
+    }
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship first(renderer, cls, { 0.0f, 0.0f, -600.0f }, 0.0f);
+        ship second(renderer, cls, { 400.0f, 0.0f, 0.0f }, 0.0f);
+        check(owner.install_weapon(0, *cannon),
+              "autocannon fits for the focus-switch regression");
+        owner.aim_at(first);
+        run_steps(owner, 155);
+        check(owner.is_locked(&first),
+              "first target is locked before the focus switch");
+        check_near(first.health().shield, first.max_health().shield, 0.01f,
+                   "first volley is still in flight before the focus switch");
+
+        owner.aim_at(second);
+        run_steps(owner, 180);
+        check(first.health().shield < first.max_health().shield,
+              "in-flight projectiles still damage the launch target after switching focus");
+        check_near(second.health().shield, second.max_health().shield, 0.01f,
+                   "switching focus does not redirect in-flight projectiles to the new target");
+    }
+
+    {
+        ship owner(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
+        ship target(renderer, cls, { 0.0f, 0.0f, -600.0f }, 0.0f);
+        check(owner.install_weapon(0, *cannon),
+              "autocannon fits for the clear-target regression");
+        owner.aim_at(target);
+        run_steps(owner, 155);
+        check_near(target.health().shield, target.max_health().shield, 0.01f,
+                   "first volley is still in flight before clearing focus");
+        owner.clear_aim();
+        run_steps(owner, 180);
+        check(target.health().shield < target.max_health().shield,
+              "clearing focus does not cancel damage from already-fired projectiles");
+    }
+}
+
 void test_self_destruction_cleanup(const ship_class_def& cls,
                                    null_renderer& renderer) {
     ship hunter(renderer, cls, { 0.0f, 0.0f, 0.0f }, 0.0f);
@@ -1676,6 +1722,7 @@ void run_combat_tests() {
     test_shield_geometry(*cls, renderer);
     test_weapon_fitting_and_gating(*cls, renderer);
     test_projectile_weapon(*cls, renderer);
+    test_projectile_retains_launch_target(*cls, renderer);
     test_projectile_aim_and_lead(renderer);
     test_capacitor_gating(*cls, renderer);
     test_repair_modules(*cls, renderer);
